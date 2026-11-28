@@ -24,8 +24,11 @@ assert.equal(ai.live.get('claude-test').turns,2);
 console.log('PASS Claude steps and real-user turns');
 const sid='11111111-2222-3333-4444-555555555555';
 assert.equal(parseLink(`\t- 🔗 Antigravity：任务 \`${sid}\``).agent,'antigravity');
-assert.equal(DEFAULTS.aiAgents.antigravity,true);
-assert.equal(DEFAULTS.aiAgents.dsh,true);
+assert.equal(DEFAULTS.aiAgents.claude,true);
+assert.equal(DEFAULTS.aiAgents.codex,true);
+assert.equal(DEFAULTS.aiAgents.workbuddy,false);
+assert.equal(DEFAULTS.aiAgents.dsh,false);
+assert.equal(DEFAULTS.aiAgents.antigravity,false);
 // 只隔离日历归属与用量累积，验证实际 Antigravity 事件解析。
 ai.stale=()=>false;
 ai.touchSess=()=>({key:'day',day:{},s:{}});
@@ -108,18 +111,19 @@ assert.equal(JSON.stringify(parsedAiTasks.map(it => [it.kind, it.state, it.doing
 console.log('PASS parseJournal 正确识别带 🤖 时段的 DONE/DOING/PAUSED 任务');
 
 // 自动记的未完成行「TOREVIEW 🤖 21:59-00:06」：那段就是 AI 回传的真实占用 → 整段一块、时长也按它算
+const lateCfg = { ...DEFAULTS, dayStart: 8, dayEnd: 28, dayCutoff: 4 };
 const spanItems = parseJournal([
   '- TOREVIEW 🤖 21:59-00:06 排查箭头',
   '- PAUSED 🤖 06:42-08:19 折叠对齐',
   '- TOREVIEW 🤖 手写没区间的审阅'
-].join('\n'), DEFAULTS);
+].join('\n'), lateCfg);
 assert.equal(spanItems[0].dur, 127, '21:59-00:06 按 127 分钟算，不再回落默认时长');
 assert.equal(JSON.stringify(spanItems[0].aiSpan), JSON.stringify([1319, 1446]));
 assert.equal(spanItems[1].dur, 97, '06:42-08:19 跨 dayCutoff 分界也要算对（以前会得到负数）');
 assert.equal(spanItems[2].aiSpan, undefined, '没写区间的行没有 aiSpan');
-assert.equal(spanItems[2].dur, DEFAULTS.defaultDur);
+assert.equal(spanItems[2].dur, lateCfg.defaultDur);
 // applyWork：整段当 worked，不被 ⏱ 行拆成碎块，合计就是整段
-const spanCfg = {...DEFAULTS, workLog: {}};
+const spanCfg = {...lateCfg, workLog: {}};
 const spanItems2 = parseJournal(['- TOREVIEW 🤖 21:59-00:06 排查箭头', '\t- ⏱ 21:59–22:10、22:30–22:40 · 共 21m'].join('\n'), spanCfg);
 applyWork(spanItems2, spanCfg, '2026_11_20', 23 * 60 + 20, 0, {});
 assert.equal(JSON.stringify(spanItems2[0].worked), JSON.stringify([[1319, 1446]]), 'worked 是整段');

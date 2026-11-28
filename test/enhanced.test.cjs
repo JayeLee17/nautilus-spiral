@@ -186,7 +186,7 @@ const { DEFAULTS } = C;
     assert.equal(initial.plan.from, 730);
     assert.equal(later.plan.from, 750);
     assert.equal(JSON.stringify(first.items), snapshot, 'live scheduling must not mutate cached parsed tasks');
-    assert.notEqual(plugin.parsedSpiralJournal(path, raw, { ...cfg, dayCutoff: 0 }), first);
+    assert.notEqual(plugin.parsedSpiralJournal(path, raw, { ...cfg, dayCutoff: 4 }), first);
     assert.notEqual(plugin.parsedSpiralJournal(path, raw + '\n- TODO 加一项', cfg), first);
   }
 
@@ -262,7 +262,7 @@ const { DEFAULTS } = C;
     assert.notEqual(baseR, C.pastDayRenderSig({ computeSig: baseC, cfg: { ...DEFAULTS, hideDoneOnSpiral: true }, aiDay: null, gameDay: null, deckCount: 0, wideLabels: false }));
     assert.notEqual(baseR, C.pastDayRenderSig({ computeSig: baseC, cfg: { ...DEFAULTS, spiralCollapsed: true }, aiDay: null, gameDay: null, deckCount: 0, wideLabels: false }));
     assert.notEqual(baseR, C.pastDayRenderSig({ computeSig: baseC, cfg: DEFAULTS, aiDay: null, gameDay: null, deckCount: 0, wideLabels: true }));
-    assert.notEqual(baseR, C.pastDayRenderSig({ computeSig: baseC, cfg: { ...DEFAULTS, spiralLabelMaxCols: 24 }, aiDay: null, gameDay: null, deckCount: 0, wideLabels: true }));
+    assert.notEqual(baseR, C.pastDayRenderSig({ computeSig: baseC, cfg: { ...DEFAULTS, showSpiralLabels: 'on' }, aiDay: null, gameDay: null, deckCount: 0, wideLabels: true }));
     assert.notEqual(baseR, C.pastDayRenderSig({ computeSig: baseC, cfg: { ...DEFAULTS, progressStep: 10 }, aiDay: null, gameDay: null, deckCount: 0, wideLabels: false }));
   }
 
@@ -370,42 +370,43 @@ const { DEFAULTS } = C;
 
   // 6. Cross-cutoff & overnight 24h time ranges wrap by +1440 (never +720)
   {
-    const sleepEv = C.parseJournal('- 2:46~9:42 😴 睡觉', DEFAULTS)[0];
+    const lateCfg = { ...DEFAULTS, dayStart: 8, dayEnd: 28, dayCutoff: 4 };
+    const sleepEv = C.parseJournal('- 2:46~9:42 😴 睡觉', lateCfg)[0];
     assert.equal(sleepEv.kind, 'event');
     assert.equal(sleepEv.start, 1606);
     assert.equal(sleepEv.end, 2022);
     assert.equal(sleepEv.end - sleepEv.start, 416);
 
-    const sleepDoneEv = C.parseJournal('- DONE 😴 睡觉 2:46~9:42', DEFAULTS)[0];
+    const sleepDoneEv = C.parseJournal('- DONE 😴 睡觉 2:46~9:42', lateCfg)[0];
     assert.equal(sleepDoneEv.kind, 'event');
     assert.equal(sleepDoneEv.state, 'done');
     assert.equal(sleepDoneEv.start, 1606);
     assert.equal(sleepDoneEv.end, 2022);
     assert.equal(sleepDoneEv.end - sleepDoneEv.start, 416);
 
-    const sleepDoneTask = C.parseJournal('- DONE 2:46~9:42 😴 睡觉', DEFAULTS)[0];
+    const sleepDoneTask = C.parseJournal('- DONE 2:46~9:42 😴 睡觉', lateCfg)[0];
     assert.equal(sleepDoneTask.kind, 'task');
     assert.equal(sleepDoneTask.state, 'done');
     assert.deepEqual([...sleepDoneTask.actual], [1606, 2022]);
     assert.equal(sleepDoneTask.dur, 416);
 
-    const sleepBareDone = C.parseJournal('- DONE 2-9 😴 睡觉', DEFAULTS)[0];
+    const sleepBareDone = C.parseJournal('- DONE 2-9 😴 睡觉', lateCfg)[0];
     assert.equal(sleepBareDone.kind, 'task');
     assert.deepEqual([...sleepBareDone.actual], [1560, 1980]);
     assert.equal(sleepBareDone.dur, 420);
 
-    const sleepToEv = C.parseJournal('- 2:46 to 9:42 Sleep', DEFAULTS)[0];
+    const sleepToEv = C.parseJournal('- 2:46 to 9:42 Sleep', lateCfg)[0];
     assert.equal(sleepToEv.kind, 'event');
     assert.equal(sleepToEv.start, 1606);
     assert.equal(sleepToEv.end, 2022);
     assert.equal(sleepToEv.end - sleepToEv.start, 416);
 
-    const overnight23 = C.parseJournal('- 23:00~09:42 睡觉', DEFAULTS)[0];
+    const overnight23 = C.parseJournal('- 23:00~09:42 睡觉', lateCfg)[0];
     assert.equal(overnight23.start, 1380);
     assert.equal(overnight23.end, 2022);
     assert.equal(overnight23.end - overnight23.start, 642);
 
-    const overnight21 = C.parseJournal('- 21:00~09:42 睡觉', DEFAULTS)[0];
+    const overnight21 = C.parseJournal('- 21:00~09:42 睡觉', lateCfg)[0];
     assert.equal(overnight21.start, 1260);
     assert.equal(overnight21.end, 2022);
     assert.equal(overnight21.end - overnight21.start, 762);
@@ -431,17 +432,17 @@ const { DEFAULTS } = C;
     assert.equal(C.clock(sleepEv.end), '09:42');
     assert.equal(C.dur(sleepEv.end - sleepEv.start), '6h56m');
     const sleepNote = '- 2:46~9:42 😴 睡觉\n- TODO 整理笔记 30m';
-    const sleepItems = C.parseJournal(sleepNote, DEFAULTS);
-    C.applyWork(sleepItems, { ...DEFAULTS, workLog: {} }, '2026_11_27', 1700, 0, {});
-    const sleepPlan = C.schedule(sleepItems, DEFAULTS, 1700, 0, {});
-    const sleepCapDefault = C.capacity(sleepItems, sleepPlan, DEFAULTS, 1700, 0, {});
+    const sleepItems = C.parseJournal(sleepNote, lateCfg);
+    C.applyWork(sleepItems, { ...lateCfg, workLog: {} }, '2026_11_27', 1700, 0, {});
+    const sleepPlan = C.schedule(sleepItems, lateCfg, 1700, 0, {});
+    const sleepCapDefault = C.capacity(sleepItems, sleepPlan, lateCfg, 1700, 0, {});
     const owlCfg = { ...DEFAULTS, dayStart: 8, dayEnd: 32, dayCutoff: 8 };
     const sleepItemsOwl = C.parseJournal(sleepNote, owlCfg);
     const sleepPlanOwl = C.schedule(sleepItemsOwl, owlCfg, 1700, 0, {});
     const sleepCapOwl = C.capacity(sleepItemsOwl, sleepPlanOwl, owlCfg, 1700, 0, {});
-    const sleepGaps = C.pastGaps(DEFAULTS.dayStart * 60, DEFAULTS.dayEnd * 60, 1700, [[sleepEv.start, sleepEv.end]]);
-    const sleepDayRev = C.dayReview(sleepItems, DEFAULTS, { live: true });
-    const sleepPeriodRev = C.buildPeriodReview([{ dayKey: '2026_11_27', dateStr: '2026-11-27', content: sleepNote, isToday: true, now: 1700 }], DEFAULTS);
+    const sleepGaps = C.pastGaps(lateCfg.dayStart * 60, lateCfg.dayEnd * 60, 1700, [[sleepEv.start, sleepEv.end]]);
+    const sleepDayRev = C.dayReview(sleepItems, lateCfg, { live: true });
+    const sleepPeriodRev = C.buildPeriodReview([{ dayKey: '2026_11_27', dateStr: '2026-11-27', content: sleepNote, isToday: true, now: 1700 }], lateCfg);
     assert.ok(sleepPlan.available >= 0 && sleepCapDefault.totalFixed === 74 && sleepCapOwl.totalFixed === 314);
     assert.ok(sleepGaps.every(([a, b]) => b > a));
     assert.ok(sleepDayRev.rows.every((r) => (r.actualMinutes ?? 0) >= 0));
@@ -523,7 +524,7 @@ const { DEFAULTS } = C;
       ['- 凌晨2点46到早上9点42 睡觉', 1606, 2022, '睡觉'],
     ];
     for (const [line, expS, expE, expLabel] of cnCases) {
-      const it = C.parseJournal(line, DEFAULTS)[0];
+      const it = C.parseJournal(line, { ...DEFAULTS, dayStart: 8, dayEnd: 28, dayCutoff: 4 })[0];
       assert.equal(it.kind, 'event', line);
       assert.equal(it.start, expS, `${line} start`);
       assert.equal(it.end, expE, `${line} end`);
@@ -691,13 +692,14 @@ const { DEFAULTS } = C;
     assert.deepEqual({ ...C.resolveBoundInput('start', '', 420, regCfg) }, { t: null });
     assert.ok(C.resolveBoundInput('start', 'abc', 420, regCfg).bad);
 
-    const bNormal = C.computeSpiralBounds(DEFAULTS, {}, [[540, 600]]);
+    const lateCfg = { ...DEFAULTS, dayStart: 8, dayEnd: 28, dayCutoff: 4 };
+    const bNormal = C.computeSpiralBounds(lateCfg, {}, [[540, 600]]);
     assert.deepEqual([bNormal.S, bNormal.E, bNormal.expanded], [480, 1680, false]);
-    const bEarly = C.computeSpiralBounds(DEFAULTS, {}, [[390, 420], [-10, 50], [900, 9999]]);
+    const bEarly = C.computeSpiralBounds(lateCfg, {}, [[390, 420], [-10, 50], [900, 9999]]);
     assert.deepEqual([bEarly.S, bEarly.E, bEarly.S1, bEarly.expanded], [360, 1680, 480, true]);
-    const bLate = C.computeSpiralBounds(DEFAULTS, {}, [[1606, 2022]]);
+    const bLate = C.computeSpiralBounds(lateCfg, {}, [[1606, 2022]]);
     assert.deepEqual([bLate.S, bLate.E, bLate.expanded], [480, 2040, true]);
-    const bExplicit = C.computeSpiralBounds(DEFAULTS, { start: 330, end: 1890 }, []);
+    const bExplicit = C.computeSpiralBounds(lateCfg, { start: 330, end: 1890 }, []);
     assert.deepEqual([bExplicit.S, bExplicit.E, bExplicit.S1, bExplicit.E1, bExplicit.expanded], [300, 1920, 330, 1890, true]);
 
     // schedule() does not truncate worked or startedAt segments earlier than dayStart

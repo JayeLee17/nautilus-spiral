@@ -5,6 +5,7 @@ import os
 // 内容有变化插件才写，写完用 nautilus-widgets://reload 叫这个 App 刷新小组件。
 // 反方向：小组件上点「做完 / 撤回」，send() 往同一个文件夹的 inbox/ 里放一个文件，插件收了去改日记
 struct WidgetData: Decodable {
+    var vault: String?                // 产出自哪个库，收件箱写回时用于多库隔离
     var today: String                 // 插件眼里的「今天」（按日记日期分界算），YYYY-MM-DD
     var journal: String?              // 今天的日记（还没有日记时没有）
     var main: Main?                   // 今天的日记还没有、或者主线关着时没有
@@ -89,11 +90,13 @@ struct WidgetData: Decodable {
 
     // 小组件上点「做完 / 撤回」：kind = main / doing / plan，text = 那一件的名字。写进 inbox/ 交给螺旋日程去改日记（Obsidian 没开着就等下次打开）；
     // widgets.json 先就地改一下，小组件马上显示新的状态，插件改完日记会再写一遍正式的
-    static func send(kind: String, text: String, done: Bool, day: String, ref: String = "") {
+    static func send(kind: String, text: String, done: Bool, day: String, ref: String = "", vault: String? = nil) {
         let inbox = dir.appendingPathComponent("inbox")
+        let targetVault = vault ?? load()?.vault ?? ""
         do {
             try FileManager.default.createDirectory(at: inbox, withIntermediateDirectories: true)
-            let cmd: [String: Any] = ["kind": kind, "text": text, "done": done, "day": day, "ref": ref]
+            var cmd: [String: Any] = ["kind": kind, "text": text, "done": done, "day": day, "ref": ref]
+            if !targetVault.isEmpty { cmd["vault"] = targetVault }
             try JSONSerialization.data(withJSONObject: cmd).write(to: inbox.appendingPathComponent("\(Int(Date().timeIntervalSince1970 * 1000))-\(UUID().uuidString.prefix(6)).json"), options: .atomic)
         } catch {
             log.error("写收件箱失败：\(String(describing: error), privacy: .public)")
@@ -156,21 +159,22 @@ extension WidgetData {
         let d = { (n: Int) in Dates.string(cal.date(byAdding: .day, value: n, to: today)!) }
         let row = { (g: String, l: String, a: Int, b: Int, done: Bool) in Row(group: g, label: l, start: d(a), end: d(b), done: done, link: "obsidian://open?\(l)") }
         let task = { (l: String, s: String, g: String?) in Task(label: l, state: s, goal: g, link: "obsidian://open?\(l)") }
-        let tasks = [task(Lang.t("简历改成作品集版", "Turn the CV into a portfolio"), "done", nil), task(Lang.t("写第一个案例", "Write the first case study"), "doing", Lang.t("按「需求 → 拆解 → 交付 → 效果」写完螺旋日程这一篇", "Write up Nautilus Spiral as need → breakdown → delivery → result")), task(Lang.t("录 30 秒演示", "Record a 30-second demo"), "open", nil)]
+        let tasks = [task(Lang.t("完成核心模块设计", "Finish core module design"), "done", nil), task(Lang.t("写新功能演示脚本", "Draft feature demo script"), "doing", Lang.t("按「背景 → 方案 → 验证 → 效果」完成这一节", "Finish this section as context → approach → verification → result")), task(Lang.t("录制 30 秒演示", "Record a 30-second demo"), "open", nil)]
         let ago = { (m: Double) in (Date.now.timeIntervalSince1970 - m * 60) * 1000 }
         return WidgetData(
+            vault: "ExampleVault",
             today: d(0),
             journal: "obsidian://open",
             main: Main(done: 1, total: 3, link: "obsidian://open", tasks: tasks, next: tasks[1],
                        history: (1...6).map { Day(date: d(-$0), done: $0 % 3, total: 3) }),
-            doing: [Doing(label: Lang.t("写第一个案例", "Write the first case study"), main: true, start: ago(42), link: "obsidian://open?a"),
-                    Doing(label: Lang.t("🤖 整理无锡英语试卷", "🤖 Summarise the meeting notes"), main: false, start: ago(95), link: "obsidian://open?b")],
-            todo: Todo(total: 23, rows: [(Lang.t("回复面试邀约", "Reply to the interview invite"), "2026_10_27"), (Lang.t("改简历第二版", "Revise the CV"), "2026_10_27"), (Lang.t("买打印纸", "Buy printer paper"), "2026_10_26"), (Lang.t("读《注意力》第三章", "Read chapter 3 of Attention"), Lang.t("读书清单", "Reading list")), (Lang.t("整理 Eagle 素材", "Tidy up the Eagle library"), Lang.t("AIGC 工作区", "AIGC notes")), (Lang.t("约牙医", "Book a dentist appointment"), Lang.t("生活杂务", "Errands"))]
+            doing: [Doing(label: Lang.t("写新功能演示脚本", "Draft feature demo script"), main: true, start: ago(42), link: "obsidian://open?a"),
+                    Doing(label: Lang.t("🤖 整理会议纪要", "🤖 Summarise the meeting notes"), main: false, start: ago(95), link: "obsidian://open?b")],
+            todo: Todo(total: 23, rows: [(Lang.t("回复协作邮件", "Reply to team email"), "2026-10-27"), (Lang.t("修订项目方案第二版", "Revise project proposal v2"), "2026-10-27"), (Lang.t("补充测试用例", "Add unit test cases"), "2026-10-26"), (Lang.t("读《注意力》第三章", "Read chapter 3 of Attention"), Lang.t("读书清单", "Reading list")), (Lang.t("整理常用模板库", "Tidy up template library"), Lang.t("工作区笔记", "Workspace notes")), (Lang.t("约牙医", "Book a dentist appointment"), Lang.t("生活杂务", "Errands"))]
                 .enumerated().map { TodoRow(label: $1.0, note: $1.1, ref: "\($0):x", link: "obsidian://open?\($0)") }),
-            planPath: Lang.t("上班计划.md", "Plan.md"),
-            plan: Plan(title: Lang.t("上班计划", "Plan"), link: "obsidian://open",
-                       rows: [row(Lang.t("材料", "Material"), Lang.t("简历和项目页", "CV and project page"), -2, 4, false), row(Lang.t("材料", "Material"), Lang.t("作品集三个案例", "Three portfolio cases"), 3, 18, false),
-                              row(Lang.t("投递", "Apply"), Lang.t("投递第一批", "First batch of applications"), 6, 20, false), row(Lang.t("投递", "Apply"), Lang.t("面试", "Interviews"), 10, 26, false),
-                              row(Lang.t("入职", "Onboard"), Lang.t("谈 offer", "Negotiate the offer"), 27, 27, false), row(Lang.t("材料", "Material"), Lang.t("定方向", "Decide the direction"), -8, -3, true)]))
+            planPath: Lang.t("计划.md", "Plan.md"),
+            plan: Plan(title: Lang.t("计划", "Plan"), link: "obsidian://open",
+                       rows: [row(Lang.t("准备", "Prep"), Lang.t("需求与方案初稿", "Requirements and initial draft"), -2, 4, false), row(Lang.t("准备", "Prep"), Lang.t("核心功能开发", "Core implementation"), 3, 18, false),
+                              row(Lang.t("联调", "Integration"), Lang.t("第一轮测试", "First test pass"), 6, 20, false), row(Lang.t("联调", "Integration"), Lang.t("反馈与修订", "Feedback and fixes"), 10, 26, false),
+                              row(Lang.t("发布", "Release"), Lang.t("正式上线", "Public release"), 27, 27, false), row(Lang.t("准备", "Prep"), Lang.t("确定里程碑", "Define milestones"), -8, -3, true)]))
     }
 }

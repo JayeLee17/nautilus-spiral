@@ -7,31 +7,32 @@ const T = (zh, en) => (ZH ? zh : en);
 const VIEW_TYPE = "nautilus-spiral";
 const REVIEW_VIEW_TYPE = "nautilus-spiral-review";
 const DEFAULTS = {
-  dayStart: 8,          // 螺旋从几点开始
-  dayEnd: 28,           // 螺旋和排程到几点结束，超过 24 表示次日凌晨（28 = 次日凌晨 4 点，与 dayCutoff=4 对齐）
-  dayCutoff: 4,         // 日记的日期分界：这个时刻之前还算前一天。存的是小时数，可以带小数（4.5 = 04:30）；设置里按 24 小时制的时刻填
+  dayStart: 7,          // 螺旋从几点开始
+  dayEnd: 24,           // 螺旋和排程到几点结束，超过 24 表示次日凌晨（默认 07:00–24:00）
+  dayCutoff: 0,         // 日记的日期分界：这个时刻之前还算前一天。存的是小时数，可以带小数（4.5 = 04:30）；设置里按 24 小时制的时刻填
   defaultDur: 15,       // 没写时长的任务按多少分钟算
   journalAuto: true,    // 日记目录 / 文件名格式自动检测（和 Agent Deck 同一套规则）；设置里手填过就关掉
   folder: T("日记", "Journal"),
-  format: "YYYY_MM_DD",
-  priorityMarkers: "[[important]], [[重要]], ⭐, ‼️",
-  doneTimes: {},        // { "2026_09_29": { "任务文字": 872 } }，在 Bike 里改成 DONE 时记下的完成时间（分钟）
+  format: "YYYY-MM-DD",
+  priorityMarkers: "⭐, ‼️",
+  doneTimes: {},        // { "2026_09_29": { "任务文字": 872 } }，改成 DONE 时记下的完成时间（分钟）
   autoOpened: false,
   showAi: true,         // 显示人机协作（各个 Agent 的协作时长和 token）
-  aiAgents: { claude: true, codex: true, workbuddy: true, dsh: true, antigravity: true },   // 追踪哪几个 Agent：开着的才读它的会话日志、画进螺旋、算 token
-  dshApiPort: 0,        // DSH 的 dsh-token-usage-stats API 端口：0 = 自动从 lsof 找；插件没开时保留库里上次的数
+  aiAgents: { claude: true, codex: true, workbuddy: false, dsh: false, antigravity: false },   // 追踪哪几个 Agent：默认开启 Claude 与 Codex，其余按需开启
+  dshApiPort: 0,        // DSH 的 dsh-token-usage-stats API 端口：0 = 自动找；插件没开时保留库里上次的数
   aiPrimary: "claude",  // 主力 Agent：全量追踪（历史、跨天补记、状态栏）；其余开着的只追踪今天有动静的会话
   googleCal: false,       // 读 Google 日历里的事件当固定事件（只读，走 Google Calendar API）
   googleClientId: "",     // 你自己在 Google Cloud 里建的 OAuth 客户端（桌面应用）的 ID；客户端密钥和刷新令牌不放在这儿，在系统钥匙串里
   showUnrecorded: true,   // 过去没有任何记录的时间在螺旋上画成斜纹，容量条第一行的悬停提示里写「有记录 / 没记录」
   showDayReview: true,    // 列表里的「📋 当日复盘」：这一天每件任务的预计和实际，逐件对照
   dayReviewFolded: true,  // 当日复盘默认收着，标题上带结论
+  reviewFolded: false,    // 预估 vs 实际折叠状态
   statusBar: true,        // 状态栏常驻：正在做什么、做了多久；没在做时显示今天的容量
   pomoMinutes: 45,        // 一件事连着做了这么久，状态栏的计时变红（只提示，不打断）。0 = 不提示
   forgottenMinutes: 120,  // 计时开了这么久，状态栏提醒「检查计时」（不替你停）。0 = 不提醒
   clockToNote: false,     // 你手动做的时段也写回日记：任务不再是 DOING 时，在它下面写一行「⏱ 实际时段」
   showMain: true,         // 主线：块里带 [#A] 的任务是这一天的主线（最多 3 块），面板最上面列出来、先排、单独上色，状态栏和提醒都盯着它
-  mainNudge: "15:00, 22:00",   // 到这几个时刻主线还没做完、手上也没在做主线，提醒一次（逗号分隔，空 = 不提醒）
+  mainNudge: "15:00, 20:00",   // 到这几个时刻主线还没做完、手上也没在做主线，提醒一次（逗号分隔，空 = 不提醒）
   mainLog: {},            // { "2026_10_20": { done: 2, total: 3 } }：每天主线的完成情况（留 90 天）
   mainClosed: "",         // 最近一次「一天结束」结算到了哪一天（这一天的前一天已经写进日记属性）
   mainNudged: {},         // { "2026_10_20": [900] }：今天已经提醒过的时刻
@@ -79,6 +80,18 @@ const DEFAULTS = {
   customSchedulePresets: [], // 用户自定义作息预设：[{ id, name, dayStart, dayEnd, dayCutoff }]
   welcomeGuideVersion: "", // 已自动创建并打开过双语示例指南的插件版本
 };
+// Historical settings retired when features moved to Agent Deck or were removed.
+// Intentionally excludes `agentStatus` because Agent Deck's legacy hideNautilusAgentBar()
+// checks `data.agentStatus !== false` on disk and creates backup files if missing.
+const REMOVED_SETTINGS = [
+  "autoLog", "agentKw", "autoLogArchiveDone", "resultBack", "lineProgress", "agentAlert",
+  "focus", "focusMinutes", "focusCategories", "focusMode", "focusAutoComplete", "focusAsk", "focusSession",
+  "breakState", "breakWords", "spiralLabelMaxCols",
+  "autoLogCli", "autoLogCodexModel", "autoLogEvery", "autoLogIdle", "autoLogModel", "autoLogNotify",
+  "autoLogSince", "autoLogState", "breakApps", "breakMinAway", "claudePath", "codexPath",
+  "dirLog", "focusDirs", "focusKey", "lastDir", "lastDirMinutes", "lastSnapshot",
+  "progBind", "resultMax", "weeklyDirs", "weeklySent",
+];
 const SCHEDULE_PRESETS = [
   { id: "regular", name: T("☀️ 常规", "☀️ Regular"), desc: T("07:00–24:00 · 00:00换日", "07:00–24:00 · 00:00 cutoff"), dayStart: 7, dayEnd: 24, dayCutoff: 0 },
   { id: "late", name: T("🌙 晚睡", "🌙 Late night"), desc: T("08:00–次日04:00 · 04:00换日", "08:00–+1 04:00 · 04:00 cutoff"), dayStart: 8, dayEnd: 28, dayCutoff: 4 },
@@ -180,7 +193,7 @@ const COLORS = {
 const LIST_RE = /^(\s*)(?:[-*+]|\d+[.)])\s+(.*)$/;
 const STAMP_RE = /^\*\*(\d{1,2})[:：](\d{2})\*\*\s*/;           // 你习惯的 **07:37** 记录时间
 const CHECKBOX_RE = /^\[([ xX\/\-])\]\s*/;
-const KW_ALT = "TODO|DOING|LATER|NOW|PAUSED|TOREVIEW|HITLIMIT|NEEDOK|QUEUED|ERRORED|DELEGATED|WAITING|WAIT|SUSPENDED|IN-PROGRESS|DONE|CANCELED|CANCELLED|FAILED|YES|NO|MAYBE";   // 认得的状态关键词，下面几个正则共用。YES 同 DONE、NO 同 CANCELLED、MAYBE 同 WAITING（和 TODOseq、块去向、日记整理一致）
+const KW_ALT = "TODO|DOING|LATER|NOW|PAUSED|TOREVIEW|HITLIMIT|NEEDOK|QUEUED|ERRORED|DELEGATED|WAITING|WAIT|SUSPENDED|IN-PROGRESS|DONE|CANCELED|CANCELLED|FAILED|YES|NO|MAYBE";   // 认得的状态关键词，下面几个正则共用。YES 同 DONE、NO 同 CANCELLED、MAYBE 同 WAITING（兼容常见 Logseq / Obsidian 任务关键词）
 const KEYWORD_RE = new RegExp(`^(${KW_ALT})\\s+`);
 const SHORT_KW_RE = new RegExp(`^(${KW_ALT})`, "i");
 const PRIO_TAG_RE = /\[#([ABC])\](?!\s*[\[(])/i;
@@ -391,7 +404,7 @@ const CN_NUM = { 一: 1, 两: 2, 二: 2, 三: 3, 四: 4, 五: 5, 六: 6 };
 
 // 「todos：」母块：一行只写「- todos：」（大小写、全角半角冒号都认，冒号后面可以接说明），它下面直接挂着的那一层子条目没写关键词的也当 TODO：
 //   照样排程、计时、改状态，改状态时关键词才真正写进那一行（1. 写稿 → 1. DOING 14:05 写稿）。子条目自己写了关键词 / 复选框的照它自己的；
-//   再往下一层是子条目的细节，不算。TODOseq、块去向认的是同一套写法
+//   再往下一层是子条目的细节，不算。与常见任务大纲插件认同一套写法
 const TODOS_HEAD_RE = /^\s*(?:[-*+]|\d+[.)])\s+(?:\*\*)?todos(?:\*\*)?\s*(?:[:：]|$)/i;
 const TODOS_KID_RE = /^(\s*(?:[-*+]|\d+[.)])\s+)(.*)$/;
 const indW = (l) => /^\s*/.exec(l)[0].replace(/\t/g, "    ").length;
@@ -613,7 +626,7 @@ function cleanLabel(s) {
     .replace(/!?\[([^\]]*)\]\([^)]*\)/g, "$1")
     .replace(/\[[^\[\]]+::[^\]]*\]/g, "")
     .replace(/\s\^[A-Za-z0-9-]+\s*$/, "")
-    .replace(/\[#[ABC]\]\s*/gi, "")   // TODOseq / Logseq 的优先级
+    .replace(/\[#[ABC]\]\s*/gi, "")   // Logseq / Obsidian 风格优先级
     .replace(/==|\*\*|~~|`/g, "")
     .replace(/[📅🛫✅⭐⏳]\s*\d{4}-\d{2}-\d{2}/gu, "")
     .replace(/\s+/g, " ")
@@ -669,11 +682,11 @@ function markOwner(lines, i) {
 
 // Agent 会话的 DOING 中间态（Agent Deck 按会话状态自动切，交互和 PAUSED 一样，⌘/ 或点一下回 DOING）：
 //   TOREVIEW = 对话不再有新内容了（答完了 / 被你打断了 / 好几分钟没动静，后台派的 subagent 也都跑完了）；
-//   NEEDOK   = 停在「允许吗？」权限提示上（靠 agent-wait 钩子的记号认，TODOseq 显示成 NEEDOK?）；
+//   NEEDOK   = 停在「允许吗？」权限提示上（等待确认）；
 //   ERRORED  = 这一轮以一条不是限额的 API 报错结束（过载、断网、认证失败、上下文满了）；
-//   HITLIMIT = 撞了用量限额（TODOseq 显示成 HITLIMIT!）；QUEUED = 撞了限额、limit-resume 已经把它排进续跑队列，到点自己接着跑。
+//   HITLIMIT = 撞了用量限额；QUEUED = 撞了限额、已排进续跑队列，到点自己接着跑。
 //   计时和 PAUSED 一样停着，进度条照画
-//   DELEGATED = 块去向委派给 Agent 的（⌥⌘D）：会话在跑时保持 DELEGATED，停下来照上面切，再动起来回 DOING
+//   DELEGATED = 已委派给 Agent 的任务：会话在跑时保持 DELEGATED，停下来照上面切，再动起来回 DOING
 const AGENT_KW_RE = /^(TOREVIEW|HITLIMIT|NEEDOK|QUEUED|ERRORED|DELEGATED)$/;
 // 任务状态关键词 → 统一状态名（颜色与 Agent Deck / Logseq Style Tasks 的 keyword.css 一致）
 const KW_STATUS = {
@@ -822,7 +835,7 @@ function stepAnc(anc, indent, selfOverride) {
 // 规则和 Agent Deck 的 detectJournalFormat 一样，两个插件算出来的「今天是哪一篇」不会打架：
 //   设置里手填的优先（journalAuto 关掉）；没手填就按 Obsidian 核心「日记」插件 → Periodic Notes → 翻一遍库猜。
 // 翻库猜：日期命名的文件最多的那一处；一样多的，优先今天/昨天还在写的那处。
-const GUESS_FORMATS = ["YYYY_MM_DD", "YYYY-MM-DD", "YYYYMMDD", "YYYY.MM.DD", "YYYY年MM月DD日", "YYYY年M月D日", "YYYY/MM/YYYY-MM-DD", "YYYY/YYYY-MM-DD", "YYYY-MM/YYYY-MM-DD", "YYYY/MM/DD"];
+const GUESS_FORMATS = ["YYYY-MM-DD", "YYYY_MM_DD", "YYYYMMDD", "YYYY.MM.DD", "YYYY年MM月DD日", "YYYY年M月D日", "YYYY/MM/YYYY-MM-DD", "YYYY/YYYY-MM-DD", "YYYY-MM/YYYY-MM-DD", "YYYY/MM/DD"];
 const FMT_TOKEN_RE = /\[[^\]]*\]|YYYY|YY|MM|M|DD|D/g;
 function formatRegex(fmt) {
   const esc = (x) => x.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -874,6 +887,18 @@ function normalizeSpiralJournalPolicy(raw, { legacyAutoCreate = true } = {}) {
     aiAnchorHeading: String(src.aiAnchorHeading || "").trim(),
     updatedAt: Number.isFinite(Number(src.updatedAt)) ? Number(src.updatedAt) : 0,
   };
+}
+
+function isSameJournalPolicy(a, b) {
+  return Boolean(a && b)
+    && a.configured === b.configured
+    && a.mode === b.mode
+    && a.templateSource === b.templateSource
+    && a.templatePath === b.templatePath
+    && a.templateText === b.templateText
+    && a.aiPlacement === b.aiPlacement
+    && a.aiAnchorHeading === b.aiAnchorHeading
+    && a.updatedAt === b.updatedAt;
 }
 
 function spiralExtractHeadings(md) {
@@ -1000,7 +1025,7 @@ function detectJournal(app, cfg) {
   const fallbackFolder = trimSlash(cfg.folder);
   const out = {
     folder: hit ? hit.folder : fallbackFolder,
-    format: hit ? hit.format : String(cfg.format || "").trim() || "YYYY_MM_DD",
+    format: hit ? hit.format : String(cfg.format || "").trim() || "YYYY-MM-DD",
     from: hit ? hit.from : auto ? T("默认", "Default") : T("手动设置", "Set manually"),
   };
   _jdet = { ...out, key, app, at: Date.now() };
@@ -1242,9 +1267,9 @@ function parseJournal(content, cfg) {
 }
 
 // ---------------- 主线 ----------------
-// 主线 = 这一天最要紧的几件，和块去向（done-to-top）core 里 isMainBlock 同一条规则：顶格块里有一条任务（自己那一行或任何一层子项）
+// 主线 = 这一天最要紧的几件：顶格块里有一条任务（自己那一行或任何一层子项）
 // 带 [#A]，或者写的是简写「todo a 写稿」，这一整块就是一个主线块。一天最多 MAIN_MAX 块，按日记里的先后取前几块；
-// 多出来的不算（日记整理会把它们降成 [#B]）。完成率按块里 A 级的任务算：做完几件 / 一共几件，取消了的不算进去
+// 超出部分不计入主线。完成率按块里 A 级的任务算：做完几件 / 一共几件，取消了的不算进去
 const MAIN_MAX = 3;
 const MAIN_KW_RE = new RegExp(`^(TODOFORAI|TODO4AI|TODO2AI|TODOTOAI|${KW_ALT})`, "i");
 const MAIN_KW_FULL_RE = new RegExp(`^(TODOFORAI|TODO4AI|TODO2AI|TODOTOAI|${KW_ALT})\\s+`);
@@ -1324,7 +1349,7 @@ function mainNext(M) {
 const mainPips = (M) => M.tasks.map((t) => (t.state === "done" ? "●" : t.state === "doing" ? "◐" : t.state === "failed" ? "✕" : "○")).join("");
 
 // 主线任务的目标：这件任务下面的一行「- 🎯 目标：做到什么程度算完」（英文界面写成「🎯 Goal: …」）。和 🔗 / ⏱ 一样是记号行，不是任务也不是事件（里面写了时刻也不算），
-// 状态音效不响；块去向把这一块发给 Agent 时照常带上，目标正好当它的验收标准
+// 状态音效不响；外部委派插件把这一块发给 Agent 时也可读取它作为验收标准
 const GOAL_RE = /^🎯\s*(?:目标|Goal)\s*[:：]\s*(.*)$/iu;
 const isGoal = (s) => GOAL_RE.test(s);
 const isMarkText = (s) => /^(?:⏱|🔗|💬)/.test(s) || isSubMark(s) || isGoal(s);
@@ -1702,7 +1727,7 @@ function schedule(items, cfg, now, dayRel, bounds = {}) {
       if (t.progress != null) need = t.dur * (1 - t.progress);
       else if (spent > 0) need = Math.max(5, t.dur - spent);
     } else if (t.startedAt != null && dayRel === 0 && t.startedAt < now) {
-      // 没调 applyWork 的（任务提醒插件）：写了开始时间的 DOING，已经做掉的那段画出来
+      // 没调 applyWork 的外部调用方：写了开始时间的 DOING，已经做掉的那段画出来
       t.segments.push([t.startedAt, now]);
       need = Math.max(5, t.dur - (now - t.startedAt));
     }
@@ -1795,7 +1820,7 @@ const SOUNDS = {
   play:      { type: "sine",     notes: [[392, 0.07], [523, 0.07], [784, 0.16]] },    // 回放开始
   stop:      { type: "sine",     notes: [[784, 0.08], [523, 0.20]] },                 // 回放结束，回到现在
   log:       { type: "sine",     notes: [[523, 0.06], [659, 0.06], [784, 0.14]], vol: 0.8 },   // 把会话整理进日记了
-  moved:     { type: "triangle", notes: [[440, 0.05], [349, 0.10]], vol: 0.5, attack: 0.02 },   // 块去向挪到顶上（不标 DONE）：轻轻往下落一下，不亮
+  moved:     { type: "triangle", notes: [[440, 0.05], [349, 0.10]], vol: 0.5, attack: 0.02 },   // 列表条目挪位（不标 DONE）：轻轻往下落一下，不亮
   DELEGATED: { type: "sine",     notes: [[392, 0.05], [587, 0.12]], vol: 0.6, attack: 0.02 },   // 交给 AI：往上递一下，比 DOING 低、轻
 };
 const SOUND_VOLUME = 0.10;
@@ -1826,7 +1851,7 @@ function blip(name) {
   } catch (e) { /* 没有声音设备就不响 */ }
 }
 
-// 任务状态一变就响一声，不管是谁改的（TODOseq 里点关键词、⌘/、看板、手敲）：只看那一行的关键词从什么变成了什么。
+// 任务状态一变就响一声，不管是谁改的（任务插件里点关键词、快捷键、看板、手敲）：只看那一行的关键词从什么变成了什么。
 // kwSnapshot：一篇笔记里每一行的状态，Map(去掉关键词和时间以后的正文 → 关键词)，没有关键词的行是 ""；同样的正文出现两次分不清是哪一行，记成 null 不管
 const KW_SOUND = { TODO: "TODO", LATER: "TODO", DOING: "DOING", NOW: "DOING", "IN-PROGRESS": "DOING", DONE: "DONE", PAUSED: "PAUSED", TOREVIEW: "WAITING", NEEDOK: "WAITING", ERRORED: "FAILED", HITLIMIT: "SUSPENDED", QUEUED: "SUSPENDED", DELEGATED: "DELEGATED", WAITING: "WAITING", WAIT: "WAITING", SUSPENDED: "SUSPENDED", CANCELED: "CANCELLED", CANCELLED: "CANCELLED", FAILED: "FAILED", YES: "DONE", NO: "CANCELLED", MAYBE: "WAITING" };
 // kwLine：一行的状态 { kw, body }；空行、只有关键词没有正文的行、⏱ / 🔗 / 💬 / 🤖 子代理 记号行返回 null
@@ -1862,7 +1887,7 @@ function kwSnapshot(content) {
   return out;
 }
 // 编辑器里同一行改动前后两个样子，是不是一次状态切换：是就返回 { body, from, to }，不是返回 null。
-//   正文没变、关键词变了：⌘/、点 TODOseq 的关键词；
+//   正文没变、关键词变了：快捷键或点任务插件关键词；
 //   手敲关键词：敲完最后那一下，改动前的那行是「敲了一半的关键词 + 正文」
 function kwLineChange(oldRaw, newRaw) {
   const a = kwLine(oldRaw), b = kwLine(newRaw);
@@ -2453,10 +2478,64 @@ const svgEl = (tag, attrs, parent) => {
 
 const splitList = (s) => (s || "").split(/[,，]/).map((x) => x.trim()).filter(Boolean);
 
+const safeNode = (id) => { try { return require(id); } catch { return null; } };
+const isDesktop = () => !!OB.Platform?.isDesktopApp;
+const isMacDesktop = () => !!(OB.Platform?.isMacOS && OB.Platform?.isDesktopApp);
+const homedir = () => safeNode("os")?.homedir?.() || "";
+const normPath = (p) => String(p || "").replace(/\\/g, "/");
+const pathBase = (p) => normPath(p).replace(/\/+$/, "").split("/").pop() || "";
+const isAbsPath = (p) => /^(?:\/|[a-zA-Z]:[\\/]|\\\\)/.test(String(p || ""));
+const expandHome = (p) => {
+  const h = homedir();
+  return h ? String(p || "").replace(/^~(?=[\\/]|$)/, h) : String(p || "");
+};
+const quoteShellPath = (p) => (typeof process !== "undefined" && process.platform === "win32"
+  ? `"${String(p).replace(/"/g, '\\"')}"`
+  : shq(p));
+function appCacheDir() {
+  const path = safeNode("path"), home = homedir();
+  if (!path || !home) return "";
+  if (process.platform === "darwin") return path.join(home, "Library/Caches/nautilus-spiral");
+  if (process.platform === "win32") return path.join(process.env.LOCALAPPDATA || path.join(home, "AppData", "Local"), "nautilus-spiral", "cache");
+  return path.join(process.env.XDG_CACHE_HOME || path.join(home, ".cache"), "nautilus-spiral");
+}
+function appDataDir() {
+  const path = safeNode("path"), home = homedir();
+  if (!path || !home) return "";
+  if (process.platform === "darwin") return path.join(home, "Library/Application Support/Nautilus Spiral");
+  if (process.platform === "win32") return path.join(process.env.APPDATA || path.join(home, "AppData", "Roaming"), "Nautilus Spiral");
+  return path.join(process.env.XDG_DATA_HOME || path.join(home, ".local", "share"), "nautilus-spiral");
+}
+
 // 跑一个外部程序，不管退出码都把输出交回来
 function run(cmd, args, timeout = 20000) {
-  return new Promise((res) => require("child_process").execFile(cmd, args, { timeout, maxBuffer: 16e6 },
+  const cp = safeNode("child_process");
+  if (!cp) return Promise.resolve({ code: 1, stdout: "", stderr: "unavailable" });
+  return new Promise((res) => cp.execFile(cmd, args, { timeout, maxBuffer: 16e6 },
     (e, stdout, stderr) => res({ code: e ? (e.code ?? 1) : 0, stdout: String(stdout || ""), stderr: String(stderr || (e && e.message) || "") })));
+}
+
+function openExternalUrl(url, onError) {
+  const target = String(url || "").trim();
+  if (!target) return;
+  try {
+    const { shell } = require("electron");
+    if (shell && typeof shell.openExternal === "function") {
+      Promise.resolve(shell.openExternal(target)).catch((e) => onError?.(e));
+      return;
+    }
+  } catch (e) { /* non-Electron environment */ }
+  if (isMacDesktop()) {
+    run("/usr/bin/open", [target]).then((r) => { if (r.code !== 0) onError?.(new Error(r.stderr || `exit ${r.code}`)); });
+    return;
+  }
+  try { window.open?.(target); } catch (e) { onError?.(e); }
+}
+
+function openInMacTerminal(cmd) {
+  if (!isMacDesktop()) return false;
+  run("/usr/bin/osascript", ["-e", `tell application "Terminal"\nactivate\ndo script ${asStr(cmd)}\nend tell`]);
+  return true;
 }
 
 // 拆开一行任务：列表符号（连同 **07:37** 记录点）、复选框和关键词去掉，关键词后面紧跟的时刻（DOING 14:05）单独拿出来
@@ -2893,7 +2972,10 @@ const dayAgentKeys = (day) => {
 const aiPrimary = (cfg) => (cfg && AI_AGENTS[cfg.aiPrimary] ? cfg.aiPrimary : "claude");
 // 设置里开着的那几个，没设过就是全开；主力总是开着
 const aiOn = (cfg) => Object.keys(AI_AGENTS).filter((k) => !(cfg && cfg.aiAgents) || cfg.aiAgents[k] !== false || k === aiPrimary(cfg));
-const codexHome = () => process.env.CODEX_HOME || require("path").join(require("os").homedir(), ".codex");
+const codexHome = () => {
+  const path = safeNode("path"), home = homedir();
+  return process.env.CODEX_HOME || (path && home ? path.join(home, ".codex") : "");
+};
 // 这个会话是在哪开的
 const aiWhere = (x, catalog = null) => {
   const a = aiAgent(x), app = x.app || "";
@@ -2968,9 +3050,11 @@ function aiJoin(a, b) {
 
 function aiProject(cwd) {
   if (!cwd) return "?";
-  if (/\/WorkBuddy\/\d{4}-\d\d-\d\d/.test(cwd)) return "WorkBuddy";   // WorkBuddy 每个对话一个按时间起名的目录，合成一个
-  const p = cwd.split("/.claude/worktrees/")[0].replace(/\/+$/, "");
-  return p === require("os").homedir() ? "~" : p.split("/").pop() || p;
+  const norm = normPath(cwd);
+  if (/\/WorkBuddy\/\d{4}-\d\d-\d\d/.test(norm)) return "WorkBuddy";   // WorkBuddy 每个对话一个按时间起名的目录，合成一个
+  const p = norm.split("/.claude/worktrees/")[0].replace(/\/+$/, "");
+  const home = normPath(homedir()).replace(/\/+$/, "");
+  return home && p === home ? "~" : pathBase(p) || p;
 }
 
 // 真的是你敲的指令（不是工具结果、斜杠命令、系统注入）：返回指令原文，不是就返回空串
@@ -2984,7 +3068,7 @@ function aiIsPrompt(d) {
 // 一次工具调用用一句短话说出来（任务行下面「它眼下在干什么」）
 function aiStep(name, input) {
   const i = input || {}, n = String(name || "");
-  const base = (x) => String(x || "").split("/").pop();
+  const base = pathBase;
   const cut = (x) => { x = String(x || "").replace(/\s+/g, " ").trim(); return x.length > 36 ? x.slice(0, 35) + "…" : x; };
   if (/^(Bash|shell|local_shell_call|exec_command|shell_command)$/i.test(n)) return cut(i.description || (Array.isArray(i.command) ? i.command[i.command.length - 1] : i.command || i.cmd) || T("跑命令", "Running a command"));
   if (/^(Edit|MultiEdit|NotebookEdit|apply_patch|str_replace_editor)$/i.test(n)) return cut(T(`改 ${base(i.file_path || i.notebook_path || i.path) || "文件"}`, `Editing ${base(i.file_path || i.notebook_path || i.path) || "a file"}`));
@@ -3013,6 +3097,7 @@ function dshApiPorts(cfg) {
   return new Promise((resolve) => {
     const ports = [];
     if (cfg && +cfg.dshApiPort > 0) ports.push(+cfg.dshApiPort);
+    if (process.platform === "win32") return resolve(ports);
     const cp = require("child_process");
     const bin = process.platform === "darwin" ? "/usr/sbin/lsof" : "lsof";
     cp.execFile(bin, ["-nP", "-iTCP", "-sTCP:LISTEN"], { timeout: 5000, maxBuffer: 4 << 20 }, (err, out) => {
@@ -3498,7 +3583,11 @@ class AiUsage {
       for (const tc of d.tool_calls) {
         const a = tc.args || tc.arguments || {};
         const fp = a.Path || a.TargetFile || a.DirectoryPath || "";
-        if (typeof fp === "string" && fp.startsWith("/")) { fc.cwd = require("path").dirname(fp); break; }
+        if (typeof fp === "string" && isAbsPath(fp)) {
+          const clean = normPath(fp).replace(/\/+$/, "");
+          fc.cwd = clean.includes("/") ? clean.slice(0, clean.lastIndexOf("/")) : clean;
+          break;
+        }
       }
     }
     const { key, day, s } = this.touchSess(fc, touched, ms, fc.sid, fc.cwd || "Antigravity", "antigravity");
@@ -3824,7 +3913,7 @@ class AiSessionsModal extends OB.Modal {
     }
     if (agent === "dsh") {
       // DSH 目前只有 dsh://open（打开客户端），不能定位到某个会话，所以另给一个复制会话号
-      if (!viaDeck) bar.createEl("button", { cls: "mod-cta", text: T("打开 DeepSeek Harness", "Open DeepSeek Harness") }).onclick = () => { require("child_process").execFile("/usr/bin/open", ["dsh://open"], () => {}); this.close(); };
+      if (!viaDeck) bar.createEl("button", { cls: "mod-cta", text: T("打开 DeepSeek Harness", "Open DeepSeek Harness") }).onclick = () => { openExternalUrl("dsh://open"); this.close(); };
       bar.createEl("button", { text: T("复制会话号", "Copy session ID") }).onclick = async () => { await navigator.clipboard.writeText(x.sid); new OB.Notice(T("已复制：", "Copied: ") + x.sid); };
       return;
     }
@@ -3832,14 +3921,17 @@ class AiSessionsModal extends OB.Modal {
       bar.createEl("button", { text: T("复制会话号", "Copy session ID") }).onclick = async () => { await navigator.clipboard.writeText(x.sid); new OB.Notice(T("已复制：", "Copied: ") + x.sid); };
       return;
     }
-    const cmd = (x.cwd ? `cd ${shq(x.cwd)} && ` : "") + (agent === "codex" ? `codex resume ${x.sid}` : `claude --resume ${x.sid}`);
+    const cmd = (x.cwd ? `cd ${quoteShellPath(x.cwd)} && ` : "") + (agent === "codex" ? `codex resume ${x.sid}` : `claude --resume ${x.sid}`);
     if (agent === "claude") {
       const desk = bar.createEl("button", { cls: cli || viaDeck ? "" : "mod-cta", text: T("在 Claude 里打开", "Open in Claude") });
-      desk.onclick = () => { require("child_process").execFile("/usr/bin/open", [`claude://resume?session=${x.sid}`], () => {}); this.close(); };
+      desk.onclick = () => { openExternalUrl(`claude://resume?session=${x.sid}`); this.close(); };
     }
-    const term = bar.createEl("button", { cls: cli && !viaDeck ? "mod-cta" : "", text: T("在终端里继续", "Continue in terminal") });
-    term.onclick = () => { run("/usr/bin/osascript", ["-e", `tell application "Terminal"\nactivate\ndo script ${asStr(cmd)}\nend tell`]); this.close(); };
-    bar.createEl("button", { text: T("复制命令", "Copy command") }).onclick = async () => { await navigator.clipboard.writeText(cmd); new OB.Notice(T("已复制：", "Copied: ") + cmd); };
+    const macDesktop = isMacDesktop();
+    if (macDesktop) {
+      const term = bar.createEl("button", { cls: cli && !viaDeck ? "mod-cta" : "", text: T("在终端里继续", "Continue in terminal") });
+      term.onclick = () => { openInMacTerminal(cmd); this.close(); };
+    }
+    bar.createEl("button", { cls: !macDesktop && cli && !viaDeck ? "mod-cta" : "", text: T("复制命令", "Copy command") }).onclick = async () => { await navigator.clipboard.writeText(cmd); new OB.Notice(T("已复制：", "Copied: ") + cmd); };
   }
   onClose() { this.contentEl.empty(); }
 }
@@ -4140,7 +4232,7 @@ class GoalModal extends OB.Modal {
     this.modalEl.addClass("naut-focus-modal", "naut-goal-modal");
     contentEl.createDiv({ cls: "naut-fm-title", text: T("🎯 先定目标", "🎯 Set a goal first") });
     contentEl.createDiv({ cls: "naut-fm-sub", text: T(`主线「${this.label}」做到什么程度算完成？写一句能验收的话，开始以后就照着它做。`, `When is the mainline task "${this.label}" done? Write one sentence you can check against, and work toward it once you start.`) });
-    const input = contentEl.createEl("textarea", { cls: "naut-goal-input", attr: { rows: "3", placeholder: T("比如：简历 PDF 投出 3 份，项目页的二维码能扫开", "e.g. Resume PDF sent to 3 companies; the QR code on the project page scans") } });
+    const input = contentEl.createEl("textarea", { cls: "naut-goal-input", attr: { rows: "3", placeholder: T("比如：完成方案初稿并整理出 3 个待确认问题", "e.g. Finish the first draft and list 3 open questions for review") } });
     const bar = contentEl.createDiv({ cls: "naut-goal-btns" });
     const later = bar.createEl("button", { text: T("先不开始", "Not yet") });
     const ok = bar.createEl("button", { cls: "mod-cta", text: T("定下来，开始", "Set it and start") });
@@ -5461,7 +5553,7 @@ class SpiralView extends ItemView {
             const progress = [state, info.progress, info.step].filter(Boolean).join(" · ");
             if (progress) box.createDiv({ cls: "naut-ai-hover-progress", text: progress });
             box.createDiv({ cls: "naut-ai-hover-stats", text: [T(`本段 ${dur(x.overlap)}`, `${dur(x.overlap)} in this segment`), T(`本日 ${dur(x.min || 0)}`, `${dur(x.min || 0)} today`), tokUsed(x) ? T(`本日 ${fmtTok(tokUsed(x))} tok`, `${fmtTok(tokUsed(x))} tokens today`) : T("未记录 token", "Token usage unavailable")].join(" · "), attr: { title: T(`本日会话：产出 ${fmtTok(x.out || 0)}，读入 ${fmtTok(x.fresh || 0)}，缓存命中 ${fmtTok(x.cached || 0)}`, `Daily session: output ${fmtTok(x.out || 0)}, fresh input ${fmtTok(x.fresh || 0)}, cache reads ${fmtTok(x.cached || 0)}`) } });
-            const project = info.cwd ? info.cwd.replace(/\/$/, "").split("/").pop() : x.dir;
+            const project = info.cwd ? pathBase(info.cwd) : x.dir;
             const context = [info.model, project].filter(Boolean).join(" · ");
             if (context) box.createDiv({ cls: "naut-ai-hover-context", text: context, attr: { title: info.cwd } });
             if (info.reply) box.createDiv({ cls: "naut-ai-hover-reply", text: T(`最近回复：${info.reply}`, `Latest reply: ${info.reply}`) });
@@ -7008,7 +7100,7 @@ function buildWelcomeGuideMarkdown({ zh = ZH, version = WELCOME_GUIDE_FLOOR } = 
     "",
     "#### 第一步：确认日记目录与作息",
     "- 螺旋日程首次启用时会在 **左侧栏** 打开，并自动读取 Obsidian 核心「日记」或 Periodic Notes 的目录与日期格式（可在 **设置 → 作息与日记** 中手动覆盖）。",
-    "- 如果你的日常作息不是默认的 `08:00–次日04:00`（`04:00` 换日），点击螺旋顶栏的 **日夜图标** 选择合适作息或保存自定义预设。",
+    "- 如果你的日常作息不是默认的 `07:00–24:00`（`00:00` 换日），点击螺旋顶栏的 **日夜图标** 选择合适作息或保存自定义预设。",
     "",
     "#### 第二步：把下面这段练手日程复制到「今天的日记」试试看",
     "",
@@ -7225,14 +7317,30 @@ module.exports = class NautilusSpiral extends Plugin {
     const loaded = await this.loadData();
     this.settings = Object.assign({}, DEFAULTS, loaded);
     if (loaded && !("dayCutoff" in loaded) && loaded.dayEnd > 24) this.settings.dayCutoff = Math.max(0, loaded.dayEnd - 24);
-    // 老配置里没有 journalAuto：没动过目录/格式（还是「日记」/ Journal + YYYY_MM_DD）的当成没设过，交给自动检测；自己改过的保持手动
+    // 老配置里没有 journalAuto：没动过目录/格式（还是「日记」/ Journal + YYYY_MM_DD/YYYY-MM-DD）的当成没设过，交给自动检测；自己改过的保持手动
     if (loaded && !("journalAuto" in loaded)) {
       const f = trimSlash(this.settings.folder);
-      this.settings.journalAuto = (f === "日记" || f === "Journal") && this.settings.format === "YYYY_MM_DD";
+      this.settings.journalAuto = (f === "日记" || f === "Journal") && (this.settings.format === "YYYY_MM_DD" || this.settings.format === "YYYY-MM-DD");
     }
-    const removedSettings = ["autoLog", "agentKw", "autoLogArchiveDone", "resultBack", "lineProgress", "agentAlert", "focus", "focusMinutes", "focusCategories", "focusMode", "focusAutoComplete", "focusAsk", "focusSession", "breakState", "breakWords", "spiralLabelMaxCols"].filter(key => key in this.settings);
+    const removedSettings = REMOVED_SETTINGS.filter((key) => key in this.settings);
     for (const key of removedSettings) delete this.settings[key];
-    if (removedSettings.length) await this.saveData(this.settings);
+    let clearedLegacyWebhook = false;
+    const legacyWebhookKey = "nautilus-spiral-discord-webhook";
+    if (this.settings.secrets && legacyWebhookKey in this.settings.secrets) {
+      const legacyWebhook = String(this.settings.secrets[legacyWebhookKey] || "").trim();
+      const hasKeychain = typeof this.app?.secretStorage?.getSecret === "function";
+      if (hasKeychain && isValidDiscordWebhook(legacyWebhook) && !this.secret("discord-webhook")) {
+        this.secret("discord-webhook", legacyWebhook);
+      } else if (!hasKeychain && isValidDiscordWebhook(legacyWebhook)) {
+        try {
+          new OB.Notice(T("Discord Webhook 无法保留明文配置，请升级到 Obsidian 1.11.4+ 后重新填写。", "Legacy Discord webhook in data.json was removed; upgrade to Obsidian 1.11.4+ and re-enter it."), 10000);
+        } catch (e) { /* ignore in test harness */ }
+      }
+      delete this.settings.secrets[legacyWebhookKey];
+      if (!Object.keys(this.settings.secrets).length) delete this.settings.secrets;
+      clearedLegacyWebhook = true;
+    }
+    if (removedSettings.length || clearedLegacyWebhook) await this.saveData(this.settings);
     this.settings.aiAgents = Object.assign({}, DEFAULTS.aiAgents, this.settings.aiAgents);
     this.ensurePomodoro();
     this.applyColors();
@@ -7248,7 +7356,14 @@ module.exports = class NautilusSpiral extends Plugin {
       http: async (req) => { const r = await OB.requestUrl({ ...req, throw: false }); let json = null; try { json = r.json; } catch (e) { /* 不是 JSON */ } return { status: r.status, json: json || {} }; },
       open: (url) => window.open(url),
     });
-    this.core = { parseJournal, parseDuration, parseProgress, stripProgress, stripDuration, applyWork, workKey, schedule, fill, normalize };   // 给「任务提醒」插件复用
+    this.core = { parseJournal, parseDuration, parseProgress, stripProgress, stripDuration, applyWork, workKey, schedule, fill, normalize };   // 给外部配套插件复用
+    this.clientBridge = {
+      schemaVersion: 1,
+      dataDir: () => this.widgetDir(),
+      cacheDir: () => this.localCacheDir(),
+      snapshot: (opts = {}) => this.buildClientSnapshot({ writeIds: false, includeLive: true, ...opts }),
+      applyCommand: (cmd) => this.widgetApply(cmd),
+    };
     this.saveSoon = debounce(() => this.saveData(this.settings), 1000, true);
     this.journalDetect();   // 日记目录 / 文件名格式：跟着核心「日记」插件或者库里的实际写法定
     this.refresh = debounce(() => {
@@ -7275,7 +7390,7 @@ module.exports = class NautilusSpiral extends Plugin {
       this.addCommand(cmd);
     }
     this.registerInterval(window.setInterval(() => this.checkStale().catch((e) => console.error("[螺旋日程] 检查 DOING 失败", e)), 60 * 1000));
-    // 小组件上点一行：obsidian://nautilus-open?note=日记/2026_10_26.md&kind=main&text=写简历 → 打开那篇笔记，光标放到那一件上。
+    // 小组件 / 客户端上点一行：obsidian://nautilus-open?note=日记/2026-10-26.md&kind=main&text=完成方案初稿 → 打开那篇笔记，光标放到那一件上。
     // 链接里不带行号、到时候现找：上面多写一行，小组件的数据不用跟着变。参数不能叫 path：Obsidian 会把它当成绝对路径先拦下
     this.registerObsidianProtocolHandler("nautilus-open", async (p) => {
       const f = this.app.vault.getAbstractFileByPath(p.note || "");
@@ -7308,7 +7423,7 @@ module.exports = class NautilusSpiral extends Plugin {
     }));
     this._unloaded = false;
     this.registerEvent(this.app.vault.on("modify", (f) => this.onFileChange(f)));
-    // 任务状态切换的音效：全库的笔记都看（TODOseq 的任务列表、看板改的不一定是日记）
+    // 任务状态切换的音效：全库的笔记都看（任务列表、看板改的不一定是日记）
     this.kw = new Map();   // path -> kwSnapshot
     this.registerEvent(this.app.vault.on("modify", (f) => this.onAnyModify(f)));
     this.registerEditorExtension(this.kwLiveExtension());   // 编辑器里一改就响，不等写盘
@@ -7344,7 +7459,8 @@ module.exports = class NautilusSpiral extends Plugin {
         await this.activate(true, true);
       }
       // 启动页：今天的日记 + 左侧栏显示螺旋日程（其它插件恢复布局也在这时候，稍等一下再切，免得被盖掉）
-      window.setTimeout(async () => {
+      this._startupTimer = window.setTimeout(async () => {
+        this._startupTimer = null;
         if (this._unloaded) return;
         try {
           const needGuide = this.shouldAutoOpenWelcomeGuide();
@@ -7361,9 +7477,9 @@ module.exports = class NautilusSpiral extends Plugin {
   }
 
 
-  // ---- 给 Telegram Inbox（自用版）用的：手机上问「现在该干嘛」、报「睡了 / 起了」 ----
+  // ---- 给 Telegram Companion 等外部配套客户端复用的轻量汇总接口 ----
 
-  // 容量速览（和 KM 的 HUD 同一份内容）
+  // 容量速览
   async capacityText() {
     const cfg = this.settings;
     const date = this.today();
@@ -7389,7 +7505,7 @@ module.exports = class NautilusSpiral extends Plugin {
     return lines.join("\n");
   }
 
-  // 发到 Telegram 的图文版（HTML 格式）：「?」的回复和「任务提醒」每天定时推送共用
+  // 发到外部客户端（如 Telegram Companion）的图文版（HTML 格式）
   async telegramReport(title = T("螺旋日程", "Nautilus Spiral")) {
     const cfg = this.settings;
     const date = this.today();
@@ -7882,15 +7998,16 @@ module.exports = class NautilusSpiral extends Plugin {
     return buildPeriodReview(snapshots, cfg, { mode, label, reasons: cfg.reviewReasons || {}, autoKeysByDay, fullWorkLog: cfg.workLog || {}, weeklyRows });
   }
 
-  // 密钥（Google 的刷新令牌、客户端密钥）：放进 Obsidian 的密钥存储，那里用的是系统钥匙串，不进 data.json、不跟着库同步。
-  // 给了 value 就是存（空串 = 删掉）。老版本 Obsidian 没有密钥存储，才退回 data.json 的 secrets
+  // 密钥（Google 的刷新令牌、客户端密钥、Discord Webhook）：放进 Obsidian 的密钥存储，那里用的是系统钥匙串，不进 data.json、不跟着库同步。
+  // Discord Webhook 绝不退回写入 data.json；老版本 Obsidian 没有密钥存储时拒绝保存。
   secret(id, value) {
-    const key = `nautilus-spiral-${id}`, store = this.app.secretStorage;
+    const key = `nautilus-spiral-${id}`, store = this.app?.secretStorage;
     if (store && typeof store.getSecret === "function") {
       if (value === undefined) return store.getSecret(key) || "";
       if (value) store.setSecret(key, value); else if (typeof store.deleteSecret === "function") store.deleteSecret(key); else store.setSecret(key, "");
       return value;
     }
+    if (id === "discord-webhook") return "";
     const bag = (this.settings.secrets ||= {});
     if (value === undefined) return bag[key] || "";
     if (value) bag[key] = value; else delete bag[key];
@@ -7899,7 +8016,7 @@ module.exports = class NautilusSpiral extends Plugin {
   }
   // ---- macOS 日历 ----
 
-  useMacCal() { return !!this.settings.calendar && !!(OB.Platform && OB.Platform.isMacOS && OB.Platform.isDesktopApp); }
+  useMacCal() { return !!this.settings.calendar && isMacDesktop(); }
   useGoogleCal() { return !!this.settings.googleCal && this.gcal.connected(); }
 
   // 这天的日历事件（macOS「日历」和 Google 日历，开了哪个读哪个）：先交缓存（同步），过期了在后台重读，读完有变化再重画。两个都没开返回 null
@@ -8076,8 +8193,8 @@ module.exports = class NautilusSpiral extends Plugin {
   }
 
   openItem(file, item, leaf) {
-    if (item.cal && item.cal.url) window.open(item.cal.url);   // Google 日历的事件：在浏览器里打开它
-    else if (item.cal) require("child_process").execFile("/usr/bin/open", ["-b", "com.apple.iCal"], () => {});   // macOS 日历的事件：打开「日历」App
+    if (item.cal && item.cal.url) openExternalUrl(item.cal.url);   // Google 日历的事件：在浏览器里打开它
+    else if (item.cal && isMacDesktop()) run("/usr/bin/open", ["-b", "com.apple.iCal"]);   // macOS 日历的事件：打开「日历」App
     else if (item?.mirror?.path) {
       const mf = this.app.vault.getAbstractFileByPath(item.mirror.path);
       if (mf instanceof TFile) return this.openLine(mf, item.mirror.line, leaf);
@@ -8209,23 +8326,50 @@ module.exports = class NautilusSpiral extends Plugin {
       const { file, line } = list[0];
       this.toDiscord(`**${title}**\n${body}`).then(async (sent) => {
         if (sent && !keys.length) return;
-        let r = null;
-        if (r == null) this.local(title, body, file, line);
+        this.local(title, body, file, line, actions);
       });
     }
   }
-  // 提示音
+  // 提示音（仅 macOS 桌面端支持 afplay；其余桌面端由系统 Notification 自行发声）
   ding() {
+    if (!isMacDesktop()) return;
     const s = String(this.settings.notifySound ?? "Pop").trim();
-    if (s) run("/usr/bin/afplay", [s.includes("/") ? s.replace(/^~(?=\/)/, require("os").homedir()) : `/System/Library/Sounds/${s}.aiff`]);
+    if (s) run("/usr/bin/afplay", [s.includes("/") ? expandHome(s) : `/System/Library/Sounds/${s}.aiff`]);
   }
-  // 在本机弹一条通知并响一声，点一下跳到日记那一行
-  local(title, body, file, line) {
+  // 在本机弹一条通知并响一声，点一下跳到日记那一行；带交互按钮时同时在 Obsidian 内弹出可点击动作条
+  local(title, body, file, line, actions = {}) {
     this.ding();
+    let notified = false;
     try {
-      const n = new Notification(title, { body: body.replace(/\*\*/g, ""), silent: true });
+      const n = new Notification(title, { body: body.replace(/\*\*/g, ""), silent: isMacDesktop() });
       if (file) n.onclick = () => { window.focus(); this.openLine(file, line ?? 0); };
-    } catch (e) { new OB.Notice(`${title}\n${body}`, 8000); }
+      notified = true;
+    } catch (e) { /* Notification unavailable; handled below */ }
+    const actionKeys = Object.keys(actions || {});
+    if (actionKeys.length && typeof document !== "undefined" && typeof document.createDocumentFragment === "function") {
+      const frag = document.createDocumentFragment();
+      const wrap = frag.appendChild(document.createElement("div"));
+      wrap.className = "naut-notice-actions";
+      const head = wrap.appendChild(document.createElement("div"));
+      head.style.fontWeight = "600";
+      head.textContent = title;
+      if (body) {
+        const desc = wrap.appendChild(document.createElement("div"));
+        desc.textContent = body.replace(/\*\*/g, "");
+      }
+      const row = wrap.appendChild(document.createElement("div"));
+      row.style.marginTop = "6px";
+      row.style.display = "flex";
+      row.style.gap = "6px";
+      const notice = new OB.Notice(frag, 15000);
+      for (const k of actionKeys) {
+        const btn = row.appendChild(document.createElement("button"));
+        btn.textContent = k;
+        btn.onclick = async () => { try { await actions[k](); } finally { notice.hide?.(); } };
+      }
+      return;
+    }
+    if (!notified) new OB.Notice(`${title}\n${body}`, 8000);
   }
   // 发一条不用你回答的提醒：配了 Discord 就发到 Discord，没配或者没发出去就在本机弹
   say(title, body, file, line) {
@@ -8313,23 +8457,20 @@ module.exports = class NautilusSpiral extends Plugin {
 
   // 每分钟看一眼在不在玩：进程路径含 gameProcs 的词（Steam 游戏按 steamapps/common 下的文件夹名记），或者 gameFrontApps 在最前面
   async pollGames() {
-    if (!this.settings.trackGames || !(OB.Platform && OB.Platform.isMacOS && OB.Platform.isDesktopApp)) return;
+    if (!this.settings.trackGames || !isMacDesktop()) return;
     try {
-      const { execFile } = require("child_process");
-      const run = (cmd, args) => new Promise((res) => execFile(cmd, args, { maxBuffer: 16e6 }, (e, out) => res(e ? "" : out)));
-      const split = (s) => (s || "").split(/[,，]/).map((x) => x.trim()).filter(Boolean);
       const names = new Set();
-      const procs = (await run("/bin/ps", ["-axo", "comm="])).split("\n");
-      for (const term of split(this.settings.gameProcs)) {
+      const procs = (await run("/bin/ps", ["-axo", "comm="])).stdout.split("\n");
+      for (const term of splitList(this.settings.gameProcs)) {
         for (const p of procs) {
           if (!p.toLowerCase().includes(term.toLowerCase())) continue;
           const steam = /steamapps\/common\/([^/]+)/.exec(p);
           names.add(steam ? steam[1] : term);
         }
       }
-      const fronts = split(this.settings.gameFrontApps);
+      const fronts = splitList(this.settings.gameFrontApps);
       if (fronts.length) {
-        const m = /"LSDisplayName"="([^"]*)"/.exec(await run("/bin/sh", ["-c", 'lsappinfo info -only name "$(lsappinfo front)"']));
+        const m = /"LSDisplayName"="([^"]*)"/.exec((await run("/bin/sh", ["-c", 'lsappinfo info -only name "$(lsappinfo front)"'])).stdout);
         const f = m && fronts.find((x) => x.toLowerCase() === m[1].toLowerCase());
         if (f) names.add(f);
       }
@@ -8350,14 +8491,9 @@ module.exports = class NautilusSpiral extends Plugin {
     }
   }
 
-  // 缓存目录（放在 iCloud 之外的本机缓存里，避免大索引拖慢同步）
-  localCacheDir() {
-    const path = require("path"), os = require("os");
-    return process.platform === "darwin"
-      ? path.join(os.homedir(), "Library/Caches/nautilus-spiral")
-      : path.join(os.tmpdir(), "nautilus-spiral-cache");
-  }
-  aiCachePath() { return require("path").join(this.localCacheDir(), "ai-files-v1.json.gz"); }
+  // 缓存目录（放在 iCloud 之外的本机缓存里，避免大索引拖慢同步；移动端无本地 Node 目录时返回 ""）
+  localCacheDir() { return appCacheDir(); }
+  aiCachePath() { const d = this.localCacheDir(); return d ? safeNode("path").join(d, "ai-files-v1.json.gz") : ""; }
   aiCalendar(cfg = this.settings) { return `${journalDayCutoff(cfg)}|${cfg.format}`; }
   aiBytesSig(ai) {
     let n = ai.files.size;
@@ -8634,7 +8770,7 @@ module.exports = class NautilusSpiral extends Plugin {
     log[dayKey] = { done: M.done, total: M.total };
     await this.app.fileManager.processFrontMatter(f, (fm) => { fm.mainline = `${M.done}/${M.total}`; fm["mainline-rate"] = Math.round(M.done / M.total * 100); });
   }
-  // 到了设置里的提醒时刻（默认 15:00、22:00）：主线还没做完、手上也没在做主线，提醒一次；今天还没定主线的，提醒定一个。
+  // 到了设置里的提醒时刻（默认 15:00、20:00）：主线还没做完、手上也没在做主线，提醒一次；今天还没定主线的，提醒定一个。
   // 错过半小时以上的（电脑睡着、Obsidian 没开）不补
   mainNudge(file, M, key) {
     const cfg = this.settings;
@@ -8693,26 +8829,25 @@ module.exports = class NautilusSpiral extends Plugin {
     return out;
   }
 
-  // ---------------- macOS 小组件 ----------------
-  // 配套的小组件 App（仓库的 widgets/）读 widgetDir() 里的 widgets.json：今天的主线（带目标）、今天在做的、计划笔记的甘特图。
-  // 跟着 refreshCapacity 每分钟算一次、今天的日记改了也算；内容变了才写，写完用 nautilus-widgets://reload 叫小组件 App 在后台刷新（没装就什么也不发生）。
-  // 小组件上点的「做完 / 撤回」走反方向：小组件写进 inbox/，widgetInbox 收了改日记
-  widgetDir() { return require("path").join(require("os").homedir(), "Library/Application Support/Nautilus Spiral"); }
-  async widgetTick() {
+  // ---------------- 跨平台客户端数据桥接与 macOS 小组件 ----------------
+  // 配套桌面/移动端客户端与 macOS 小组件（widgets/）读取 widgetDir() 里的 widgets.json：今天的主线（带目标）、今天在做的、计划笔记的甘特图。
+  // 仅桌面端且开启导出开关时落盘（内容变了才写，避免浪费 WidgetKit 刷新额度）；外部插件也可直接调用 this.clientBridge.snapshot() 取含实时容量的快照。
+  // 小组件 / 客户端反向写入「做完 / 撤回」：往 widgetDir()/inbox/ 放命令 JSON（或直接调用 clientBridge.applyCommand），由 lazy watcher 收口改日记。
+  widgetDir() { return appDataDir(); }
+  async buildClientSnapshot({ writeIds = false, includeLive = false } = {}) {
     const cfg = this.settings;
-    if (!cfg.widgets) return;
-    if (this.inboxSoon) this.inboxSoon();   // 收件箱兜底：文件夹监听漏了的，每分钟也看一眼
-    const vault = encodeURIComponent(this.app.vault.getName()), today = this.today(), dayKey = today.format(cfg.format);
+    const vaultName = this.app.vault?.getName?.() || "", vault = encodeURIComponent(vaultName);
+    const today = this.today(), dayKey = today.format(cfg.format);
     // id = 那一行的块 ID，line = 那一行在第几行（待办用）：点的时候先按它们找，找不到再按名字找
     const enc = (x) => encodeURIComponent(String(x).toWellFormed());   // 笔记里偶尔有半个 emoji（孤立的代理字符），直接编码会抛错
     const link = (path, kind, text, id, line) => `obsidian://nautilus-open?vault=${vault}&note=${enc(path)}` + (text ? `&kind=${kind}&text=${enc(text)}` : "") + (id ? `&id=${id}` : "") + (line != null ? `&line=${line}` : "");
     const day = this.journalPath(today), jf = this.todayFile();
     let plan = this.app.vault.getAbstractFileByPath(cfg.widgetPlan);
-    if (!plan && /\.md$/.test(cfg.widgetPlan) && this._planTried !== cfg.widgetPlan) plan = await this.createPlan(cfg.widgetPlan);
-    const content = jf ? await this.app.vault.cachedRead(jf) : "", lines = content.split("\n");
-    const M = this._main && jf ? mainOf(content) : this._main;   // 按这一份日记重算，行号才和下面补块 ID 的对得上
+    if (writeIds && !plan && /\.md$/.test(cfg.widgetPlan) && this._planTried !== cfg.widgetPlan) plan = await this.createPlan(cfg.widgetPlan);
+    const content = jf ? await this.readLiveContent(jf) : "", lines = content.split("\n");
+    const M = cfg.showMain === false ? null : (jf ? mainOf(content) : this._main || null);   // 直接按当前日记算主线，不依赖后台 mainTick 预热
     const items = jf ? parseJournal(content, cfg) : [], doingItems = items.filter((i) => i.kind === "task" && i.state === "open" && i.doing);
-    const ids = jf ? await this.widgetIds(jf, content, [...(M ? M.tasks : []), ...doingItems], items, dayKey) : new Map();
+    const ids = jf && writeIds ? await this.widgetIds(jf, content, [...(M ? M.tasks : []), ...doingItems], items, dayKey) : new Map();
     const task = (t) => t && { label: t.label, state: t.state, goal: (goalUnder(lines, t.line) || {}).text || "", link: link(day, "main", t.label, ids.get(t.line)) };
     // 在做：今天日记里 DOING 的任务，从几点开始（计时记录里这一段的开头，没有就按行里写的时刻）
     const base = moment(dayKey, cfg.format).valueOf(), work = (cfg.workLog || {})[dayKey] || {}, A = new Set(M ? M.tasks.map((t) => t.line) : []);
@@ -8723,8 +8858,22 @@ module.exports = class NautilusSpiral extends Plugin {
     // 待办：全库没做完的 TODO / LATER / 任务框，最近改过的笔记排前面；小组件最多显示十来条，这里给 30 条和总数
     const todos = (await this.todoScan()).flatMap(([path, v]) => v.tasks.map((t) => ({ path, ...t })));
     const todo = { total: todos.length, rows: todos.slice(0, 30).map((t) => ({ label: t.label, note: t.path.replace(/^.*\//, "").replace(/\.md$/, ""), ref: `${t.line}:${t.path}`, link: link(t.path, "todo", t.label, null, t.line) })) };
-    const data = {
+    const dayBounds = (cfg.dayBounds || {})[dayKey] || {};
+    const bounds = { start: dayBounds.start ?? cfg.dayStart * 60, end: dayBounds.end ?? cfg.dayEnd * 60 };
+    let liveCap = null;
+    if (includeLive) {
+      const mNow = moment(), nowMin = normalize(mNow.hours() * 60 + mNow.minutes(), cfg);
+      const liveItems = items.map((it) => ({ ...it }));
+      this.withCalendar(liveItems, today);
+      applyWork(liveItems, cfg, dayKey, nowMin, 0, dayBounds);
+      liveCap = capacity(liveItems, schedule(liveItems, cfg, nowMin, 0, dayBounds), cfg, nowMin, 0, dayBounds);
+    }
+    return {
+      schemaVersion: 1,
+      vault: vaultName,
       today: today.format("YYYY-MM-DD"),
+      dayCutoff: this.journalDayCutoff(),
+      bounds,
       journal: jf ? link(day) : null,
       main: M && {
         done: M.done, total: M.total, link: link(day), tasks: M.tasks.map(task), next: task(mainNext(M)),
@@ -8733,10 +8882,21 @@ module.exports = class NautilusSpiral extends Plugin {
       doing,
       todo,
       planPath: cfg.widgetPlan,
-      plan: plan instanceof TFile ? { title: plan.basename, link: link(plan.path), rows: ganttOf(await this.app.vault.cachedRead(plan)).map(({ line, ...r }) => ({ ...r, link: link(plan.path, "plan", r.label) })) } : null,
+      plan: plan instanceof TFile ? { title: plan.basename, link: link(plan.path), rows: ganttOf(await this.readLiveContent(plan)).map(({ line, ...r }) => ({ ...r, link: link(plan.path, "plan", r.label) })) } : null,
+      ...(includeLive ? { generatedAt: Date.now(), capacity: liveCap } : {}),
     };
+  }
+  async widgetTick() {
+    const cfg = this.settings;
+    if (!cfg.widgets || !isDesktop()) return;
+    this.ensureWidgetInbox?.();
+    if (this.inboxSoon) this.inboxSoon();   // 收件箱兜底：文件夹监听漏了的，每分钟也看一眼
+    const dir = this.widgetDir();
+    const fs = safeNode("fs"), path = safeNode("path");
+    if (!dir || !fs || !path) return;
+    const data = await this.buildClientSnapshot({ writeIds: true, includeLive: false });
     const text = JSON.stringify(data, (k, v) => (typeof v === "string" ? v.toWellFormed() : v));   // 半个 emoji 写进 JSON 是 \udXXX，小组件那边解不开整个文件
-    const fs = require("fs"), path = require("path"), file = path.join(this.widgetDir(), "widgets.json");
+    const file = path.join(dir, "widgets.json");
     if (this._widgetText === undefined) this._widgetText = await fs.promises.readFile(file, "utf8").catch(() => "");   // 刚启动：和上次写的比，没变就不用叫 App
     if (text === this._widgetText) return;
     this._widgetText = text;   // 先记下：连着保存几次时，后到的那次不再重写、不再叫一遍
@@ -8746,7 +8906,7 @@ module.exports = class NautilusSpiral extends Plugin {
   }
   // 叫小组件 App 刷新：3 秒内最多一次，连着保存时合并到最后一次（后台叫的刷新算 WidgetKit 每天的额度）
   widgetReload() {
-    if (this._reloadT) return;
+    if (!isMacDesktop() || this._reloadT) return;
     const go = () => { this._reloadT = null; this._reloadAt = Date.now(); run("/usr/bin/open", ["-g", "nautilus-widgets://reload"]); };
     const wait = (this._reloadAt || 0) + 3000 - Date.now();
     if (wait <= 0) go(); else this._reloadT = window.setTimeout(go, wait);
@@ -8780,16 +8940,18 @@ module.exports = class NautilusSpiral extends Plugin {
   }
   // 全库还没做完的任务，按笔记缓存：笔记的修改时间没变就不重读。返回 [[path, { mtime, tasks }]]，最近改过的在前
   async todoScan() {
-    const fs = require("fs"), path = require("path");
-    const cacheFile = path.join(this.localCacheDir(), "todo-idx-v1.json");
+    const fs = safeNode("fs"), path = safeNode("path"), cacheDir = this.localCacheDir();
+    const cacheFile = fs && path && cacheDir ? path.join(cacheDir, "todo-idx-v1.json") : "";
     if (!this._todoIdx) {
       this._todoIdx = new Map();
-      try {
-        const raw = JSON.parse(await fs.promises.readFile(cacheFile, "utf8"));
-        if (raw && raw.v === 1 && Array.isArray(raw.entries)) {
-          for (const [p, mtime, tasks] of raw.entries) this._todoIdx.set(p, { mtime, tasks: tasks || [] });
-        }
-      } catch { /* 首次或无缓存 */ }
+      if (cacheFile) {
+        try {
+          const raw = JSON.parse(await fs.promises.readFile(cacheFile, "utf8"));
+          if (raw && raw.v === 1 && Array.isArray(raw.entries)) {
+            for (const [p, mtime, tasks] of raw.entries) this._todoIdx.set(p, { mtime, tasks: tasks || [] });
+          }
+        } catch { /* 首次或无缓存 */ }
+      }
     }
     const idx = this._todoIdx, seen = new Set();
     let dirty = false;
@@ -8803,7 +8965,7 @@ module.exports = class NautilusSpiral extends Plugin {
       dirty = true;
     }
     for (const k of [...idx.keys()]) if (!seen.has(k)) { idx.delete(k); dirty = true; }
-    if (dirty && !this._todoSaving) {
+    if (dirty && cacheFile && !this._todoSaving) {
       this._todoSaving = true;
       const payload = JSON.stringify({ v: 1, entries: [...idx].map(([p, v]) => [p, v.mtime, v.tasks]) });
       fs.promises.mkdir(path.dirname(cacheFile), { recursive: true })
@@ -8814,46 +8976,71 @@ module.exports = class NautilusSpiral extends Plugin {
     }
     return [...idx].filter(([, v]) => v.tasks.length).sort((a, b) => b[1].mtime - a[1].mtime);
   }
-  // 小组件的收件箱：小组件上点一下「做完 / 撤回」，它就往 inbox/ 里放一个文件。Obsidian 开着时马上处理，没开着的等下次打开
-  // 不用定时器防抖：Obsidian 在后台时定时器会被压到很慢，点了要等好几秒。正在处理时又来了，处理完接着处理
+  // 小组件 / 客户端的收件箱：按需启动（仅在桌面端且开启桥接导出时创建 inbox/ 与文件监听），关闭时立即停掉
+  ensureWidgetInbox() {
+    if (!isDesktop() || !this.settings?.widgets || this._inboxWatcher) return;
+    const fs = safeNode("fs"), path = safeNode("path"), root = this.widgetDir();
+    if (!fs || !path || !root) return;
+    const dir = path.join(root, "inbox");
+    try {
+      fs.mkdirSync(dir, { recursive: true });
+      this._inboxWatcher = fs.watch(dir, () => this.inboxSoon?.());
+    } catch (e) { console.error("[螺旋日程] 看不了小组件的收件箱", e); }
+  }
+  stopWidgetInbox() {
+    if (!this._inboxWatcher) return;
+    try { this._inboxWatcher.close(); } catch { /* ignore */ }
+    this._inboxWatcher = null;
+  }
   setupWidgetInbox() {
-    const fs = require("fs"), dir = require("path").join(this.widgetDir(), "inbox");
     this.inboxSoon = () => {
       if (this._inboxBusy) { this._inboxAgain = true; return; }
       this.widgetInbox().catch((e) => console.error("[螺旋日程] 小组件收件箱", e));
     };
-    try {
-      fs.mkdirSync(dir, { recursive: true });
-      const w = fs.watch(dir, () => this.inboxSoon());
-      this.register(() => w.close());
-    } catch (e) { console.error("[螺旋日程] 看不了小组件的收件箱", e); }
-    this.app.workspace.onLayoutReady(() => this.inboxSoon());
+    if (this.settings?.widgets && isDesktop()) this.ensureWidgetInbox();
+    this.app.workspace.onLayoutReady(() => {
+      if (this.settings?.widgets && isDesktop()) {
+        this.ensureWidgetInbox();
+        this.inboxSoon();
+      }
+    });
   }
   async widgetInbox() {
-    if (!this.settings.widgets || this._inboxBusy) return;
-    const fs = require("fs"), path = require("path"), dir = path.join(this.widgetDir(), "inbox");
+    if (!this.settings.widgets || !isDesktop() || this._inboxBusy) return;
+    const fs = safeNode("fs"), path = safeNode("path"), root = this.widgetDir();
+    if (!fs || !path || !root) return;
+    const dir = path.join(root, "inbox");
     let names = [];
     try { names = (await fs.promises.readdir(dir)).filter((n) => n.endsWith(".json")).sort(); } catch (e) { return; }
     if (!names.length) return;
     this._inboxBusy = true;
+    const curVault = this.app.vault?.getName?.() || "";
+    let handled = false;
     try {
       for (const n of names) {
         let cmd = null;
         try { cmd = JSON.parse(await fs.promises.readFile(path.join(dir, n), "utf8")); } catch (e) { continue; }   // 还没写完：下一轮再读
+        // 属于别的库的指令保留在收件箱里，不由当前库误删或误改
+        if (cmd?.vault && curVault && cmd.vault !== curVault) continue;
         await fs.promises.unlink(path.join(dir, n)).catch(() => {});
+        handled = true;
         try { await this.widgetApply(cmd); } catch (e) { console.error("[螺旋日程] 小组件上点的没改成", cmd, e); }
       }
     } finally {
       this._inboxBusy = false;
       if (this._inboxAgain) { this._inboxAgain = false; this.inboxSoon(); }
     }
+    if (!handled) return;
     // 改完马上刷新一次；日记写盘要停手一两秒，再刷一次保证读到的是新的
     this._widgetText = "";
     this.refreshCapacity();
-    window.setTimeout(() => this.refreshCapacity(), 2500);   // 内容和刚才写的一样就不再写
+    window.clearTimeout(this._inboxRefreshT);
+    this._inboxRefreshT = window.setTimeout(() => { this._inboxRefreshT = null; if (!this._unloaded) this.refreshCapacity(); }, 2500);   // 内容和刚才写的一样就不再写
   }
-  // cmd = { kind: main / doing / plan, text: 那一件的名字, done: true 改成做完 / false 撤回, day: 点的时候小组件上的「今天」 }
+  // cmd = { vault?, kind: main / doing / plan, text: 那一件的名字, done: true 改成做完 / false 撤回, day: 点的时候小组件上的「今天」 }
   async widgetApply(cmd) {
+    const curVault = this.app.vault?.getName?.() || "";
+    if (cmd?.vault && curVault && cmd.vault !== curVault) return false;
     const cfg = this.settings, now = this.today().format("YYYY-MM-DD");
     if (cmd.kind === "refresh") return;   // 小组件上的刷新按钮：收件箱处理完本来就会重算一遍、叫小组件刷新
     if (cmd.kind === "todo") {   // ref = 「行号:笔记路径」；那一行的名字对不上（笔记改过）就在这篇里按名字找
@@ -9160,13 +9347,13 @@ module.exports = class NautilusSpiral extends Plugin {
     const peer = normalizeSpiralJournalPolicy(peerRaw);
     const peerWins = (peer.configured && !own.configured)
       || (peer.updatedAt > own.updatedAt && (peer.configured || !own.configured));
-    if (peerWins) {
+    if (peerWins && !isSameJournalPolicy(own, peer)) {
       this.settings.journalPolicy = { ...peer };
       this.settings.autoCreateJournal = peer.mode === "auto";
-      this.saveData?.(this.settings)?.catch?.(() => {});
+      if (this.saveSoon) this.saveSoon(); else this.saveData?.(this.settings)?.catch?.(() => {});
       return peer;
     }
-    return own;
+    return peerWins ? peer : own;
   }
 
   async applySharedJournalPolicy(policy, { from = "" } = {}) {
@@ -9174,15 +9361,7 @@ module.exports = class NautilusSpiral extends Plugin {
     const incoming = normalizeSpiralJournalPolicy(policy);
     const own = this.getOwnJournalPolicy();
     if (own.configured && incoming.updatedAt > 0 && own.updatedAt > incoming.updatedAt) return;
-    const same = own.configured === incoming.configured
-      && own.mode === incoming.mode
-      && own.templateSource === incoming.templateSource
-      && own.templatePath === incoming.templatePath
-      && own.templateText === incoming.templateText
-      && own.aiPlacement === incoming.aiPlacement
-      && own.aiAnchorHeading === incoming.aiAnchorHeading
-      && own.updatedAt === incoming.updatedAt;
-    if (same) return;
+    if (isSameJournalPolicy(own, incoming)) return;
     this.settings.journalPolicy = { ...incoming };
     this.settings.autoCreateJournal = incoming.mode === "auto";
     await this.saveData?.(this.settings);
@@ -9365,8 +9544,13 @@ module.exports = class NautilusSpiral extends Plugin {
       let file = this.app.vault.getAbstractFileByPath(targetPath);
       if (!(file instanceof TFile)) {
         file = await this.app.vault.create(targetPath, content);
-      } else if ((refresh || prevVersion !== currentVersion) && typeof this.app.vault.modify === "function") {
-        await this.app.vault.modify(file, content);
+      } else if ((refresh || prevVersion !== currentVersion) && typeof this.app.vault.read === "function" && typeof this.app.vault.modify === "function") {
+        // 仅检查文档开头的 YAML frontmatter 区块是否含 nautilus-spiral-guide，防止正文出现同名示例文本时误覆盖用户自建笔记
+        const existing = await this.app.vault.read(file).catch(() => "");
+        const fm = /^\s*---\r?\n([\s\S]*?)\r?\n---(?:\r?\n|$)/.exec(existing);
+        if (fm && /^nautilus-spiral-guide\s*:/m.test(fm[1])) {
+          await this.app.vault.modify(file, content);
+        }
       }
 
       if (this.settings && this.settings.welcomeGuideVersion !== currentVersion) {
@@ -9879,14 +10063,14 @@ module.exports = class NautilusSpiral extends Plugin {
   // 在 Claude 桌面版里打开一个会话（claude://resume 深链接：桌面版里没有的会先导入）
   openSession(sid) {
     if (!sid || !/^[0-9a-f-]{36}$/i.test(sid)) return;
-    require("child_process").execFile("/usr/bin/open", [`claude://resume?session=${sid}`], (e) => { if (e) new OB.Notice(T("打不开 Claude 会话：", "Can't open the Claude session: ") + e.message); });
+    openExternalUrl(`claude://resume?session=${sid}`, (e) => new OB.Notice(T("打不开 Claude 会话：", "Can't open the Claude session: ") + (e?.message || e)));
   }
 
   // 界面上的小音效（设置里可以关）。Obsidian 不在最前面时不响：那时候日记多半是别的东西在改
   sound(name) {
     if (this.settings.uiSound !== false && document.hasFocus()) blip(name);
   }
-  // 任务状态切换的音效。装着 Logseq Style Tasks（TODOseq 的 fork，自带同一套状态音效）时归它放，这里不响，免得一次切换响两遍
+  // 任务状态切换的音效。装着 Logseq Style Tasks（自带同一套状态音效）时归它放，这里不响，免得一次切换响两遍
   kwSound(name) {
     if (this.app.plugins?.enabledPlugins?.has("logseq-style-tasks")) return;
     this.sound(name);
@@ -10197,9 +10381,12 @@ module.exports = class NautilusSpiral extends Plugin {
   onunload() {
     this._unloaded = true;
     this.refresh?.cancel?.();
+    this.stopWidgetInbox?.();
     for (const embed of this.spiralEmbeds || []) embed.unload();
     window.clearTimeout(this._reloadT);
     window.clearTimeout(this._widgetBootT);
+    window.clearTimeout(this._startupTimer);
+    window.clearTimeout(this._inboxRefreshT);
     window.clearTimeout(this._nqTimer);
     window.clearTimeout(this._clockTimer);
     window.clearTimeout(this._minuteTimer);
@@ -10330,6 +10517,19 @@ class SpiralSettings extends PluginSettingTab {
     });
   }
 
+  toggleSetting(containerEl, name, desc, key, { defaultOn = false, redraw = false, after } = {}) {
+    const s = this.plugin.settings;
+    return new Setting(containerEl).setName(name).setDesc(desc).addToggle((t) => t
+      .setValue(defaultOn ? s[key] !== false : !!s[key])
+      .onChange(async (v) => {
+        s[key] = v;
+        await this.plugin.saveData(s);
+        if (after) await after(v);
+        this.plugin.refresh();
+        if (redraw) this.display();
+      }));
+  }
+
   renderSchedule(containerEl) {
     const s = this.plugin.settings;
     containerEl.createEl("h3", { text: T("作息", "Schedule") });
@@ -10381,12 +10581,12 @@ class SpiralSettings extends PluginSettingTab {
       });
       t.inputEl.addEventListener("blur", () => { t.inputEl.removeClass("naut-bad-input"); t.setValue(fmtBoundHour(s[key])); });
     });
-    schedHour(T("一天从几点开始", "Day starts at"), T("螺旋的默认起点（0–23，支持 7 / 07:30；需小于结束时间，起得更早时螺旋会自动扩开）", "Default spiral start (0–23, supports 7 or 07:30; must be earlier than Day ends at; earlier days expand automatically)"), "dayStart", 0, 23.99, (n) => n < (Number(s.dayEnd) || 28));
+    schedHour(T("一天从几点开始", "Day starts at"), T("螺旋的默认起点（0–23，支持 7 / 07:30；需小于结束时间，起得更早时螺旋会自动扩开）", "Default spiral start (0–23, supports 7 or 07:30; must be earlier than Day ends at; earlier days expand automatically)"), "dayStart", 0, 23.99, (n) => n < (Number(s.dayEnd) || 24));
     schedHour(T("一天到几点结束", "Day ends at"), T("默认到几点为止，支持 24 / 28 / 次日04:00（>24 表示次日凌晨，晚于它时螺旋也会自动扩开）", "Default spiral end; supports 24, 28, or +1 04:00 (over 24 means after midnight; later activity expands automatically)"), "dayEnd", 1, 36, (n) => n > (Number(s.dayStart) || 0));
     // 日期分界按 24 小时制的时刻填。Agent Deck 等配套插件的「今天」都读这一项
-    new Setting(containerEl).setName(T("日记日期分界", "Daily note cutoff")).setDesc(T("这个时刻之前还算前一天的日记。按 24 小时制写：04:00、08:00、23:30 都行，只写一个数也行（4 = 04:00）。Agent Deck 等配套插件算「今天是哪一篇日记」时都跟着这一项", "Before this time it still counts as the previous day's note. Use 24-hour time: 04:00, 08:00 and 23:30 all work, or just a number (4 = 04:00). Companion plugins such as Agent Deck follow this setting when working out which note is today's"))
+    new Setting(containerEl).setName(T("日记日期分界", "Daily note cutoff")).setDesc(T("这个时刻之前还算前一天的日记。按 24 小时制写：00:00、04:00、23:30 都行，只写一个数也行（4 = 04:00）。Agent Deck 等配套插件算「今天是哪一篇日记」时都跟着这一项", "Before this time it still counts as the previous day's note. Use 24-hour time: 00:00, 04:00 and 23:30 all work, or just a number (4 = 04:00). Companion plugins such as Agent Deck follow this setting when working out which note is today's"))
       .addText((t) => {
-        t.setPlaceholder("04:00").setValue(fmtHourClock(s.dayCutoff ?? 4)).onChange(async (v) => {
+        t.setPlaceholder("00:00").setValue(fmtHourClock(s.dayCutoff ?? 0)).onChange(async (v) => {
           const h = parseHourClock(v);
           t.inputEl.toggleClass("naut-bad-input", h == null);
           if (h == null) return;
@@ -10399,8 +10599,8 @@ class SpiralSettings extends PluginSettingTab {
           this.plugin.app.workspace.trigger("nautilus-spiral:day-cutoff-changed");
           this.plugin.refresh();
         });
-        // 离开输入框时写成统一的样子（4 → 04:00）；填得不对就退回现在的值
-        t.inputEl.addEventListener("blur", () => { t.inputEl.removeClass("naut-bad-input"); t.setValue(fmtHourClock(s.dayCutoff ?? 4)); });
+        // 离开输入框时写成统一的样子（0 → 00:00）；填得不对就退回现在的值
+        t.inputEl.addEventListener("blur", () => { t.inputEl.removeClass("naut-bad-input"); t.setValue(fmtHourClock(s.dayCutoff ?? 0)); });
       });
     warnEl = containerEl.createDiv({ cls: "naut-proj-note naut-setting-warn" });
     updateWarn();
@@ -10511,11 +10711,9 @@ class SpiralSettings extends PluginSettingTab {
 
     containerEl.createEl("h3", { text: T("任务排程", "Task scheduling") });
     this.numberSetting(containerEl, T("默认任务时长（分钟）", "Default task length (minutes)"), T("没写时长的任务按这个算", "Used for tasks without a duration"), "defaultDur", 1, 240);
-    new Setting(containerEl).setName(T("DOING 并行排", "Run DOING tasks in parallel")).setDesc(T("几件 DOING 一起从现在开始，重叠在同一段时间里，只占最长那件的时间；关掉就首尾相接", "Several DOING tasks all start now and overlap, taking only as long as the longest one; turn off to place them back to back"))
-      .addToggle((t) => t.setValue(s.parallelDoing !== false).onChange(async (v) => { s.parallelDoing = v; await this.plugin.saveData(s); this.plugin.refresh(); }));
+    this.toggleSetting(containerEl, T("DOING 并行排", "Run DOING tasks in parallel"), T("几件 DOING 一起从现在开始，重叠在同一段时间里，只占最长那件的时间；关掉就首尾相接", "Several DOING tasks all start now and overlap, taking only as long as the longest one; turn off to place them back to back"), "parallelDoing", { defaultOn: true });
     this.numberSetting(containerEl, T("最短一段（分钟）", "Shortest chunk (minutes)"), T("任务被事件隔开时每段至少这么长；不够切成两段的任务整块排，放不下就跳到下一个空档，后面的小任务往前补位。0 = 照旧切开填满", "When events split a task, each piece is at least this long. A task too short to split is placed whole; if it doesn't fit, it moves to the next gap and smaller tasks after it move up. 0 = split and fill as before"), "minChunk", 0, 240);
-    new Setting(containerEl).setName(T("按日记事件顺序排程", "Respect journal event order")).setDesc(T("开启后，写在日记某条固定事件下方的未开始待办，不会排到该事件结束之前（默认关闭，适合把固定事件与待办分区写的习惯）", "When on, open to-dos written below a fixed journal event won't be scheduled before that event ends (off by default, safe when events and to-dos live in separate sections)"))
-      .addToggle((t) => t.setValue(!!s.respectEventOrder).onChange(async (v) => { s.respectEventOrder = v; this.plugin.pastDayCache?.clear(); await this.plugin.saveData(s); this.plugin.refresh(); }));
+    this.toggleSetting(containerEl, T("按日记事件顺序排程", "Respect journal event order"), T("开启后，写在日记某条固定事件下方的未开始待办，不会排到该事件结束之前（默认关闭，适合把固定事件与待办分区写的习惯）", "When on, open to-dos written below a fixed journal event won't be scheduled before that event ends (off by default, safe when events and to-dos live in separate sections)"), "respectEventOrder", { after: () => this.plugin.pastDayCache?.clear() });
 
     containerEl.createEl("h3", { text: T("硬规则（只管今天的日记）", "Hard rules (today's note only)") });
     this.numberSetting(containerEl, T("同时最多几件 DOING", "Max DOING at once"), T("再开始一件时，把最早开始的那件改成 PAUSED，并发系统通知。交给 Agent 在做的不算：Agent Deck 记下的、下面挂着 🔗 的、自动对上了会话的任务，连同它所在的整块。0 = 不限", "When one more starts, the earliest started becomes PAUSED and you get a system notification. Work handed to agents doesn't count: tasks logged by Agent Deck, with a 🔗 under them, or auto-matched to a session, together with their whole block. 0 = no limit"), "doingLimit", 0, 20);
@@ -10524,7 +10722,7 @@ class SpiralSettings extends PluginSettingTab {
 
   renderCalendars(containerEl) {
     const s = this.plugin.settings;
-    const macOS = OB.Platform?.isMacOS && OB.Platform?.isDesktopApp;
+    const macOS = isMacDesktop();
     if (macOS) {
       containerEl.createEl("h3", { text: T("macOS 日历", "macOS Calendar") });
       new Setting(containerEl).setName(T("读 macOS 日历", "Read macOS Calendar")).setDesc(T("把「日历」App 里的事件当固定事件排进螺旋（只读，不改日历）。第一次打开会在本机编译一个读日历的小助手（要有 Xcode 命令行工具），并弹出日历权限请求，选「允许」", "Place events from the Calendar app on the spiral as fixed events (read-only; your calendars are not changed). The first time, a small calendar helper is compiled on this Mac (needs the Xcode command line tools) and macOS asks for calendar access; choose Allow"))
@@ -10576,41 +10774,72 @@ class SpiralSettings extends PluginSettingTab {
       this.textSetting(containerEl, T("本机提醒的提示音", "Reminder sound on this Mac"), T("系统声音的名字（Pop、Glass、Ping、Tink、Submarine…）或者一个声音文件的路径；空着不响", "A system sound name (Pop, Glass, Ping, Tink, Submarine…) or the path to a sound file; empty = silent"), "notifySound");
     }
     const options = this.advancedSettings(containerEl, T("提醒的高级选项", "Advanced reminder options"));
-    const savedWebhook = String(this.plugin.secret("discord-webhook") || "").trim();
+    const hasKeychain = typeof this.app?.secretStorage?.getSecret === "function";
+    const savedWebhook = hasKeychain ? String(this.plugin.secret("discord-webhook") || "").trim() : "";
+    const webhookDesc = (saved) => (!hasKeychain
+      ? T("需要 Obsidian 1.11.4+ 的系统钥匙串（SecretStorage）才能安全保存 Webhook，当前版本不会写入 data.json。", "Requires Obsidian 1.11.4+ SecretStorage so the webhook URL is never stored in data.json.")
+      : saved
+        ? T("已保存至系统钥匙串（不进 data.json）。不用你回答的提醒会发到该频道；需要点按钮的仍在本机弹窗。清空或点「清除」可停用", "Saved in system keychain (not in data.json). Non-interactive reminders post to this webhook; interactive ones still pop up locally. Clear to disable.")
+        : T("可选：填入频道 Webhook 地址，把不用你回答的提醒（自动暂停、主线提醒）发到 Discord；地址存系统钥匙串，不进 data.json。留空 = 仅本机提醒", "Optional: paste a Discord channel webhook URL to receive non-interactive reminders (auto-pause, mainline nudges); stored in your system keychain, never in data.json. Leave empty for local notifications only."));
+    let webhookText = null, clearBtn = null;
     const webhookSetting = new Setting(options)
       .setName(T("Discord Webhook 提醒", "Discord webhook reminders"))
-      .setDesc(savedWebhook
-        ? T("已保存至系统钥匙串（不进 data.json）。不用你回答的提醒会发到该频道；需要点按钮的仍在本机弹窗。清空或点「清除」可停用", "Saved in system keychain (not in data.json). Non-interactive reminders post to this webhook; interactive ones still pop up locally. Clear to disable.")
-        : T("可选：填入频道 Webhook 地址，把不用你回答的提醒（自动暂停、主线提醒）发到 Discord；地址存系统钥匙串，不进 data.json。留空 = 仅本机提醒", "Optional: paste a Discord channel webhook URL to receive non-interactive reminders (auto-pause, mainline nudges); stored in your system keychain, never in data.json. Leave empty for local notifications only."))
+      .setDesc(webhookDesc(Boolean(savedWebhook)))
       .addText((t) => {
+        webhookText = t;
         t.inputEl.type = "password";
         t.setPlaceholder(savedWebhook ? "••••••••" : "https://discord.com/api/webhooks/…");
+        t.setDisabled(!hasKeychain);
         t.onChange((v) => {
+          if (!hasKeychain) return;
           const next = v.trim();
-          if (!next) { t.inputEl.removeClass("naut-bad-input"); return; }
+          if (!next) {
+            t.inputEl.removeClass("naut-bad-input");
+            this.plugin.secret("discord-webhook", "");
+            syncWebhookUi(false);
+            return;
+          }
           const ok = isValidDiscordWebhook(next);
           t.inputEl.toggleClass("naut-bad-input", !ok);
-          if (ok) this.plugin.secret("discord-webhook", next);
+          if (ok) {
+            this.plugin.secret("discord-webhook", next);
+            syncWebhookUi(true);
+          }
         });
       })
-      .addButton((b) => b.setButtonText(T("测试", "Test")).onClick(async () => {
-        if (!isValidDiscordWebhook(this.plugin.secret("discord-webhook"))) {
-          new OB.Notice(T("请先输入有效的 Discord Webhook URL", "Enter a valid Discord Webhook URL first"));
-          return;
-        }
-        const ok = await this.plugin.toDiscord(T("🌀 螺旋日程 · 测试提醒：Discord Webhook 已连通。", "🌀 Nautilus Spiral · test reminder: Discord webhook connected."));
-        new OB.Notice(ok ? T("已发送测试消息到 Discord", "Sent test message to Discord") : T("发送失败，请检查 Webhook URL 或网络", "Send failed; check your webhook URL or network"));
-      }));
-    if (savedWebhook) {
-      webhookSetting.addButton((b) => b.setButtonText(T("清除", "Clear")).onClick(() => { this.plugin.secret("discord-webhook", ""); this.display(); }));
-    }
+      .addButton((b) => {
+        b.setButtonText(T("测试", "Test")).setDisabled(!hasKeychain).onClick(async () => {
+          if (!hasKeychain || !isValidDiscordWebhook(this.plugin.secret("discord-webhook"))) {
+            new OB.Notice(T("请先输入有效的 Discord Webhook URL", "Enter a valid Discord Webhook URL first"));
+            return;
+          }
+          const ok = await this.plugin.toDiscord(T("🌀 螺旋日程 · 测试提醒：Discord Webhook 已连通。", "🌀 Nautilus Spiral · test reminder: Discord webhook connected."));
+          new OB.Notice(ok ? T("已发送测试消息到 Discord", "Sent test message to Discord") : T("发送失败，请检查 Webhook URL 或网络", "Send failed; check your webhook URL or network"));
+        });
+      })
+      .addButton((b) => {
+        clearBtn = b;
+        b.setButtonText(T("清除", "Clear")).onClick(() => {
+          this.plugin.secret("discord-webhook", "");
+          if (webhookText) {
+            webhookText.setValue("");
+            webhookText.inputEl.removeClass("naut-bad-input");
+          }
+          syncWebhookUi(false);
+        });
+      });
+    const syncWebhookUi = (saved) => {
+      webhookSetting.setDesc(webhookDesc(saved));
+      webhookText?.setPlaceholder(saved ? "••••••••" : "https://discord.com/api/webhooks/…");
+      if (clearBtn?.buttonEl) clearBtn.buttonEl.style.display = hasKeychain && saved ? "" : "none";
+    };
+    syncWebhookUi(Boolean(savedWebhook));
   }
 
   renderDisplay(containerEl) {
     const s = this.plugin.settings;
     containerEl.createEl("h3", { text: T("螺旋显示", "Spiral display") });
-    new Setting(containerEl).setName(T("显示没记录的时间", "Show unrecorded time")).setDesc(T("已经过去、既没有事件和任务记录、也没有 Agent 会话的时间，在螺旋上画成斜纹，容量条第一行的悬停提示里写「有记录 / 没记录」各多少", "Past time with no event, no task record and no agent session is hatched on the spiral, and the tooltip on the first capacity line says how much is recorded / unrecorded"))
-      .addToggle((t) => t.setValue(s.showUnrecorded !== false).onChange(async (v) => { s.showUnrecorded = v; await this.plugin.saveData(s); this.plugin.refresh(); }));
+    this.toggleSetting(containerEl, T("显示没记录的时间", "Show unrecorded time"), T("已经过去、既没有事件和任务记录、也没有 Agent 会话的时间，在螺旋上画成斜纹，容量条第一行的悬停提示里写「有记录 / 没记录」各多少", "Past time with no event, no task record and no agent session is hatched on the spiral, and the tooltip on the first capacity line says how much is recorded / unrecorded"), "showUnrecorded", { defaultOn: true });
     {
       const options = this.advancedSettings(containerEl, T("进度快捷操作", "Progress shortcuts"));
       new Setting(options).setName(T("快捷进度步进", "Progress quick-step")).setDesc(T("螺旋色块 Shift + 单击或右键「推进 / 回退进度」每次变化的百分比（Alt + Shift + 单击为回退）", "Percentage step for Shift+Click or menu advance/step-back on spiral segments (Alt+Shift+Click steps back)"))
@@ -10632,7 +10861,7 @@ class SpiralSettings extends PluginSettingTab {
       game: T("螺旋最里面一圈的游戏时间", "Gaming time on the innermost ring of the spiral"),
     };
     for (const [k, [name, d]] of Object.entries(COLORS)) {
-      if (k === "game" && !(OB.Platform?.isMacOS && s.trackGames)) continue;
+      if (k === "game" && !(isMacDesktop() && s.trackGames)) continue;
       const set = async (v) => {
         s.colors = Object.assign({}, s.colors);
         if (v && v.toLowerCase() !== d) s.colors[k] = v; else delete s.colors[k];
@@ -10644,43 +10873,44 @@ class SpiralSettings extends PluginSettingTab {
     }
 
     containerEl.createEl("h3", { text: T("🎯 主线", "🎯 Mainline") });
-    new Setting(containerEl).setName(T("主线", "Mainline")).setDesc(T("块里带 [#A]（简写 todo a）的任务是这一天的主线，一天最多 3 块，按日记里的先后取（超出部分不计入主线）。面板最上面列出来，排程时排在 DOING 后面、别的待办前面，螺旋上单独上色（默认大红，在上面「🎨 颜色」里改）；状态栏没在计时时显示下一件主线；过了日期分界，把前一天的完成率写进那篇日记的属性 mainline / mainline-rate", "Tasks whose block carries [#A] (short form: todo a) are the day's mainline: at most 3 blocks a day, taken in note order (extras beyond 3 do not count as mainline). They're listed at the top of the panel, scheduled after DOING and before other to-dos, and get their own color on the spiral (red by default; change it under 🎨 Colors above). When no timer is running, the status bar shows the next mainline task. After the day cutoff, the previous day's completion rate is written into that note's properties mainline / mainline-rate"))
-      .addToggle((t) => t.setValue(s.showMain !== false).onChange(async (v) => { s.showMain = v; await this.plugin.saveData(s); this.plugin.refreshCapacity(); this.plugin.refresh(); this.display(); }));
+    this.toggleSetting(containerEl, T("主线", "Mainline"), T("块里带 [#A]（简写 todo a）的任务是这一天的主线，一天最多 3 块，按日记里的先后取（超出部分不计入主线）。面板最上面列出来，排程时排在 DOING 后面、别的待办前面，螺旋上单独上色（默认大红，在上面「🎨 颜色」里改）；状态栏没在计时时显示下一件主线；过了日期分界，把前一天的完成率写进那篇日记的属性 mainline / mainline-rate", "Tasks whose block carries [#A] (short form: todo a) are the day's mainline: at most 3 blocks a day, taken in note order (extras beyond 3 do not count as mainline). They're listed at the top of the panel, scheduled after DOING and before other to-dos, and get their own color on the spiral (red by default; change it under 🎨 Colors above). When no timer is running, the status bar shows the next mainline task. After the day cutoff, the previous day's completion rate is written into that note's properties mainline / mainline-rate"), "showMain", { defaultOn: true, redraw: true, after: () => this.plugin.refreshCapacity() });
     if (s.showMain !== false) {
-      this.textSetting(containerEl, T("主线提醒时刻", "Mainline reminder times"), T("到这几个时刻主线还没做完、手上也没在做主线，发一条提醒（和别的提醒一样：配了 Discord 发 Discord，没配在本机弹）。24 小时制，逗号分隔，空着 = 不提醒", "At these times, if the mainline isn't finished and you're not working on it, send a reminder (like other reminders: to Discord if configured, otherwise on this Mac). 24-hour time, comma-separated; empty = no reminders"), "mainNudge");
+      this.textSetting(containerEl, T("主线提醒时刻", "Mainline reminder times"), T("到这几个时刻主线还没做完、手上也没在做主线，发一条提醒（和别的提醒一样：配了 Discord 发 Discord，没配在本机弹）。24 小时制，逗号分隔，空着 = 不提醒", "At these times, if the mainline isn't finished and you're not working on it, send a reminder (like other reminders: to Discord if configured, otherwise locally). 24-hour time, comma-separated; empty = no reminders"), "mainNudge");
     }
 
     containerEl.createEl("h3", { text: T("计时与复盘", "Timing & review") });
-    new Setting(containerEl).setName(T("预估 vs 实际", "Estimate vs actual")).setDesc(T("列表底部显示近一段时间预估准不准（按标签 / 链接分），容量条上按这个比例给一个「按以往约多久」", "At the bottom of the list, shows how accurate your recent estimates were (by tag / link); the capacity bar adds an \"about … going by your history\" based on that ratio"))
-      .addToggle((t) => t.setValue(s.showReview !== false).onChange(async (v) => { s.showReview = v; await this.plugin.saveData(s); this.plugin.refresh(); }));
-    new Setting(containerEl).setName(T("当日复盘", "Day review")).setDesc(T("列表里的「📋 今日复盘」：这一天每件任务的预计和实际，逐件对照。只有做完、也记到了实际用时的才算进偏差", "\"📋 Today's review\" in the list: estimate and actual for every task of the day, side by side. Only tasks that are done and have actual time recorded count toward the difference"))
-      .addToggle((t) => t.setValue(s.showDayReview !== false).onChange(async (v) => { s.showDayReview = v; await this.plugin.saveData(s); this.plugin.refresh(); }));
-    new Setting(containerEl).setName(T("实际时段写回日记", "Write actual time into the note")).setDesc(T("你手动做的任务不再是 DOING 时，在它下面写一行「⏱ 14:05–14:40、15:10–15:32 · 共 57m」，和自动记的行同一种写法。实际用时就留在日记正文里，不只存在插件的计时记录里", "When a task you did yourself stops being DOING, write a line under it, \"⏱ 14:05–14:40, 15:10–15:32 · total 57m\", in the same form as the automatic lines. Actual time then lives in the note itself, not only in the plugin's timing records"))
-      .addToggle((t) => t.setValue(!!s.clockToNote).onChange(async (v) => { s.clockToNote = v; await this.plugin.saveData(s); }));
+    this.toggleSetting(containerEl, T("预估 vs 实际", "Estimate vs actual"), T("列表底部显示近一段时间预估准不准（按标签 / 链接分），容量条上按这个比例给一个「按以往约多久」", "At the bottom of the list, shows how accurate your recent estimates were (by tag / link); the capacity bar adds an \"about … going by your history\" based on that ratio"), "showReview", { defaultOn: true });
+    this.toggleSetting(containerEl, T("当日复盘", "Day review"), T("列表里的「📋 今日复盘」：这一天每件任务的预计和实际，逐件对照。只有做完、也记到了实际用时的才算进偏差", "\"📋 Today's review\" in the list: estimate and actual for every task of the day, side by side. Only tasks that are done and have actual time recorded count toward the difference"), "showDayReview", { defaultOn: true });
+    this.toggleSetting(containerEl, T("实际时段写回日记", "Write actual time into the note"), T("你手动做的任务不再是 DOING 时，在它下面写一行「⏱ 14:05–14:40、15:10–15:32 · 共 57m」，和自动记的行同一种写法。实际用时就留在日记正文里，不只存在插件的计时记录里", "When a task you did yourself stops being DOING, write a line under it, \"⏱ 14:05–14:40, 15:10–15:32 · total 57m\", in the same form as the automatic lines. Actual time then lives in the note itself, not only in the plugin's timing records"), "clockToNote");
     {
       const options = this.advancedSettings(containerEl, T("预估校准范围", "Estimate calibration range"));
       this.numberSetting(options, T("复盘看最近几天", "Review the last N days"), T("插件自己的计时记录留 45 天；再往前的日子，靠日记里任务下面那一行 ⏱ 算实际用时", "The plugin keeps its own timing records for 45 days; for earlier days, actual time comes from the ⏱ line under each task in the daily note"), "reviewDays", 7, 365);
     }
 
     containerEl.createEl("h3", { text: T("状态栏、音效与启动", "Status, sound & startup") });
-    new Setting(containerEl).setName(T("状态栏", "Status bar")).setDesc(T("右下角常驻一格：在做事时显示最近开始的那件做了多久，没在做时显示今天的容量。单击打开螺旋日程，⌥ 单击到日记里那一行，⇧ 单击在旁边分栏打开今天的日记", "A permanent item at the bottom right: while you're working it shows how long the most recently started task has run; otherwise today's capacity. Click to open Nautilus Spiral, ⌥-click to go to that line in the note, ⇧-click to open today's note in a split"))
-      .addToggle((t) => t.setValue(s.statusBar !== false).onChange(async (v) => { s.statusBar = v; await this.plugin.saveData(s); this.plugin.refreshCapacity(); this.display(); }));
+    this.toggleSetting(containerEl, T("状态栏", "Status bar"), T("右下角常驻一格：在做事时显示最近开始的那件做了多久，没在做时显示今天的容量。单击打开螺旋日程，⌥ 单击到日记里那一行，⇧ 单击在旁边分栏打开今天的日记", "A permanent item at the bottom right: while you're working it shows how long the most recently started task has run; otherwise today's capacity. Click to open Nautilus Spiral, ⌥-click to go to that line in the note, ⇧-click to open today's note in a split"), "statusBar", { defaultOn: true, redraw: true, after: () => this.plugin.refreshCapacity() });
     if (s.statusBar !== false) {
       const options = this.advancedSettings(containerEl, T("状态栏计时提醒", "Status bar timer alerts"));
       this.numberSetting(options, T("持续工作高亮（分钟）", "Highlight continuous work after (minutes)"), T("一件事连着做了这么久，状态栏的计时变红。只是提示，不会打断。0 = 不提示", "After working on one thing this long without a break, the status bar timer turns red. Just a hint, no interruption. 0 = off"), "pomoMinutes", 0, 600);
       this.numberSetting(options, T("忘了关计时的提醒（分钟）", "Forgotten timer reminder (minutes)"), T("计时开了这么久，状态栏提醒「检查计时」。不会替你停。0 = 不提醒", "After a timer has run this long, the status bar says \"Check the timer\". It won't stop it for you. 0 = off"), "forgottenMinutes", 0, 1440);
     }
-    new Setting(containerEl).setName(T("界面音效", "UI sounds")).setDesc(T("开始做、做完、停下、回放起止各一声很轻的合成音。Obsidian 不在最前面时不响；提醒用的提示音在「日历与提醒」页单独设", "A very soft synthesized sound for start, done, stop, and the start and end of playback. Silent when Obsidian isn't in front; the reminder sound is set separately under Calendars & reminders"))
-      .addToggle((t) => t.setValue(s.uiSound !== false).onChange(async (v) => { s.uiSound = v; await this.plugin.saveData(s); if (v) this.plugin.sound("done"); }));
-    new Setting(containerEl).setName(T("启动时打开今天的日记", "Open today's note on startup")).setDesc(T("按「作息与日记」页的「日记日期分界」算今天：已经开着就切过去，没开就开一个新标签，还没有这篇就新建", "\"Today\" follows the daily note cutoff under Schedule & daily notes: switch to it if it's open, otherwise open it in a new tab, creating it if needed"))
-      .addToggle((t) => t.setValue(s.openTodayOnStartup !== false).onChange(async (v) => { s.openTodayOnStartup = v; await this.plugin.saveData(s); }));
-    new Setting(containerEl).setName(T("启动时左侧栏显示螺旋日程", "Show Nautilus Spiral in the left sidebar on startup")).setDesc(T("展开左侧栏并切到螺旋日程标签（Wiki、文件列表等标签还在，点图标切换）", "Expands the left sidebar and switches to the Nautilus Spiral tab (other tabs like the file list stay; click their icons to switch)"))
-      .addToggle((t) => t.setValue(s.revealOnStartup !== false).onChange(async (v) => { s.revealOnStartup = v; await this.plugin.saveData(s); }));
+    this.toggleSetting(containerEl, T("界面音效", "UI sounds"), T("开始做、做完、停下、回放起止各一声很轻的合成音。Obsidian 不在最前面时不响；提醒用的提示音在「日历与提醒」页单独设", "A very soft synthesized sound for start, done, stop, and the start and end of playback. Silent when Obsidian isn't in front; the reminder sound is set separately under Calendars & reminders"), "uiSound", { defaultOn: true, after: (v) => { if (v) this.plugin.sound("done"); } });
+    this.toggleSetting(containerEl, T("启动时打开今天的日记", "Open today's note on startup"), T("按「作息与日记」页的「日记日期分界」算今天：已经开着就切过去，没开就开一个新标签，还没有这篇就新建", "\"Today\" follows the daily note cutoff under Schedule & daily notes: switch to it if it's open, otherwise open it in a new tab, creating it if needed"), "openTodayOnStartup", { defaultOn: true });
+    this.toggleSetting(containerEl, T("启动时左侧栏显示螺旋日程", "Show Nautilus Spiral in the left sidebar on startup"), T("展开左侧栏并切到螺旋日程标签（文件列表等标签仍在，点图标切换）", "Expands the left sidebar and switches to the Nautilus Spiral tab (other tabs like the file list stay; click their icons to switch)"), "revealOnStartup", { defaultOn: true });
 
-    if (OB.Platform?.isMacOS && OB.Platform?.isDesktopApp) {
-      containerEl.createEl("h3", { text: T("🗓 macOS 小组件", "🗓 macOS widgets") });
-      new Setting(containerEl).setName(T("给小组件导出数据", "Export data for widgets")).setDesc(T("导出 widgets.json 供 macOS 桌面小组件读取（需配合仓库 widgets/ 目录下的 Xcode 工程自编译 NautilusWidgets.app）", "Exports widgets.json for the companion macOS widgets (requires building NautilusWidgets.app from widgets/ in the repository via Xcode + XcodeGen)"))
-        .addToggle((t) => t.setValue(!!s.widgets).onChange(async (v) => { s.widgets = v; this.plugin._widgetText = ""; await this.plugin.saveData(s); this.plugin.widgetTick(); this.display(); }));
+    if (isDesktop()) {
+      containerEl.createEl("h3", { text: isMacDesktop() ? T("🗓 macOS 小组件 / 外部客户端", "🗓 macOS widgets & client bridge") : T("🗓 外部客户端数据桥接", "🗓 External client data bridge") });
+      new Setting(containerEl).setName(T("导出外部客户端与小组件数据", "Export data for widgets & external clients")).setDesc(isMacDesktop()
+        ? T("导出 widgets.json 并监听 inbox/ 收件箱（供仓库 widgets/ 自编译的 NautilusWidgets.app 或跨平台配套客户端读写）", "Exports widgets.json and watches inbox/ for NautilusWidgets.app (buildable from widgets/) or cross-platform companion clients")
+        : T("导出 widgets.json 并监听 inbox/ 收件箱，供跨平台外部配套客户端读写今日主线、进行中、待办与计划进度", "Exports widgets.json and watches inbox/ for cross-platform companion clients to read schedule snapshots and send completion commands"))
+        .addToggle((t) => t.setValue(!!s.widgets).onChange(async (v) => {
+          s.widgets = v;
+          this.plugin._widgetText = "";
+          await this.plugin.saveData(s);
+          if (v) { this.plugin.ensureWidgetInbox?.(); this.plugin.widgetTick(); }
+          else this.plugin.stopWidgetInbox?.();
+          this.display();
+        }));
       if (s.widgets) {
         new Setting(containerEl)
           .setName(T("计划笔记", "Plan note"))
@@ -10699,23 +10929,30 @@ class SpiralSettings extends PluginSettingTab {
   renderActivity(containerEl) {
     const s = this.plugin.settings;
     containerEl.createEl("h3", { text: T("Agent 会话", "Agent sessions") });
-    new Setting(containerEl).setName(T("显示人机协作", "Show agent collaboration")).setDesc(T("在容量条下面「🤖」那一行显示当天协作时长和 token，螺旋内圈画出各 Agent 干活时段。检测到 Agent Deck 时自动复用其全部 21+ Agent 唯一数据源（螺旋自身不再重复扫盘写 ai-usage.json）", "Shows daily agent collaboration time and tokens under the capacity bar, and draws active segments on the inner rings. When Agent Deck is enabled, reuses its unified 21+ agent store automatically without duplicate scanning."))
-      .addToggle((t) => t.setValue(s.showAi !== false).onChange(async (v) => { s.showAi = v; await this.plugin.saveData(s); this.plugin.refresh(); this.display(); }));
+    this.toggleSetting(containerEl, T("显示人机协作", "Show agent collaboration"), T("在容量条下面「🤖」那一行显示当天协作时长和 token，螺旋内圈画出各 Agent 干活时段。检测到 Agent Deck 时自动复用其全部 21+ Agent 唯一数据源（螺旋自身不再重复扫盘写 ai-usage.json）", "Shows daily agent collaboration time and tokens under the capacity bar, and draws active segments on the inner rings. When Agent Deck is enabled, reuses its unified 21+ agent store automatically without duplicate scanning."), "showAi", { defaultOn: true, redraw: true });
     if (s.showAi !== false) {
-      const usingDeckSource = Boolean(this.plugin.deckAiStore());
-      if (usingDeckSource) {
-        containerEl.createEl("p", { cls: "setting-item-description", text: T("当前由 Agent Deck 提供统一会话与 Token 统计（支持 21+ 客户端，螺旋自身的重复扫盘已自动暂停）；要调整启用哪些 Agent 或扫描规则，请前往「Agent Deck → 记录」设置。下列选项仅在未启用 Agent Deck 时作为独立回退使用。", "Agent Deck currently provides unified session & token tracking (supporting 21+ clients, with Nautilus Spiral's duplicate disk scan paused). Configure tracked agents in Agent Deck Settings; options below are used only as standalone fallback.") });
+      const deckStore = this.plugin.deckAiStore();
+      let targetEl = containerEl;
+      if (deckStore) {
+        const count = Array.isArray(deckStore.enabledAgents) ? deckStore.enabledAgents.length : 0;
+        const deckRow = new Setting(containerEl)
+          .setName(T("当前数据源：Agent Deck", "Active data source: Agent Deck"))
+          .setDesc(T(`已自动复用 Agent Deck 的统一会话与 Token 统计（当前启用 ${count} 个客户端）；螺旋日程自身扫盘与 ai-usage.json 写入已暂停。`, `Automatically reusing Agent Deck's unified session & token store (${count} active clients); Nautilus Spiral's own disk scanner and ai-usage.json writes are paused.`));
+        if (typeof this.app?.setting?.openTabById === "function") {
+          deckRow.addButton((b) => b.setButtonText(T("前往 Agent Deck 设置", "Open Agent Deck settings")).onClick(() => this.app.setting.openTabById("agent-deck")));
+        }
+        targetEl = this.advancedSettings(containerEl, T("独立运行回退选项（仅停用 Agent Deck 时生效）", "Standalone fallback (used only when Agent Deck is off)"));
       } else {
         containerEl.createEl("p", { cls: "setting-item-description", text: T("主力 Agent 全量追踪：读它全部的会话历史。其余开着的只追踪今天有动静的会话：今天的时长和 token 照常，以前的会话不翻。关掉的不再读，已经汇总进来的历史留着但不显示，重新打开就回来。", "The primary agent is tracked in full: all of its session history is read. The others that are on are tracked only for sessions active today: today's time and tokens as usual, older sessions are not read. Turned-off agents are no longer read; their history already summed up is kept but hidden, and comes back when turned on again.") });
       }
       {
         const reset = () => { this.plugin._ai = null; this.plugin._aiAt = 0; this.plugin.refresh(); };   // 换了要读的范围：把最近的日志重读一遍
-        new Setting(containerEl).setName(T("主力 Agent", "Primary agent")).setDesc(T("平时干活主要用哪一个。它总是开着", "The one you mainly work with. It's always on"))
+        new Setting(targetEl).setName(T("主力 Agent", "Primary agent")).setDesc(T("平时干活主要用哪一个。它总是开着", "The one you mainly work with. It's always on"))
           .addDropdown((d) => {
             for (const [k, n] of Object.entries(AI_AGENTS)) d.addOption(k, n);
             d.setValue(aiPrimary(s)).onChange(async (v) => { s.aiPrimary = v; await this.plugin.saveData(s); reset(); this.display(); });
           });
-        const fs = require("fs"), path = require("path"), home = require("os").homedir();
+        const fs = safeNode("fs"), path = safeNode("path"), home = homedir();
         const where = {
           claude: [".claude/projects", T("Claude Code 和 Claude 桌面版里的 Code 会话", "Claude Code, and Code sessions in the Claude desktop app")],
           codex: [".codex/sessions", T("Codex 桌面版和 codex 命令行，时长和 token 都读", "Codex desktop and the codex CLI; both time and tokens are read")],
@@ -10723,12 +10960,18 @@ class SpiralSettings extends PluginSettingTab {
           dsh: [".dsh/sessions", T("DeepSeek Harness 会话日志（~/.dsh/sessions），并支持 dsh-token-usage-stats API 兜底", "DeepSeek Harness session logs (~/.dsh/sessions), with fallback to the dsh-token-usage-stats local API")],
           antigravity: [".gemini/antigravity/brain", T("Google Antigravity 会话日志", "Google Antigravity session logs")],
         };
+        if (!isDesktop()) {
+          targetEl.createEl("p", { cls: "setting-item-description", text: T("本地 Agent 会话日志扫描仅支持桌面端（macOS / Windows / Linux）。", "Local agent session log scanning is only available on desktop (macOS / Windows / Linux).") });
+        }
         for (const k of Object.keys(AI_AGENTS)) {
           const [dir, what] = where[k];
-          const found = fs.existsSync(path.join(k === "codex" ? codexHome() : home, k === "codex" ? "sessions" : dir));
+          const found = isDesktop() && fs && path && home
+            ? fs.existsSync(path.join(k === "codex" ? codexHome() : home, k === "codex" ? "sessions" : dir))
+            : null;
           const main = k === aiPrimary(s);
-          const desc = k === "dsh" ? T(`${what}（端口自动找；插件要在 DSH 里启用）`, `${what} (port found automatically; the plugin must be enabled in DSH)`) : T(`${what}。日志在 ~/${dir}${found ? "" : "（这台机器上还没有这个目录）"}`, `${what}. Logs in ~/${dir}${found ? "" : " (this folder doesn't exist on this Mac yet)"}`);
-          new Setting(containerEl).setName(`${AI_AGENTS[k]}${main ? T("（主力，全量追踪）", " (primary, tracked in full)") : T("（只追踪今天的）", " (today only)")}`).setDesc(desc)
+          const missingNote = found === false ? T("（这台机器上还没有这个目录）", " (this folder doesn't exist on this computer yet)") : "";
+          const desc = k === "dsh" ? T(`${what}（端口自动找；插件要在 DSH 里启用）`, `${what} (port found automatically; the plugin must be enabled in DSH)`) : T(`${what}。日志在 ~/${dir}${missingNote}`, `${what}. Logs in ~/${dir}${missingNote}`);
+          new Setting(targetEl).setName(`${AI_AGENTS[k]}${main ? T("（主力，全量追踪）", " (primary, tracked in full)") : T("（只追踪今天的）", " (today only)")}`).setDesc(desc)
             .addToggle((t) => t.setValue(aiOn(s).includes(k)).setDisabled(main).onChange(async (v) => {
               s.aiAgents = { ...Object.fromEntries(Object.keys(AI_AGENTS).map((a) => [a, aiOn(s).includes(a)])), [k]: v };
               await this.plugin.saveData(s);
@@ -10737,17 +10980,16 @@ class SpiralSettings extends PluginSettingTab {
             }));
         }
         if (aiOn(s).includes("dsh")) {
-          const options = this.advancedSettings(containerEl, T("DeepSeek Harness 接入", "DeepSeek Harness connection"));
+          const options = this.advancedSettings(targetEl, T("DeepSeek Harness 接入", "DeepSeek Harness connection"));
           new Setting(options).setName(T("DeepSeek Harness API 端口", "DeepSeek Harness API port")).setDesc(T("0 = 自动从 lsof 找 DSH 正在监听的端口；也可以填固定端口。DSH 里要启用 dsh-token-usage-stats 插件", "0 = find the port DSH listens on automatically via lsof; or enter a fixed port. The dsh-token-usage-stats plugin must be enabled in DSH"))
             .addText((t) => t.setValue(String(s.dshApiPort || 0)).onChange(async (v) => { s.dshApiPort = Math.max(0, parseInt(v, 10) || 0); await this.plugin.saveData(s); reset(); }));
         }
       }
     }
 
-    if (OB.Platform?.isMacOS && OB.Platform?.isDesktopApp) {
+    if (isMacDesktop()) {
       containerEl.createEl("h3", { text: T("游戏时间", "Gaming") });
-      new Setting(containerEl).setName(T("记录游戏时间", "Track gaming time")).setDesc(T("可选（仅 macOS）：每分钟按进程关键词检测是否在玩，并在螺旋最里圈画细线；记在插件目录的 game-log.json", "Optional (macOS only): checks running processes once a minute against your keywords and draws a thin line on the innermost ring; saved to game-log.json in the plugin folder"))
-        .addToggle((t) => t.setValue(Boolean(s.trackGames)).onChange(async (v) => { s.trackGames = v; await this.plugin.saveData(s); this.plugin.refresh(); this.display(); }));
+      this.toggleSetting(containerEl, T("记录游戏时间", "Track gaming time"), T("可选（仅 macOS）：每分钟按进程关键词检测是否在玩，并在螺旋最里圈画细线；记在插件目录的 game-log.json", "Optional (macOS only): checks running processes once a minute against your keywords and draws a thin line on the innermost ring; saved to game-log.json in the plugin folder"), "trackGames", { redraw: true });
       if (s.trackGames) {
         const options = this.advancedSettings(containerEl, T("自定义游戏识别", "Customize game detection"));
         this.textSetting(options, T("游戏进程关键词", "Game process keywords"), T("进程路径里含这些词就算在玩，逗号分隔；steamapps/common 会按游戏文件夹名分开记", "Playing counts when a process path contains one of these, comma-separated; steamapps/common is recorded per game folder"), "gameProcs")
@@ -11388,4 +11630,4 @@ function decompress(dat, buf) {
   return decompress;
 })();
 
-module.exports.core = { detectJournal, formatRegex, openTasks, todoDone, mainOf, mainTask, markMain, mainNext, mainPips, MAIN_MAX, ganttOf, goalUnder, withProgress, stripProgress, stripProgressClean, stepProgressLine, advanceProgressLine, stripLinkUrls, ENG_RANGE_RE, parseEnglishRange, parseEnglishSingle, MIRROR_EMBED_RE, parseMirrorEmbed, applyMirrorLines, markDone, markUndone, planDone, parseHourClock, fmtHourClock, parseScheduleHour, fmtScheduleHour, formatScheduleDesc, sanitizeCustomPresets, allSchedulePresets, matchSchedulePreset, computeSpiralBounds, parseClockInput, resolveBoundInput, clock, clockDay, clockRange, dur, SCHEDULE_PRESETS, scheduleConflictHint, markOwner, parseJournal, parseDuration, parseProgress, applyWork, workKey, schedule, fill, fillAfter, normalize, toDoing, toDone, toTodo, toPaused, toKeyword, taskPriority, toPriority, prioShort, expandPriorityLine, findPriorityTokens, cycleUpNextStatus, UP_NEXT_MENU_GROUPS, UP_NEXT_PRIORITY_ITEMS, subtree, DEFAULTS, AiUsage, aiOn, aiPick, aiAgentName, aiAgentColor, dayAgentKeys, fmtTok, unionMin, capacity, capSummary, pastGaps, isAutoTask, formatTaskDur, formatTaskTip, dayReview, parseClock, GoogleCalendar, kwSnapshot, kwChanges, kwCue, kwLine, kwLineChange, aiStep, todoOf, tokUsed, linkLine, parseLink, linkUnder, SOUNDS, aiSegmentSessions, aiHoverSession, KW_STATUS, DECK_STATE_STATUS, taskStatus, statusCls, pomoMinutes, pomoTimeRange, pomoSplit, pomoFormatLeft, displayWidth, truncDisplay, msToNextMinute, formatSpiralLabel, layoutSpiralLabels, computeSpiralViewBox, pastDayComputeSig, pastDayRenderSig, SpiralView, SpiralReviewView, REVIEW_REASONS, extractCats, calibratedEstimate, buildPeriodReview, formatReviewMarkdown, formatReviewAiPrompt, SPIRAL_DEFAULT_JOURNAL_POLICY, normalizeSpiralJournalPolicy, spiralExtractHeadings, expandSpiralTemplateVars, detectObsidianDailyTemplatePath, WELCOME_GUIDE_FLOOR, WELCOME_GUIDE_PATH, parseVersionTuple, compareVersionTuple, shouldAutoOpenWelcomeGuide, buildWelcomeGuideMarkdown, isValidDiscordWebhook };
+module.exports.core = { detectJournal, formatRegex, openTasks, todoDone, mainOf, mainTask, markMain, mainNext, mainPips, MAIN_MAX, ganttOf, goalUnder, withProgress, stripProgress, stripProgressClean, stepProgressLine, advanceProgressLine, stripLinkUrls, ENG_RANGE_RE, parseEnglishRange, parseEnglishSingle, MIRROR_EMBED_RE, parseMirrorEmbed, applyMirrorLines, markDone, markUndone, planDone, parseHourClock, fmtHourClock, parseScheduleHour, fmtScheduleHour, formatScheduleDesc, sanitizeCustomPresets, allSchedulePresets, matchSchedulePreset, computeSpiralBounds, parseClockInput, resolveBoundInput, clock, clockDay, clockRange, dur, SCHEDULE_PRESETS, scheduleConflictHint, markOwner, parseJournal, parseDuration, parseProgress, applyWork, workKey, schedule, fill, fillAfter, normalize, toDoing, toDone, toTodo, toPaused, toKeyword, taskPriority, toPriority, prioShort, expandPriorityLine, findPriorityTokens, cycleUpNextStatus, UP_NEXT_MENU_GROUPS, UP_NEXT_PRIORITY_ITEMS, subtree, DEFAULTS, REMOVED_SETTINGS, AiUsage, aiOn, aiPick, aiProject, aiAgentName, aiAgentColor, dayAgentKeys, fmtTok, unionMin, capacity, capSummary, pastGaps, isAutoTask, formatTaskDur, formatTaskTip, dayReview, parseClock, GoogleCalendar, kwSnapshot, kwChanges, kwCue, kwLine, kwLineChange, aiStep, todoOf, tokUsed, linkLine, parseLink, linkUnder, SOUNDS, aiSegmentSessions, aiHoverSession, KW_STATUS, DECK_STATE_STATUS, taskStatus, statusCls, pomoMinutes, pomoTimeRange, pomoSplit, pomoFormatLeft, displayWidth, truncDisplay, msToNextMinute, formatSpiralLabel, layoutSpiralLabels, computeSpiralViewBox, pastDayComputeSig, pastDayRenderSig, SpiralView, SpiralReviewView, SpiralSettings, REVIEW_REASONS, extractCats, calibratedEstimate, buildPeriodReview, formatReviewMarkdown, formatReviewAiPrompt, SPIRAL_DEFAULT_JOURNAL_POLICY, normalizeSpiralJournalPolicy, spiralExtractHeadings, expandSpiralTemplateVars, detectObsidianDailyTemplatePath, WELCOME_GUIDE_FLOOR, WELCOME_GUIDE_PATH, parseVersionTuple, compareVersionTuple, shouldAutoOpenWelcomeGuide, buildWelcomeGuideMarkdown, isValidDiscordWebhook, isDesktop, isMacDesktop, normPath, pathBase, isAbsPath, quoteShellPath, appCacheDir, appDataDir, openExternalUrl, dshApiPorts };

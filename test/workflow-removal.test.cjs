@@ -26,16 +26,25 @@ assert.equal('focusMinutes' in Plugin.core, false, 'focusMinutes helper must be 
 assert.equal(/raycast:\/\//i.test(fs.readFileSync(source, 'utf8')), false, 'no raycast:// deeplinks remain');
 assert.equal('breakWords' in DEFAULTS,false);
 assert.equal('showProjects' in DEFAULTS,false);
+const retiredSettings = [
+  'autoLogCli', 'autoLogCodexModel', 'autoLogEvery', 'autoLogIdle', 'autoLogModel', 'autoLogNotify',
+  'autoLogSince', 'autoLogState', 'breakApps', 'breakMinAway', 'claudePath', 'codexPath',
+  'dirLog', 'focusDirs', 'focusKey', 'lastDir', 'lastDirMinutes', 'lastSnapshot',
+  'progBind', 'resultMax', 'weeklyDirs', 'weeklySent',
+];
 (async()=>{
  const legacy = Object.create(Plugin.prototype);
- legacy.loadData = async () => ({autoLog:true, agentKw:true, autoLogArchiveDone:true, resultBack:true, lineProgress:true, agentAlert:true, focus:true, focusMinutes:25, focusCategories:'social', focusMode:'block', focusAutoComplete:true, focusAsk:true, focusSession:{start:1,items:[]}, showAi:true});
+ const legacyPayload = {autoLog:true, agentKw:true, autoLogArchiveDone:true, resultBack:true, lineProgress:true, agentAlert:true, focus:true, focusMinutes:25, focusCategories:'social', focusMode:'block', focusAutoComplete:true, focusAsk:true, focusSession:{start:1,items:[]}, agentStatus:false, showAi:true};
+ for (const key of retiredSettings) legacyPayload[key] = `legacy-${key}`;
+ legacy.loadData = async () => ({...legacyPayload});
  let saved;
  legacy.saveData = async data => { saved = {...data}; };
  const stop = new Error('settings loaded');
  legacy.applyColors = () => { throw stop; };
  await assert.rejects(() => legacy.onload(), error => error === stop);
- for (const key of removedSettings) assert.equal(key in legacy.settings, false, 'legacy ' + key + ' is discarded');
- for (const key of removedSettings) assert.equal(key in saved, false, 'removed setting ' + key + ' is not persisted');
+ for (const key of [...removedSettings, ...retiredSettings]) assert.equal(key in legacy.settings, false, 'legacy ' + key + ' is discarded');
+ for (const key of [...removedSettings, ...retiredSettings]) assert.equal(key in saved, false, 'removed setting ' + key + ' is not persisted');
+ assert.equal(legacy.settings.agentStatus, false, 'agentStatus is preserved for Agent Deck compatibility');
  assert.equal(legacy.settings.showAi, true, 'read-only AI display is preserved');
  for(const word of ['吃饭','锻炼']) {
   const content=`- DOING 写稿 30分钟\n- ${word}`;

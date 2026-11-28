@@ -18,7 +18,7 @@ How to configure it, how to write your daily note, and what every number means: 
 |---|---|---|---|
 | Schedule macOS Calendar events | Xcode Command Line Tools (`xcode-select --install`); allow Obsidian to access your calendar the first time | "Read macOS Calendar" | Off |
 | Schedule Google Calendar events | A Google account and an OAuth client you create yourself in Google Cloud; see "📅 Google Calendar" | "Read Google Calendar" | Off |
-| Draw agent work time and tokens on the inner rings | Claude Code, Codex, WorkBuddy or DeepSeek Harness used on this Mac (the plugin reads the session logs they leave locally and a local stats API). Pick a primary under "🤖 Primary agent and tracked agents", then turn on any others you use; leaving an unused one on does no harm | "Show agent collaboration" | On, all five enabled |
+| Draw agent work time and tokens on the inner rings | Claude Code, Codex, WorkBuddy, DeepSeek Harness or Antigravity used locally (reuses Agent Deck's unified 21+ agent store when enabled, or reads local session logs in standalone mode) | "Show agent collaboration" | On (Claude & Codex on in standalone mode; delegates to Agent Deck when active) |
 | Send reminders to Discord | A Discord channel Webhook URL created in your server settings | "Advanced reminder options → Discord webhook reminders" | Empty |
 | See the spiral, set your day bounds and tick tasks on your phone | Telegram Companion, see "Works with Telegram Companion" below | Nothing to turn on; just enable both plugins | — |
 | Track gaming time | macOS only; enter process keywords for games you play | "Track gaming time" | Off |
@@ -240,7 +240,7 @@ All of them are short sounds synthesized on the spot; no audio files. Edits in t
 
 **A click**: any segment on the spiral (event, task, agent line, hatching, free slot), any row in the list (Up next, Done, Agents, Day review…), and the rows and buttons in the "Status now" panel all give one soft tick.
 
-**A task changes state**: in any note in the vault, when a line's keyword changes it sounds, whoever changed it: clicking a keyword in TODOseq, a ⌘/ quick switch, dragging on a board, typing. The sound has two moods:
+**A task changes state**: in any note in the vault, when a line's keyword changes it sounds, whoever changed it: clicking a keyword in a task plugin (such as Logseq Style Tasks), a ⌘/ quick switch, dragging on a board, typing. The sound has two moods:
 
 | State | Sound | Mood |
 |---|---|---|
@@ -268,24 +268,24 @@ Today's note only. Every time one of these rules turns a task PAUSED, a system n
 
 Both the limit and the hours are settings; 0 turns the matching rule off.
 
-`PAUSED` vs `SUSPENDED`: PAUSED is just a stop, still scheduled on the spiral, and ⌘/ continues it; SUSPENDED (and WAITING) is parked, not pushed short-term, not scheduled and takes no capacity, listed under "💤 Parked". In TODOseq, PAUSED sits under "Not started" and SUSPENDED under "Waiting".
+`PAUSED` vs `SUSPENDED`: PAUSED is just a stop, still scheduled on the spiral, and ⌘/ continues it; SUSPENDED (and WAITING) is parked, not pushed short-term, not scheduled and takes no capacity, listed under "💤 Parked". In task plugins like Logseq Style Tasks, `PAUSED` sits under "Not started" and `SUSPENDED` under "Waiting".
 
 ## 🎯 Mainline
 
-The one to three things that matter most in a day. Write `[#A]` on a task (or fuzzy shortcuts such as `TODO a write résumé`, `todoa`, `[ ] a`, `DOING 14:05 a`, `TODO 🤖 a`, lowercase `[#a]`, or `- a` directly under `todos:`; leaving the line auto-normalizes valid shortcuts to `[#A]` / `[#B]` / `[#C]` while ignoring `todo a book` or plain `- a` outside `todos:`), and `[#A]` / `[#B]` / `[#C]` render as compact red `A` / amber `B` / blue `C` square badges in both the editor (clicking or placing the cursor on the badge reveals raw syntax) and the spiral sidebar list. The whole block an A-level task is in (the top-level item and its children) is one mainline block for the day; `[#A]` children without a keyword under a `todos:` parent and `TODO4AI [#A]` handed to AI count too; at most 3 blocks a day, taken in note order, and extras beyond 3 do not count as mainline.
+The one to three things that matter most in a day. Write `[#A]` on a task (or fuzzy shortcuts such as `TODOa draft proposal`, `todoa`, `[ ] a`, `DOING 14:05 a`, `TODO 🤖 a`, lowercase `[#a]`, or `- a` directly under `todos:`; leaving the line auto-normalizes valid shortcuts to `[#A]` / `[#B]` / `[#C]` while ignoring `todo a book` or plain `- a` outside `todos:`), and `[#A]` / `[#B]` / `[#C]` render as compact red `A` / amber `B` / blue `C` square badges in both the editor (clicking or placing the cursor on the badge reveals raw syntax) and the spiral sidebar list. The whole block an A-level task is in (the top-level item and its children) is one mainline block for the day; `[#A]` children without a keyword under a `todos:` parent and `TODO4AI [#A]` handed to AI count too; at most 3 blocks a day, taken in note order, and extras beyond 3 do not count as mainline.
 
 - A "🎯 Mainline" section at the top of the list; when scheduling they go after DOING and before other to-dos; on the spiral they are drawn in green.
 - One line under the capacity bar, `🎯 ●◐○ Mainline 1/3 · Next`: ● done, ◐ doing, ○ not started, ✕ failed (`FAILED`), one per A-level task. The completion rate counts A-level tasks: cancelled ones don't count, failed ones count toward the total but not as done, and never as "Next".
 - In the "🎯 Mainline" section of the list, the few the scheduler ignores are still listed: `TODO4AI [#A]` says "Handed to AI", `FAILED [#A]` says "Failed".
 - The status bar shows the next mainline task when no timer is running.
-- At the reminder times (15:00 and 22:00 by default), if the mainline isn't finished and you're not working on it, you get one reminder; if no mainline is set, you're reminded to set one.
+- At the reminder times (`15:00` and `20:00` by default), if the mainline isn't finished and you're not working on it, you get one reminder; if no mainline is set, you're reminded to set one.
 - After the date cutoff, the previous day's completion rate is written into that note's properties `mainline: 2/3` and `mainline-rate: 67`.
 
 **Set the goal before you start**: as soon as a mainline task (the A-level line) becomes DOING, a dialog asks "When is this done?" for any task that has no goal yet. Write one sentence you can check against and press Return or "Set it and start"; it is recorded as the first line under the task:
 
 ```markdown
-- DOING 14:05 [#A] write résumé
-	- 🎯 Goal: résumé PDF sent to 3 companies; the QR code on the project page scans
+- DOING 14:05 [#A] Finish first draft
+	- 🎯 Goal: Complete first draft and list 3 open questions for review
 ```
 
 Click "Not yet" or close the dialog and the line goes back to TODO: no goal, no start for mainline tasks. It is checked every minute as well, so mainline tasks already in progress are asked too. Work handed to an agent is not asked. The `🎯 Goal:` line, like `🔗` and `⏱`, is a marker line: neither a task nor an event (a time in it doesn't count either), and no state sound; it is also carried when delegating the block to an agent as an acceptance criterion.
@@ -302,12 +302,12 @@ Four widgets, for the desktop or the Notification Center sidebar:
 - **Plan Gantt** (large, extra large): five weeks from this Monday. The data comes from the "Plan note" in settings (`Plan.md` by default, created from a template if missing): list items with `🛫 start`, `⏳ scheduled` or `📅 due` dates each get a bar (the Tasks plugin's syntax), one with a single date becomes a diamond on that day; the nearest heading above, or a top-level list item without dates, is a group, one colour per group; done ones (`DONE`, `[x]`, `✅ date`) are drawn faded, ones past their due date and unfinished are drawn red; children without dates are not drawn, which is the right place for detail.
 
 ```markdown
-- job hunt
-	- [ ] rework résumé 🛫 2026-10-26 📅 2026-11-01
-		- projects summarized on a portfolio page, a QR code instead of a string of links
-	- [ ] send the first batch 📅 2026-11-20
-- tutoring
-	- [ ] classes and follow-up feedback 🛫 2026-10-26 📅 2026-11-29
+- release
+	- [ ] Finalize design spec 🛫 2026-10-26 📅 2026-11-01
+		- Add interaction notes and trim duplicate sections
+	- [ ] First verification pass 📅 2026-11-20
+- course prep
+	- [ ] Lecture prep & follow-up notes 🛫 2026-10-26 📅 2026-11-29
 ```
 
 Mainline and Doing show a ✕ for failed (`FAILED`). Each widget has a refresh button in its top right corner: it asks Nautilus Spiral to recalculate right away; when Obsidian isn't open it just rereads the data it already has.
@@ -376,16 +376,16 @@ Only tasks like this count: done, with an estimate written and actual time recor
 
 ## How reminders go out
 
-- **Ones that need no answer** (auto-pause, mainline reminders): if a Discord Webhook URL is configured they go to Discord, see the next section; otherwise a notification pops on this Mac and a sound plays. The same kind of reminder arriving within a few seconds is folded into one.
+- **Ones that need no answer** (auto-pause, mainline reminders): if a Discord Webhook URL is configured they go to Discord, see the next section; otherwise a notification pops locally (with system sound on macOS). The same kind of reminder arriving within a few seconds is folded into one.
 - **Ones that need a button click** (after an auto-pause, "Pause a different one" / "Still working — back to DOING"): a notification pops locally (click it to jump to that line).
-- **Sound**: put a system sound name (Pop, Glass, Ping, Tink, Submarine…) or the path to a sound file in "Reminder sound on this Mac"; empty = silent.
+- **Sound** (macOS only): put a system sound name (Pop, Glass, Ping, Tink, Submarine…) or the path to a sound file in "Reminder sound on this Mac"; empty = silent.
 
 ## Reminders to Discord
 
-If you use Discord as a central inbox for reminders, paste a channel Webhook URL under **Settings → Calendars & reminders → Advanced reminder options → Discord webhook reminders** (stored in your system keychain, never in `data.json`) and click **Test** to verify. Leave empty for local notifications only.
+If you use Discord as a central inbox for reminders, paste a channel Webhook URL under **Settings → Calendars & reminders → Advanced reminder options → Discord webhook reminders** (stored in your system keychain via SecretStorage in Obsidian 1.11.4+, never in `data.json`) and click **Test** to verify. Leave empty for local notifications only.
 
-- **Reminders that need no answer** (auto-paused for going over the limit or being idle too long, mainline reminders) go to Discord. Once sent, they don't pop on this Mac again.
-- **Ones that need a button click** ("Pause a different one", "Still working / back to DOING") still pop on this Mac; Discord only gets a line in the log. A webhook can only send and can't receive what you clicked, so buttons can't go into Discord.
+- **Reminders that need no answer** (auto-paused for going over the limit or being idle too long, mainline reminders) go to Discord. Once sent, they don't pop locally again.
+- **Ones that need a button click** ("Pause a different one", "Still working / back to DOING") still pop locally; Discord only gets a line in the log. A webhook can only send and can't receive what you clicked, so buttons can't go into Discord.
 - The content sent includes the task name, i.e. the text of that line in the note.
 
 ## 📅 Google Calendar
@@ -436,7 +436,7 @@ The conclusion and progress of the same session are written by Agent Deck into t
 
 These modules can all be turned off in settings:
 
-- **🤖 Agents**: reads the session logs agents leave on this Mac and shows on the "🤖" line under the capacity bar how long you collaborated that day and how many tokens were used (output + input read; hover for output, input and cache hits, how much each agent used, and how long each workstream took), draws when each agent was working as thin lines on the inner rings, and lists them at the bottom of the list by project with a 7-day bar chart; click a project row to list its sessions for that day and go straight back to one. Five are supported; pick under "🤖 Primary agent and tracked agents":
+- **🤖 Agents**: reads the session logs agents leave on this computer (or reuses Agent Deck's store) and shows on the "🤖" line under the capacity bar how long you collaborated that day and how many tokens were used (output + input read; hover for output, input and cache hits, how much each agent used, and how long each workstream took), draws when each agent was working as thin lines on the inner rings, and lists them at the bottom of the list by project with a 7-day bar chart; click a project row to list its sessions for that day and go straight back to one. Five are supported; pick under **Standalone fallback** when Agent Deck is not used:
   - **Claude** (`~/.claude/projects`): Claude Code, and Code sessions in the Claude desktop app.
   - **Codex** (`~/.codex/sessions`): the desktop app and the `codex` CLI both count. Tokens are the cumulative usage Codex records itself, so they match the numbers in its own interface; session titles come from `session_index.jsonl`; archived sessions are still read from `archived_sessions`; the time and tokens of sub-threads like automatic review are recorded under the main session, not as a session of their own.
   - **WorkBuddy** (`~/.workbuddy/projects`): the desktop app.
@@ -456,17 +456,17 @@ Toggle outer labels in the spiral toolbar. Label length adjusts to the available
 
 | Setting | Default | Notes |
 |---|---|---|
-| Day starts at | 8 | Where the spiral begins |
-| Day ends at | 04:00 the next day | Where the spiral and the schedule stop. You can also enter 28 |
-| Daily note cutoff | 04:00 | Earlier times still count toward the previous day's note. Use 24-hour time or enter an hour as a number |
+| Day starts at | 7 | Where the spiral begins (use header presets to switch Regular / Late night / Night owl anytime) |
+| Day ends at | 24:00 | Where the spiral and the schedule stop. For past-midnight days, enter `28` or `+1 04:00` |
+| Daily note cutoff | 00:00 | Earlier times still count toward the previous day's note. Use 24-hour time or enter an hour as a number |
 | Default task length | 15 minutes | Tasks without a duration use this |
 | Find the daily note automatically | On | Follows your Obsidian *Daily notes* (or *Periodic Notes*) folder and format; with neither installed it scans the vault for the commonest date-named pattern that is still being written. Turn it off, or fill in *Daily note folder* / *file name format*, to set it yourself (moment.js syntax) |
-| Important markers | `[[important]], [[重要]], ⭐, ‼️` | Comma-separated |
+| Important markers | `⭐, ‼️` | Comma-separated |
 | Shortest chunk | 25 minutes | The minimum length of each piece when a task is split by events; 0 = split and fill |
 | Read macOS Calendar / Skip these calendars | Off / empty | See "📅 macOS Calendar" |
 | Read Google Calendar / Client ID / Client secret | Off / empty / empty | See "📅 Google Calendar"; the secret is in the system keychain |
 | Max DOING at once / Pause DOING after idle | 3 / 3 hours | 0 = off; blocks handed to an agent don't count toward the limit |
-| Mainline / Mainline reminder times | On / `15:00, 22:00` | See "🎯 Mainline" |
+| Mainline / Mainline reminder times | On / `15:00, 20:00` | See "🎯 Mainline" |
 | Export data for widgets / Plan note | Off / `Plan.md` | See "🗓 macOS widgets"; requires building the companion app from `widgets/` |
 | Run DOING tasks in parallel | On | Several DOING overlap in the same stretch |
 | Estimate vs actual / Review the last N days | On / 30 | See "📏 Estimate vs actual"; at most 365 days, and anything past 45 days relies on the `⏱` lines in the notes |
@@ -478,10 +478,10 @@ Toggle outer labels in the spiral toolbar. Label length adjusts to the available
 | Open today's note on startup | On | "Today" follows the cutoff; created if it doesn't exist |
 | Show Nautilus Spiral in the left sidebar on startup | On | |
 | Show agent collaboration / Track gaming time | On / Off (gaming is macOS only) | See the previous section |
-| Primary agent | Claude | The one tracked in full: all history; always on |
-| Tracked agents | Claude, Codex, WorkBuddy, DeepSeek Harness and Antigravity all on | Only the ones that are on are read, drawn into the spiral and counted; non-primary ones only for sessions active today |
-| Reminder sound on this Mac | Pop | A system sound name or a path to a sound file; empty = silent |
-| Discord channel for reminders | empty | When set, reminders that need no answer go to that channel; see "Reminders to Discord" |
+| Primary agent (standalone fallback) | Claude | Used only when Agent Deck is off; tracked in full |
+| Tracked agents (standalone fallback) | Claude & Codex on; others off | When Agent Deck is active, its store is reused automatically and fallback controls collapse |
+| Reminder sound on this Mac | Pop | A system sound name or a path to a sound file; empty = silent (macOS only) |
+| Discord webhook reminders | empty | When set (Obsidian 1.11.4+ keychain), reminders that need no answer go to that webhook; see "Reminders to Discord" |
 
 ## Works with Telegram Companion
 

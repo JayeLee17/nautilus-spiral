@@ -63,7 +63,7 @@ struct PlanWidget: Widget {
             PlanEntryView(entry: entry)
         }
         .configurationDisplayName(Lang.t("计划甘特图", "Plan Gantt"))
-        .description(Lang.t("螺旋日程：「上班计划」里写了日期的事，从这周一起画 5 周；点圆圈勾掉", "Nautilus Spiral: dated items in the plan note, drawn as five weeks from this Monday; tap the circle to tick one off"))
+        .description(Lang.t("螺旋日程：计划笔记里写了日期的事，从这周一起画 5 周；点圆圈勾掉", "Nautilus Spiral: dated items in the plan note, drawn as five weeks from this Monday; tap the circle to tick one off"))
         .supportedFamilies([.systemLarge, .systemExtraLarge])
     }
 }

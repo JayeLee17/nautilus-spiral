@@ -24,6 +24,7 @@ function makeMoment(input, fmt) {
     hours: () => d.getHours(),
     minutes: () => d.getMinutes(),
     isValid: () => !Number.isNaN(d.getTime()),
+    clone() { return makeMoment(new Date(d.getTime()), fmt); },
     subtract(n) { return makeMoment(new Date(d.getTime() - n * 86400000), fmt); },
     startOf() { return makeMoment(new Date(d.getFullYear(), d.getMonth(), d.getDate(), 0, 0, 0), fmt); },
     diff(other) {
@@ -125,6 +126,7 @@ function makeFakeApp({ TFile, initialFiles = {} } = {}) {
     plugins: { plugins: {} },
     vault: {
       adapter: { readBinary: async () => new ArrayBuffer(0) },
+      getName: () => 'TestVault',
       getAbstractFileByPath(p) {
         if (files.has(p)) return files.get(p).file;
         if (folders.has(p)) return { path: p };
@@ -296,12 +298,27 @@ function makeFakeApp({ TFile, initialFiles = {} } = {}) {
     assert.ok(app._files.has(C.WELCOME_GUIDE_PATH), 'manual reopen recreates deleted guide file');
     assert.ok(app._files.get(C.WELCOME_GUIDE_PATH).content.includes('## 中文指南'));
 
-    // Version bump refreshes existing guide file
-    app._files.get(C.WELCOME_GUIDE_PATH).content = 'OLD VERSION CONTENT';
+    // Version bump refreshes existing guide file only when it carries guide frontmatter
+    app._files.get(C.WELCOME_GUIDE_PATH).content = '---\nnautilus-spiral-guide: "2.6.18"\n---\nOLD VERSION CONTENT';
     plugin.settings.welcomeGuideVersion = '2.6.18';
     await cmd.callback();
     assert.ok(app._files.get(C.WELCOME_GUIDE_PATH).content.includes('## 中文指南'), 'version upgrade refreshes guide content');
     assert.equal(persisted.welcomeGuideVersion, '2.6.19');
+
+    // Personal note with frontmatter + body example mentioning nautilus-spiral-guide must also stay untouched
+    const bodyTrap = '---\ntitle: My own doc\n---\n\n```yaml\nnautilus-spiral-guide: "2.6.18"\n```\nKeep my doc';
+    app._files.get(C.WELCOME_GUIDE_PATH).content = bodyTrap;
+    plugin.settings.welcomeGuideVersion = '2.6.18';
+    await cmd.callback();
+    assert.equal(app._files.get(C.WELCOME_GUIDE_PATH).content, bodyTrap, 'ownership check only inspects opening frontmatter block');
+    plugin.settings.welcomeGuideVersion = '2.6.19';
+
+    // Personal note without guide frontmatter must survive both first open AND subsequent version upgrades
+    app._files.get(C.WELCOME_GUIDE_PATH).content = '# Personal Note\nDo not touch';
+    plugin.settings.welcomeGuideVersion = '2.6.18';
+    await cmd.callback();
+    assert.equal(app._files.get(C.WELCOME_GUIDE_PATH).content, '# Personal Note\nDo not touch', 'version bump preserves non-guide personal note');
+    plugin.settings.welcomeGuideVersion = '2.6.19';
   }
 
   // 4. Fresh-install simulation (no data.json, no today note, unconfigured policy)
@@ -386,6 +403,285 @@ function makeFakeApp({ TFile, initialFiles = {} } = {}) {
     await inst.pollGames();
     inst.settings.trackGames = true;
     await inst.pollGames(); // isMacOS is false in obHook
+
+    // Clean public defaults check
+    assert.equal(C.DEFAULTS.dayStart, 7);
+    assert.equal(C.DEFAULTS.dayEnd, 24);
+    assert.equal(C.DEFAULTS.dayCutoff, 0);
+    assert.equal(C.DEFAULTS.format, 'YYYY-MM-DD');
+    assert.equal(C.DEFAULTS.priorityMarkers, '⭐, ‼️');
+    assert.equal(C.DEFAULTS.mainNudge, '15:00, 20:00');
+    assert.equal(C.DEFAULTS.reviewFolded, false);
+
+    // Non-macOS local() skips afplay & sends silent:false; macOS sends silent:true
+    const notifCalls = [];
+    const afplayCalls = [];
+    const obNonMac = { ...obHook, Platform: { isMacOS: false, isDesktopApp: true } };
+    const ctxNonMac = {
+      require: (id) => {
+        if (id === 'obsidian') return obNonMac;
+        if (id === 'child_process') return { ...require('child_process'), execFile: (cmd, args, opts, cb) => { afplayCalls.push(cmd); (typeof opts === 'function' ? opts : cb)?.(null, '', ''); } };
+        return require(id);
+      },
+      module: { exports: {} },
+      console,
+      process,
+      Buffer,
+      Date,
+      setTimeout,
+      clearTimeout,
+      Notification: function FakeNotif(title, opts) { notifCalls.push({ title, opts }); },
+    };
+    vm.runInNewContext(code, ctxNonMac, { filename: source });
+    const instNonMac = Object.create(ctxNonMac.module.exports.prototype);
+    instNonMac.settings = { ...ctxNonMac.module.exports.core.DEFAULTS };
+    instNonMac.local('Reminder', 'Body');
+    assert.equal(afplayCalls.length, 0, 'non-macOS local() must not invoke /usr/bin/afplay');
+    assert.equal(notifCalls[0].opts.silent, false, 'non-macOS local() leaves system notification sound active');
+
+    // Discord webhook must NEVER fall back to data.json when secretStorage is unavailable
+    const instNoSecret = Object.create(P2.prototype);
+    instNoSecret.settings = { ...P2.core.DEFAULTS, secrets: { 'nautilus-spiral-discord-webhook': 'https://discord.com/api/webhooks/1/legacy' } };
+    instNoSecret.app = {};
+    instNoSecret.saveSoon = () => {};
+    assert.equal(instNoSecret.secret('discord-webhook', 'https://discord.com/api/webhooks/1/tok'), '', 'refuses saving webhook without secretStorage');
+    assert.equal(instNoSecret.secret('discord-webhook'), '', 'refuses reading webhook from data.json without secretStorage');
+
+    // Legacy webhook migration into SecretStorage on onload() when SecretStorage is available
+    const legacyHook = 'https://discord.com/api/webhooks/777/migratedToken';
+    const secMap = new Map();
+    const noticeMsgs = [];
+    const obMigrate = {
+      ...obHook,
+      Notice: function FakeNotice(msg) { noticeMsgs.push(msg); this.hide = () => {}; },
+    };
+    const ctxMig = { require: (id) => (id === 'obsidian' ? obMigrate : require(id)), module: { exports: {} }, console, process, Buffer, Date, setTimeout, clearTimeout };
+    vm.runInNewContext(code, ctxMig, { filename: source });
+    const PMig = ctxMig.module.exports;
+    const instMig = Object.create(PMig.prototype);
+    instMig.loadData = async () => ({ secrets: { 'nautilus-spiral-discord-webhook': legacyHook } });
+    let savedMig = null;
+    instMig.saveData = async (d) => { savedMig = JSON.parse(JSON.stringify(d)); };
+    instMig.app = {
+      secretStorage: {
+        getSecret: (k) => secMap.get(k) || '',
+        setSecret: (k, v) => secMap.set(k, v),
+        deleteSecret: (k) => secMap.delete(k),
+      },
+    };
+    const stopMig = new Error('migrated');
+    instMig.applyColors = () => { throw stopMig; };
+    await assert.rejects(() => instMig.onload(), (e) => e === stopMig);
+    assert.equal(secMap.get('nautilus-spiral-discord-webhook'), legacyHook, 'migrates legacy webhook into SecretStorage before deletion');
+    assert.equal(savedMig.secrets, undefined, 'clears plaintext secrets bag after migration');
+
+    // Interactive actions in flushNotify() reach local() and remain clickable
+    const acted = [];
+    const notices = [];
+    const makeDomNode = (tag) => {
+      const node = {
+        tagName: tag.toUpperCase(),
+        children: [],
+        style: {},
+        appendChild(c) { node.children.push(c); return c; },
+      };
+      return node;
+    };
+    const obAct = {
+      ...obHook,
+      Notice: function FakeActNotice(msg) { notices.push(msg); this.hide = () => {}; },
+    };
+    const ctxAct = {
+      require: (id) => (id === 'obsidian' ? obAct : require(id)),
+      module: { exports: {} },
+      console,
+      process,
+      Buffer,
+      Date,
+      setTimeout,
+      clearTimeout,
+      document: {
+        createDocumentFragment: () => makeDomNode('#frag'),
+        createElement: (t) => makeDomNode(t),
+      },
+      Notification: function FakeNotif() {},
+    };
+    vm.runInNewContext(code, ctxAct, { filename: source });
+    const instAct = Object.create(ctxAct.module.exports.prototype);
+    instAct.settings = { ...ctxAct.module.exports.core.DEFAULTS };
+    instAct.app = { secretStorage: { getSecret: () => '' } };
+    instAct._nq = [{ title: 'Stale', body: 'Paused task', file: null, line: 0, actions: { 'Still working': () => acted.push('restored') } }];
+    instAct.flushNotify();
+    await new Promise((r) => setTimeout(r, 10));
+    assert.equal(notices.length, 1, 'local fallback creates interactive action Notice');
+    const btns = [];
+    const walkBtns = (n) => { if (n.tagName === 'BUTTON') btns.push(n); for (const c of n.children || []) walkBtns(c); };
+    walkBtns(notices[0]);
+    assert.equal(btns.length, 1);
+    assert.equal(btns[0].textContent, 'Still working');
+    await btns[0].onclick();
+    assert.deepEqual(acted, ['restored'], 'clicking local action button invokes callback');
+
+    // dshApiPorts does not spawn lsof on win32
+    const origPlatform = process.platform;
+    Object.defineProperty(process, 'platform', { value: 'win32', configurable: true });
+    try {
+      const winPorts = await ctx2.module.exports.core.dshApiPorts({ dshApiPort: 4321 });
+      assert.deepEqual([...winPorts], [4321]);
+      assert.deepEqual([...await ctx2.module.exports.core.dshApiPorts({ dshApiPort: 0 })], []);
+    } finally {
+      Object.defineProperty(process, 'platform', { value: origPlatform, configurable: true });
+    }
+  }
+
+  // 6. First auto-open must NOT overwrite an existing user file without guide frontmatter
+  {
+    const { Plugin: P, TFile } = loadPluginHarness({ lang: 'zh' });
+    const app = makeFakeApp({ TFile, initialFiles: { [C.WELCOME_GUIDE_PATH]: '# My personal notes\nKeep me safe\n' } });
+    const plugin = new P();
+    plugin.app = app;
+    plugin.settings = { ...C.DEFAULTS, welcomeGuideVersion: '' };
+    plugin.saveData = async () => {};
+    await plugin.maybeOpenWelcomeGuide();
+    assert.equal(app._files.get(C.WELCOME_GUIDE_PATH).content, '# My personal notes\nKeep me safe\n', 'does not overwrite existing non-guide file on first open');
+  }
+
+  // 7. SpiralSettings.renderActivity collapses standalone fallback when Agent Deck provides store
+  {
+    const makeEl = (tag = 'div', cls = '') => {
+      const el = {
+        tagName: tag.toUpperCase(),
+        className: cls,
+        children: [],
+        style: {},
+        attrs: {},
+        textContent: '',
+        createEl(t, o = {}) {
+          const c = makeEl(t, o.cls || '');
+          if (o.text != null) c.textContent = o.text;
+          el.children.push(c);
+          return c;
+        },
+        createDiv(o = {}) { return el.createEl('div', o); },
+        createSpan(o = {}) { return el.createEl('span', o); },
+        setAttribute(k, v) { el.attrs[k] = v; },
+        addClass(c) { el.className = `${el.className} ${c}`.trim(); },
+        toggleClass() {},
+        removeClass() {},
+        empty() { el.children = []; },
+        appendChild(c) { el.children.push(c); return c; },
+      };
+      return el;
+    };
+    class FakeSetting {
+      constructor(parent) { this.parent = parent; this.el = parent.createDiv({ cls: 'setting-item' }); this.buttons = []; this.texts = []; }
+      setName(n) { this.name = n; this.el.createDiv({ cls: 'setting-item-name', text: n }); return this; }
+      setDesc(d) { this.desc = d; this.el.createDiv({ cls: 'setting-item-description', text: d }); return this; }
+      addToggle(fn) { const t = { setValue: () => t, setDisabled: () => t, onChange: () => t }; fn(t); return this; }
+      addDropdown(fn) { const d = { addOption: () => d, setValue: () => d, onChange: () => d }; fn(d); return this; }
+      addText(fn) { const i = makeEl('input'); const t = { inputEl: i, setPlaceholder: () => t, setValue: () => t, setDisabled: () => t, onChange: () => t }; fn(t); this.texts.push(t); return this; }
+      addButton(fn) { const b = { buttonEl: makeEl('button'), setButtonText: (txt) => { b.text = txt; return b; }, onClick: (cb) => { b.cb = cb; return b; }, setDisabled: () => b }; fn(b); this.buttons.push(b); this.el.appendChild(b.buttonEl); return this; }
+    }
+    const { TFile } = loadPluginHarness({ lang: 'zh' });
+    const obSettings = {
+      Plugin: class {}, ItemView: class {}, PluginSettingTab: class {}, Modal: class {}, FuzzySuggestModal: class {},
+      Setting: FakeSetting, TFile, Platform: { isMacOS: false, isDesktopApp: true },
+      getLanguage: () => 'zh', moment: (i, f) => makeMoment(i, f), debounce: (fn) => fn,
+    };
+    const ctxS = { require: (id) => (id === 'obsidian' ? obSettings : require(id)), module: { exports: {} }, console, process, Buffer, Date, setTimeout, clearTimeout };
+    vm.runInNewContext(code, ctxS, { filename: source });
+    const { SpiralSettings, DEFAULTS } = ctxS.module.exports.core;
+    const openedTabs = [];
+    const fakePlugin = {
+      settings: { ...DEFAULTS },
+      deckAiStore: () => ({ days: {}, _fromDeck: true, enabledAgents: ['claude', 'codex', 'gemini'], agents: {} }),
+      saveData: async () => {},
+      refresh: () => {},
+    };
+    const tab = new SpiralSettings({ setting: { openTabById: (id) => openedTabs.push(id) } }, fakePlugin);
+    tab.display = () => {};
+    const root = makeEl('div');
+    tab.renderActivity(root);
+    const details = root.children.find((c) => c.tagName === 'DETAILS');
+    assert.ok(details, 'standalone agent options collapse into <details> when Agent Deck is active');
+    assert.ok(details.children.some((c) => c.tagName === 'SUMMARY' && c.textContent.includes('独立运行回退选项')));
+    assert.ok(details.children.some((c) => c.children.some((n) => n.textContent === '主力 Agent')), 'Primary agent lives inside collapsed fallback');
+    const deckItem = root.children.find((c) => c.children.some((n) => n.textContent === '当前数据源：Agent Deck'));
+    assert.ok(deckItem, 'shows Agent Deck active data source row');
+
+    // Obsidian Mobile (isDesktopApp: false) must renderActivity safely without Node fs crash
+    const obMobile = {
+      ...obSettings,
+      Platform: { isMacOS: false, isDesktopApp: false },
+    };
+    const ctxMob = { require: (id) => (id === 'obsidian' ? obMobile : require(id)), module: { exports: {} }, console, process, Buffer, Date, setTimeout, clearTimeout };
+    vm.runInNewContext(code, ctxMob, { filename: source });
+    const PMob = ctxMob.module.exports;
+    const mobInst = Object.create(PMob.prototype);
+    mobInst.settings = { ...PMob.core.DEFAULTS, widgets: true };
+    mobInst.app = { workspace: { onLayoutReady() {} } };
+    mobInst.setupWidgetInbox(); // Must not throw on mobile
+    const mobTab = new ctxMob.module.exports.core.SpiralSettings({}, { settings: { ...PMob.core.DEFAULTS }, deckAiStore: () => null, saveData: async () => {}, refresh: () => {} });
+    const mobRoot = makeEl('div');
+    mobTab.renderActivity(mobRoot);
+    assert.ok(mobRoot.children.some((c) => c.tagName === 'P' && c.textContent.includes('仅支持桌面端')), 'mobile shows desktop-only log note safely');
+  }
+
+  // 8. Cross-platform runtime helpers (Windows/Linux/macOS paths) & clientBridge snapshot isolation
+  {
+    const { aiProject, pathBase, isAbsPath, quoteShellPath, appCacheDir, appDataDir } = C;
+    assert.equal(aiProject('C:\\Users\\alice\\repo'), 'repo');
+    assert.equal(aiProject('C:\\Users\\alice\\WorkBuddy\\2026-11-28'), 'WorkBuddy');
+    assert.equal(aiProject('C:\\work\\proj\\.claude\\worktrees\\feat'), 'proj');
+    assert.equal(pathBase('C:\\a\\b\\file.ts'), 'file.ts');
+    assert.equal(isAbsPath('C:\\a\\b'), true);
+    assert.equal(isAbsPath('\\\\server\\share\\file'), true);
+    assert.equal(isAbsPath('relative/path'), false);
+
+    const origPlat = process.platform;
+    const origEnv = { ...process.env };
+    try {
+      Object.defineProperty(process, 'platform', { value: 'win32', configurable: true });
+      process.env.LOCALAPPDATA = 'C:\\Users\\alice\\AppData\\Local';
+      process.env.APPDATA = 'C:\\Users\\alice\\AppData\\Roaming';
+      assert.ok(appCacheDir().includes('nautilus-spiral'));
+      assert.ok(appDataDir().includes('Nautilus Spiral'));
+      assert.equal(quoteShellPath('C:\\Users\\a b\\proj'), '"C:\\Users\\a b\\proj"');
+
+      Object.defineProperty(process, 'platform', { value: 'linux', configurable: true });
+      process.env.XDG_CACHE_HOME = '/tmp/xdg-cache';
+      process.env.XDG_DATA_HOME = '/tmp/xdg-data';
+      assert.equal(appCacheDir(), '/tmp/xdg-cache/nautilus-spiral');
+      assert.equal(appDataDir(), '/tmp/xdg-data/nautilus-spiral');
+    } finally {
+      Object.defineProperty(process, 'platform', { value: origPlat, configurable: true });
+      process.env = origEnv;
+    }
+
+    // buildClientSnapshot: includeLive=false omits volatile generatedAt/capacity (protects WidgetKit dedupe);
+    // includeLive=true provides schemaVersion + live capacity
+    const { Plugin: P, TFile } = loadPluginHarness({ lang: 'zh' });
+    const app = makeFakeApp({ TFile, initialFiles: { '日记/2026-11-28.md': '- DOING 14:00 [#A] 交付核心层 1h\n- TODO 补单测 20m\n' } });
+    const pSnap = new P();
+    pSnap.app = app;
+    pSnap.settings = { ...C.DEFAULTS, folder: '日记', format: 'YYYY-MM-DD' };
+    pSnap.todoScan = async () => [['日记/2026-11-28.md', { mtime: 1, tasks: [{ label: '补单测', line: 1 }] }]];
+    pSnap.readLiveContent = async (f) => app.vault.read(f);
+    const stableSnap = await pSnap.buildClientSnapshot({ writeIds: false, includeLive: false });
+    assert.equal(stableSnap.schemaVersion, 1);
+    assert.equal(stableSnap.main.total, 1, 'snapshot computes mainline without requiring mainTick warmup');
+    assert.equal('generatedAt' in stableSnap, false, 'widgets.json snapshot omits volatile generatedAt');
+    assert.equal('capacity' in stableSnap, false, 'widgets.json snapshot omits volatile capacity');
+    assert.equal(stableSnap.doing.length, 1);
+    const liveSnap = await pSnap.buildClientSnapshot({ writeIds: false, includeLive: true });
+    assert.equal(liveSnap.schemaVersion, 1);
+    assert.equal(typeof liveSnap.generatedAt, 'number');
+    assert.equal(typeof liveSnap.capacity.available, 'number');
+
+    // widgetApply() ignores commands bound to a different vault
+    const foreignRes = await pSnap.widgetApply({ vault: 'OtherVault', kind: 'main', text: '交付核心层', done: true, day: liveSnap.today });
+    assert.equal(foreignRes, false, 'widgetApply ignores commands from another vault');
+    assert.ok((await app.vault.read(app._files.get('日记/2026-11-28.md').file)).includes('DOING 14:00 [#A] 交付核心层'), 'foreign vault command leaves task untouched');
   }
 
   console.log('PASS welcome-guide: version rules, bilingual content, code-block safety, upgrade & fresh-install triggers, manual reopen, and clean public defaults');
