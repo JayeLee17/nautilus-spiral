@@ -1,33 +1,19 @@
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
-const vm = require('node:vm');
 const path = require('node:path');
+const { DEFAULT_SOURCE, loadBuiltBundle } = require('./helpers.cjs');
 
-const source = process.argv[2] || path.join(__dirname, '..', 'main.js');
+const source = DEFAULT_SOURCE;
 const cssPath = path.join(path.dirname(source), 'styles.css');
-const OB = {
-  Plugin: class {},
-  ItemView: class {},
-  PluginSettingTab: class {},
-  Modal: class {},
-  FuzzySuggestModal: class {},
-  getLanguage: () => 'zh',
-  moment: (key, format) => ({
-    isValid: () => format === 'YYYY-MM-DD' && /^\d{4}-\d{2}-\d{2}$/.test(key),
-    format: () => String(key || '').replaceAll('-', '_'),
-  }),
-};
-const ctx = {
-  require: (id) => (id === 'obsidian' ? OB : require(id)),
-  module: { exports: {} },
-  console,
-  process,
-  Buffer,
-  setTimeout,
-  clearTimeout,
-};
-vm.runInNewContext(fs.readFileSync(source, 'utf8'), ctx, { filename: source });
-const Plugin = ctx.module.exports;
+const { Plugin, core } = loadBuiltBundle(source, {
+  lang: 'zh',
+  obOverrides: {
+    moment: (key, format) => ({
+      isValid: () => format === 'YYYY-MM-DD' && /^\d{4}-\d{2}-\d{2}$/.test(key),
+      format: () => String(key || '').replaceAll('-', '_'),
+    }),
+  },
+});
 const {
   DEFAULTS,
   parseJournal,
@@ -39,7 +25,7 @@ const {
   kwLineChange,
   expandPriorityLine,
   findPriorityTokens,
-} = Plugin.core;
+} = core;
 
 // 1. 解析、主线识别、状态改写与音效正文等价性
 {

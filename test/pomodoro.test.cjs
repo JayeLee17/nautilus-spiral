@@ -1,66 +1,29 @@
 const assert = require('node:assert/strict');
-const fs = require('node:fs');
-const vm = require('node:vm');
-const path = require('node:path');
+const { DEFAULT_SOURCE, loadBuiltBundle, makeMockEl } = require('./helpers.cjs');
 
-const source = process.argv[2] || path.join(__dirname, '..', 'main.js');
+const source = DEFAULT_SOURCE;
 const openedModals = [];
 const builtMenus = [];
 const notices = [];
-const makeMockEl = (tag = 'div', opts = {}) => ({
-  tag,
-  cls: opts.cls || '',
-  text: opts.text || '',
-  children: [],
-  addClass() {},
-  empty() { this.children = []; },
-  createDiv(o = {}) { const c = makeMockEl('div', o); this.children.push(c); return c; },
-  createEl(t, o = {}) { const c = makeMockEl(t, o); this.children.push(c); return c; },
+const { Plugin, core, OB } = loadBuiltBundle(source, {
+  lang: 'zh',
+  onModalOpen: (m) => openedModals.push(m),
+  onMenuBuild: (m) => builtMenus.push(m),
+  onNotice: (msg) => notices.push(msg),
+  obOverrides: {
+    moment: (input) => {
+      const d = input ? new Date(input) : new Date(2026, 10, 21, 20, 30, 0);
+      return {
+        format: (fmt) => (fmt === 'HH:mm' ? '20:30' : '2026_11_21'),
+        hours: () => d.getHours(),
+        minutes: () => d.getMinutes(),
+        isValid: () => true,
+        isBefore: () => false,
+        subtract: () => ({ valueOf: () => 0, format: () => '2026_11_21' }),
+      };
+    },
+  },
 });
-const OB = {
-  Plugin: class {},
-  ItemView: class {},
-  PluginSettingTab: class {},
-  Modal: class { constructor() { this.modalEl = makeMockEl('div'); this.contentEl = makeMockEl('div'); } open() { openedModals.push(this); } close() {} },
-  FuzzySuggestModal: class {},
-  Menu: class {
-    constructor() { this.items = []; builtMenus.push(this); }
-    addSeparator() { this.items.push({ sep: true }); }
-    addItem(fn) {
-      const it = { title: '', checked: false, disabled: false, setTitle(t) { this.title = t; }, setChecked(v) { this.checked = v; }, setDisabled(v) { this.disabled = v; }, onClick(cb) { this.cb = cb; } };
-      fn(it);
-      this.items.push(it);
-    }
-    showAtMouseEvent() {}
-  },
-  TFile: class TFile { constructor(p) { this.path = p; this.basename = path.basename(p, '.md'); this.stat = { mtime: 1 }; } },
-  Notice: class { constructor(msg) { notices.push(msg); } },
-  getLanguage: () => 'zh',
-  moment: (input) => {
-    const d = input ? new Date(input) : new Date(2026, 10, 21, 20, 30, 0);
-    return {
-      format: (fmt) => (fmt === 'HH:mm' ? '20:30' : '2026_11_21'),
-      hours: () => d.getHours(),
-      minutes: () => d.getMinutes(),
-      isValid: () => true,
-      isBefore: () => false,
-      subtract: () => ({ valueOf: () => 0, format: () => '2026_11_21' }),
-    };
-  },
-};
-
-const ctx = {
-  require: (id) => (id === 'obsidian' ? OB : require(id)),
-  module: { exports: {} },
-  console,
-  process,
-  Buffer,
-  Date,
-  setTimeout,
-  clearTimeout,
-};
-vm.runInNewContext(fs.readFileSync(source, 'utf8'), ctx, { filename: source });
-const Plugin = ctx.module.exports;
 const {
   DEFAULTS,
   pomoMinutes,
@@ -72,7 +35,7 @@ const {
   dayReview,
   schedule,
   SpiralView,
-} = Plugin.core;
+} = core;
 
 // 1. Preset resolution & clamping
 assert.equal(pomoMinutes({ preset: '15', customMinutes: 40 }), 15);

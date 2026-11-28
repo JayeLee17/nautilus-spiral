@@ -1,12 +1,9 @@
 const assert = require('node:assert/strict');
-const fs = require('node:fs');
-const vm = require('node:vm');
-const path = require('node:path');
-const source = process.argv[2] || path.join(__dirname, '..', 'main.js');
-const OB = {Plugin:class{},ItemView:class{},PluginSettingTab:class{},Modal:class{},FuzzySuggestModal:class{},getLanguage:()=> 'zh'};
-const ctx = {require:(id)=>id==='obsidian'?OB:require(id),module:{exports:{}},console,process,Buffer,setTimeout,clearTimeout};
-vm.runInNewContext(fs.readFileSync(source,'utf8'), ctx, {filename:source});
-const {AiUsage,parseLink,DEFAULTS,parseJournal,applyWork,schedule,isAutoTask,formatTaskDur,formatTaskTip,detectJournal,formatRegex} = ctx.module.exports.core;
+const { DEFAULT_SOURCE, loadBuiltBundle, makeMockEl } = require('./helpers.cjs');
+
+const source = DEFAULT_SOURCE;
+const { Plugin, core, OB, code: js } = loadBuiltBundle(source, { lang: 'zh' });
+const { AiUsage, parseLink, DEFAULTS, parseJournal, applyWork, schedule, isAutoTask, formatTaskDur, formatTaskTip, detectJournal, formatRegex, bindAgentArcHover } = core;
 const ai = new AiUsage(DEFAULTS);
 const tool = (name,input) => ({type:'assistant',message:{content:[{type:'tool_use',name,input}]}});
 ai.liveClaude({type:'user',message:{content:'实现设置'}},'claude-test',1);
@@ -43,7 +40,7 @@ ingest({type:'USER_INPUT',content:'验证结果'},3);
 assert.equal(ai.live.get(sid).turns,2);
 assert.equal(ai.live.get(sid).state,'run');
 console.log('PASS Antigravity link, states and two turns; DSH enabled');
-const {aiSegmentSessions, aiHoverSession} = ctx.module.exports.core;
+const {aiSegmentSessions, aiHoverSession} = core;
 const sessions = [
  {sid:'short',agent:'codex',min:200,segs:[[1400,1440],[1450,1500]],title:'短重叠',out:300},
  {sid:'long',agent:'codex',min:60,segs:[[1420,1490]],title:'长重叠',out:200},
@@ -62,39 +59,104 @@ console.log('PASS agent hover uses segment overlap and separates daily tokens fr
 assert.equal(aiHoverSession(hits[0],{lastText:'- [发布说明](https://example.com/very-long-url)'},true).reply,'发布说明');
 console.log('PASS reply previews strip Markdown links and list markers');
 
-// 双击 Agent 内圈展开详情卡：把公开版里挂在 hit 上的事件接线取出来实际跑一遍，
-// 确认双击展开的是同一张卡，且单击、悬停、回车的行为没被改掉。
-// 这里测的是事件处理本身，不依赖 Obsidian 的 DOM；界面上的真实点击仍需人工验证。
-const js = fs.readFileSync(source, 'utf8');
-const block = js.slice(js.indexOf('hit.dataset.agent'), js.indexOf('// 再往里一圈：游戏时间'));
-assert.ok(block.length > 0, '公开版里应有 Agent 内圈的事件接线');
-assert.ok(block.includes('const show = (expanded = false, explicit = false)'), '详情卡由同一个 show() 生成');
-assert.ok(block.includes('naut-ai-hover-card'), '展开后创建同一张详情卡');
-const listeners = {}, calls = [];
-vm.runInNewContext(
-  block.split('\n').filter((l) => /^\s*hit\.addEventListener\(/.test(l)).join('\n'),
-  { hit: { addEventListener: (type, fn) => { listeners[type] = fn; } }, show: (...args) => calls.push(args), leaveHover: () => {} }
-);
-assert.deepEqual(Object.keys(listeners).sort(), ['blur','click','dblclick','focus','keydown','mouseenter','mouseleave'].sort());
-const evt = () => ({ prevented: 0, stopped: 0, preventDefault() { this.prevented++; }, stopPropagation() { this.stopped++; } });
-let e = evt();
-listeners.dblclick(e);
-assert.deepEqual(calls.pop(), [true, true], '双击应展开详情卡');
-assert.equal(e.prevented, 1);
-assert.equal(e.stopped, 1);
-listeners.click();
-assert.deepEqual(calls.pop(), [false, true], '单击仍只显示简讯');
-listeners.mouseenter();
-assert.deepEqual(calls.pop(), [], '悬停行为不变');
-listeners.focus();
-assert.deepEqual(calls.pop(), [], '聚焦行为不变');
-e = evt(); e.key = 'Enter';
-listeners.keydown(e);
-assert.deepEqual(calls.pop(), [true, true], '回车仍展开详情卡');
-assert.equal(e.prevented, 1);
-e = evt(); e.key = 'a';
-listeners.keydown(e);
-assert.equal(calls.length, 0, '其他按键不响应');
+// 双击 Agent 内圈展开详情卡：直接运行编译产物里的 bindAgentArcHover，
+// 确认双击展开的是详情卡 DOM（.naut-ai-hover-card），且单击、悬停、回车的行为没被改掉。
+assert.ok(js.includes('hit.dataset.agent'), '产物里应包含 Agent 内圈接线');
+assert.ok(js.includes('naut-ai-hover-card'), '展开后创建同一张详情卡');
+{
+  const listeners = {};
+  const hit = {
+    dataset: {},
+    attrs: {},
+    setAttribute(k, v) { this.attrs[k] = v; },
+    addEventListener(type, fn) { listeners[type] = fn; },
+  };
+  const vis = makeMockEl('path');
+  const hover = makeMockEl('div');
+  const findByClass = (node, cls) => {
+    if (!node) return null;
+    if (String(node.cls || '').split(/\s+/).includes(cls)) return node;
+    for (const c of node.children || []) {
+      const f = findByClass(c, cls);
+      if (f) return f;
+    }
+    return null;
+  };
+  let leaveCalls = 0;
+  const view = { _agentHoverPinned: null, _agentHoverExpanded: null };
+  bindAgentArcHover({
+    hit,
+    vis,
+    arcData: {
+      agentKey: 'codex',
+      agentName: 'Codex',
+      agentColor: '#525663',
+      start: 600,
+      rawEnd: 630,
+      sessions: [{ sid: '11111111-2222-4333-8444-555555555555', agent: 'codex', overlap: 30, min: 30, out: 1000, title: '测试会话' }],
+    },
+    view,
+    plugin: { agentDeck: () => null, openAgentSession() {}, openItem() {} },
+    hover,
+    hoverController: {
+      clearHover(force) {
+        if (force) {
+          view._agentHoverPinned = null;
+          view._agentHoverExpanded = null;
+        }
+        hover.empty();
+        hover.removeClass('is-agent', 'is-pinned', 'is-expanded');
+        vis.classList.remove('is-pinned');
+      },
+      leaveHover() { leaveCalls++; },
+    },
+    file: new OB.TFile('日记/2026-11-28.md'),
+    items: [],
+    journalLines: [],
+    dayKey: '2026-11-28',
+    dayRel: 0,
+    playing: false,
+    agentDeck: null,
+    deckBindings: new Map(),
+    aiName: (x) => x.title || x.sid,
+  });
+  assert.deepEqual(Object.keys(listeners).sort(), ['blur', 'click', 'dblclick', 'focus', 'keydown', 'mouseenter', 'mouseleave'].sort());
+  const evt = () => ({ prevented: 0, stopped: 0, preventDefault() { this.prevented++; }, stopPropagation() { this.stopped++; } });
+
+  listeners.mouseenter();
+  assert.equal(hover.hasClass('is-agent'), true, '悬停显示简讯');
+  assert.equal(findByClass(hover, 'naut-ai-hover-card'), null, '纯悬停不展开详卡');
+
+  listeners.mouseleave();
+  assert.equal(leaveCalls, 1, '移出触发 leaveHover');
+
+  listeners.click();
+  assert.equal(hover.hasClass('is-pinned'), true, '单击仍只固定简讯');
+  assert.equal(findByClass(hover, 'naut-ai-hover-card'), null, '单击不展开详卡');
+
+  let e = evt();
+  listeners.dblclick(e);
+  assert.equal(e.prevented, 1);
+  assert.equal(e.stopped, 1);
+  assert.equal(hover.hasClass('is-expanded'), true, '双击应展开详情卡');
+  assert.ok(findByClass(hover, 'naut-ai-hover-card'), '双击创建详情卡 DOM');
+
+  hover.removeClass('is-expanded');
+  view._agentHoverExpanded = null;
+  e = evt();
+  e.key = 'Enter';
+  listeners.keydown(e);
+  assert.equal(e.prevented, 1);
+  assert.equal(hover.hasClass('is-expanded'), true, '回车仍展开详情卡');
+  assert.ok(findByClass(hover, 'naut-ai-hover-card'), '回车创建详情卡 DOM');
+
+  hover.removeClass('is-expanded');
+  e = evt();
+  e.key = 'a';
+  listeners.keydown(e);
+  assert.equal(e.prevented, 0);
+  assert.equal(hover.hasClass('is-expanded'), false, '其他按键不响应');
+}
 console.log('PASS 双击内圈展开详情卡；单击、悬停、回车行为不变');
 
 const parsedAiTasks = parseJournal([

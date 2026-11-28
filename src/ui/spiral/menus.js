@@ -1,0 +1,450 @@
+import * as OB from "obsidian";
+import { t } from "../../i18n/index.js";
+import { KW_SOUND, UP_NEXT_MENU_GROUPS, UP_NEXT_PRIORITY_ITEMS } from "../../core/constants.js";
+import { canonKw, cycleUpNextStatus, kwLineChange, parseJournal, splitTask, stepProgressLine, toKeyword } from "../../core/journal.js";
+import { pomoMinutes } from "../../core/pomodoro.js";
+import { taskPriority, toPriority } from "../../core/priority.js";
+import { isAutoTask } from "../../core/schedule.js";
+import { allSchedulePresets, clockDay, dur, formatScheduleDesc, matchSchedulePreset, workKey } from "../../core/time.js";
+import { isVaultFile } from "../../host/obsidian-guards.js";
+import { BoundsModal } from "../modals/bounds-modal.js";
+import { SchedulePresetModal } from "../modals/schedule-preset-modal.js";
+
+const trunc = (s, n) => {
+  const str = String(s || "");
+  return str.length > n ? str.slice(0, n - 1) + "…" : str;
+};
+
+export function handleItemActivateClick(e, { item, view, plugin, file, dayKey, autoKeys, pStep, playing = false }) {
+  if (!playing && e.shiftKey && item.kind === "task" && item.state === "open" && !item.container && !isAutoTask(item, autoKeys) && item.line != null) {
+    e.preventDefault();
+    e.stopPropagation();
+    view.advanceUpNextProgress(file, dayKey, item, e.altKey ? -pStep : pStep);
+    return;
+  }
+  plugin.openItem(file, item);
+}
+
+/**
+ * Shared click, Shift+Click progress stepping, and right-click context menu wiring
+ * used uniformly across spiral segments and outer callout labels.
+ */
+export function bindInteractiveItemEvents({ target, item, header, view, plugin, file, dayKey, autoKeys, pStep, journalLines }) {
+  target.addEventListener("click", (e) => {
+    handleItemActivateClick(e, { item, view, plugin, file, dayKey, autoKeys, pStep });
+  });
+
+  if (item.kind === "task" && item.state === "open" && !item.container && item.line != null) {
+    const prioLine = item.inheritedFrom != null ? item.inheritedFrom : item.line;
+    const curPrio = item.inheritedFrom != null ? taskPriority(journalLines[prioLine]) : (item.priority || taskPriority(journalLines[prioLine]));
+    target.addEventListener("contextmenu", (e) => view.openUpNextMenu(e, file, dayKey, item, curPrio, { header }));
+  } else if (item.kind === "event") {
+    target.addEventListener("contextmenu", (e) => view.openEventMenu(e, file, dayKey, item, { header }));
+  } else if (item.kind === "task" && item.state === "done" && item.line != null) {
+    target.addEventListener("contextmenu", (e) => view.openDoneMenu(e, file, item, { header }));
+  }
+}
+
+export async function mutateUpNextLine(view, file, dayKey, item, mutate) {
+  const plugin = view.plugin;
+  let targetLine = item?.inheritedFrom ?? item?.line;
+  const mirror = item?.mirror?.path && item?.mirror?.blockId && item?.inheritedFrom == null ? item.mirror : null;
+  if ((!file && !mirror) || targetLine == null || view._upNextBusy) return;
+  view._upNextBusy = true;
+  try {
+    const targetKey = workKey(item?.inheritedFrom != null ? (item?.inheritedLabel || item?.label) : item?.label);
+    let beforeRaw = null, out = null;
+    let soundPath = file?.path || mirror?.path;
+    let changed = false;
+
+    if (mirror) {
+      const srcFile = view.app.vault.getAbstractFileByPath(mirror.path);
+      if (!isVaultFile(srcFile)) return;
+      soundPath = srcFile.path;
+      const applyMirrorLinesMut = (lines) => {
+        const escId = mirror.blockId.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+        const idRe = new RegExp(`\\^${escId}\\s*$`);
+        let inCode = false, srcIdx = -1;
+        for (let i = 0; i < lines.length; i++) {
+          if (/^\s*```/.test(lines[i])) { inCode = !inCode; continue; }
+          if (!inCode && idRe.test(lines[i].trimEnd())) { srcIdx = i; break; }
+        }
+        if (srcIdx < 0) return 0;
+        const curItems = parseJournal(lines.join("\n"), plugin.settings);
+        const hit = curItems.find((tk) => tk.line === srcIdx) || null;
+        const cur = lines[srcIdx];
+        out = mutate(cur, srcIdx, hit);
+        if (!out || out.nextRaw === cur) return 0;
+        beforeRaw = cur;
+        lines[srcIdx] = out.nextRaw;
+        targetLine = srcIdx;
+        return 1;
+      };
+      const deck = plugin.agentDeck();
+      if (deck && typeof deck.updateMirrorBlock === "function" && !plugin.journalView(srcFile)) {
+        const res = await deck.updateMirrorBlock(mirror, (cur, srcIdx, srcLines) => {
+          const curItems = parseJournal(srcLines.join("\n"), plugin.settings);
+          const hit = curItems.find((tk) => tk.line === srcIdx) || null;
+          out = mutate(cur, srcIdx, hit);
+          if (!out || out.nextRaw === cur) return cur;
+          beforeRaw = cur;
+          targetLine = srcIdx;
+          return out.nextRaw;
+        });
+        changed = Boolean(res?.changed);
+      } else {
+        changed = await plugin.editFile(srcFile, applyMirrorLinesMut);
+      }
+    } else {
+      changed = await plugin.editFile(file, (lines) => {
+        const curItems = parseJournal(lines.join("\n"), plugin.settings);
+        let hit = null;
+        if (targetKey) {
+          const hits = curItems.filter((tk) => tk.kind === "task" && workKey(tk.inheritedFrom != null ? (tk.inheritedLabel || tk.label) : tk.label) === targetKey);
+          if (hits.length) {
+            hit = hits.find((tk) => (tk.inheritedFrom != null ? tk.inheritedFrom : tk.line) === targetLine) || hits.find((tk) => tk.state === "open") || hits[0];
+            targetLine = hit.inheritedFrom != null ? hit.inheritedFrom : hit.line;
+          }
+        }
+        if (targetLine < 0 || targetLine >= lines.length) return 0;
+        const cur = lines[targetLine];
+        out = mutate(cur, targetLine, hit);
+        if (!out || out.nextRaw === cur) return 0;
+        beforeRaw = cur;
+        lines[targetLine] = out.nextRaw;
+        return 1;
+      });
+    }
+    if (!changed || !out) return;
+    out.after?.(targetLine);
+    if (out.soundKw && canonKw(out.soundKw) !== "DOING") {
+      const active = plugin.settings.pomodoro?.active;
+      if (active && active.dayKey === dayKey && active.task?.key === targetKey) {
+        plugin._pomoModalTask = { dayKey: active.dayKey, key: targetKey };
+        try { await plugin.stopPomodoro(false, { ask: false, silent: true }); }
+        finally { if (plugin._pomoModalTask?.key === targetKey) plugin._pomoModalTask = null; }
+      }
+    }
+    const ch = beforeRaw != null ? kwLineChange(beforeRaw, out.nextRaw) : null;
+    const shouldSound = ch ? plugin.kwFresh(soundPath, [ch]).length > 0 : true;
+    if (shouldSound && out.soundKw) plugin.kwSound(KW_SOUND[out.soundKw] || "TODO");
+    await view.render();
+  } finally {
+    view._upNextBusy = false;
+  }
+}
+
+export function advanceUpNextProgress(view, file, dayKey, item, delta = 25) {
+  return mutateUpNextLine(view, file, dayKey, item, (cur, targetLine, hit) => {
+    const res = stepProgressLine(cur, delta, OB.moment().format("HH:mm"));
+    if (!res.changed) return { nextRaw: cur, soundKw: null };
+    let nextRaw = res.nextRaw;
+    if (res.done && hit?.clock) {
+      const sp = splitTask(nextRaw);
+      if (sp) nextRaw = `${sp.prefix}DONE ${OB.moment().format("HH:mm")} ${sp.rest}`;
+    }
+    return {
+      nextRaw,
+      soundKw: res.done ? "DONE" : null,
+      after: () => {
+        view._upNextHold?.get(dayKey)?.delete(targetLine);
+        if (!res.done) view.plugin.sound("tick");
+      },
+    };
+  });
+}
+
+export function cycleUpNext(view, file, dayKey, item, rowIdx = 0) {
+  if (!view._upNextHold) view._upNextHold = new Map();
+  let hold = view._upNextHold.get(dayKey);
+  if (!hold) { hold = new Map(); view._upNextHold.set(dayKey, hold); }
+  const key = workKey(item.inheritedFrom != null ? (item.inheritedLabel || item.label) : item.label);
+  return mutateUpNextLine(view, file, dayKey, item, (cur, targetLine, hit) => {
+    const rawPrev = hold.get(targetLine);
+    const prev = rawPrev && (!rawPrev.lastRaw || rawPrev.lastRaw === cur) ? rawPrev : null;
+    const res = cycleUpNextStatus(cur, prev?.origRaw ?? null, OB.moment().format("HH:mm"));
+    if (res.nextKw === "DONE" && hit?.clock) {
+      const sp = splitTask(cur);
+      if (sp) res.nextRaw = `${sp.prefix}DONE ${OB.moment().format("HH:mm")} ${sp.rest}`;
+    }
+    return {
+      nextRaw: res.nextRaw,
+      soundKw: res.nextKw,
+      after: () => {
+        if (res.origRaw != null) hold.set(targetLine, { origRaw: res.origRaw, lastRaw: res.nextRaw, key, idx: rawPrev?.idx ?? rowIdx });
+        else hold.delete(targetLine);
+      },
+    };
+  });
+}
+
+export function setUpNextKeyword(view, file, dayKey, item, kw) {
+  const target = String(kw || "TODO").toUpperCase();
+  return mutateUpNextLine(view, file, dayKey, item, (cur, targetLine, hit) => {
+    let nextRaw = toKeyword(cur, target, OB.moment().format("HH:mm"));
+    if (target === "DONE" && hit?.clock) {
+      const sp = splitTask(cur);
+      if (sp) nextRaw = `${sp.prefix}DONE ${OB.moment().format("HH:mm")} ${sp.rest}`;
+    }
+    return {
+      nextRaw,
+      soundKw: target,
+      after: () => view._upNextHold?.get(dayKey)?.delete(targetLine),
+    };
+  });
+}
+
+export function setUpNextPriority(view, file, dayKey, item, prio) {
+  return mutateUpNextLine(view, file, dayKey, item, (cur, targetLine) => ({
+    nextRaw: toPriority(cur, prio, true),
+    soundKw: null,
+    after: () => {
+      view._upNextHold?.get(dayKey)?.delete(targetLine);
+      view.plugin.sound("tick");
+    },
+  }));
+}
+
+export function openUpNextMenu(view, e, file, dayKey, item, curPrio = "", opts = {}) {
+  e.preventDefault();
+  e.stopPropagation();
+  view._hideDotTip();
+  const plugin = view.plugin;
+  const menu = new OB.Menu();
+  const headerText = opts?.header || (item.inheritedFrom != null && item.inheritedLabel
+    ? t("spiral.controlled_by_tpl", { v0: trunc(item.inheritedLabel, 20) })
+    : "");
+  if (headerText) {
+    menu.addItem((mi) => {
+      mi.setTitle(headerText);
+      if (typeof mi.setDisabled === "function") mi.setDisabled(true);
+    });
+    menu.addSeparator();
+  }
+  const isToday = dayKey === plugin.today().format(plugin.settings.format);
+  const isAuto = isAutoTask(item, plugin.autoKeys(dayKey));
+  if (isToday && item.state !== "done") {
+    const targetKey = workKey(item.inheritedFrom != null ? (item.inheritedLabel || item.label) : item.label);
+    const active = plugin.settings.pomodoro?.active;
+    const isCurrentPomo = Boolean(active && active.dayKey === dayKey && active.task?.key && active.task.key === targetKey);
+    if (isCurrentPomo) {
+      menu.addItem((mi) => {
+        mi.setTitle(t("spiral.stop_current_pomodoro"));
+        mi.onClick(() => plugin.stopPomodoro(false, { ask: true }));
+      });
+    } else {
+      const pomoM = pomoMinutes(plugin.ensurePomodoro());
+      const shownDurs = new Set([pomoM]);
+      menu.addItem((mi) => {
+        mi.setTitle(t("spiral.start_pomodoro_tpl", { v0: dur(pomoM) }));
+        mi.onClick(() => plugin.startPomodoro(pomoM, { file, dayKey, item }));
+      });
+      if (!isAuto && item.explicitDur) {
+        const estM = Math.min(240, Math.max(1, Math.round(item.remaining != null && item.remaining > 0 ? item.remaining : item.dur)));
+        if (estM !== pomoM) {
+          shownDurs.add(estM);
+          menu.addItem((mi) => {
+            mi.setTitle(t("spiral.start_with_estimate_tpl", { v0: dur(estM) }));
+            mi.onClick(() => plugin.startPomodoro(estM, { file, dayKey, item }));
+          });
+        }
+      }
+      for (const qm of [25, 15]) {
+        if (shownDurs.has(qm)) continue;
+        menu.addItem((mi) => {
+          mi.setTitle(t("spiral.quick_tpl", { v0: dur(qm) }));
+          mi.onClick(() => plugin.startPomodoro(qm, { file, dayKey, item }));
+        });
+      }
+    }
+    menu.addSeparator();
+  }
+  const curKw = canonKw(item.kw);
+  if (item.state !== "done" && !isAuto) {
+    const pStep = Number(plugin.settings.progressStep) || 25;
+    const curPct = item.progress != null ? Math.round(item.progress * 100) : 0;
+    const nextPct = Math.min(100, (Math.floor(curPct / pStep) + 1) * pStep);
+    menu.addItem((mi) => {
+      mi.setTitle(nextPct >= 100 ? t("spiral.advance_progress_done") : t("spiral.advance_progress_tpl", { v0: curPct, v1: nextPct }));
+      mi.onClick(() => view.advanceUpNextProgress(file, dayKey, item, pStep));
+    });
+    if (curPct > 0) {
+      const prevPct = Math.max(0, (Math.ceil(curPct / pStep) - 1) * pStep);
+      menu.addItem((mi) => {
+        mi.setTitle(prevPct <= 0 ? t("spiral.clear_progress_marker") : t("spiral.step_back_progress_tpl", { v0: curPct, v1: prevPct }));
+        mi.onClick(() => view.advanceUpNextProgress(file, dayKey, item, -pStep));
+      });
+    }
+    menu.addSeparator();
+  }
+  UP_NEXT_MENU_GROUPS.forEach((group, gi) => {
+    if (gi > 0) menu.addSeparator();
+    for (const [kw, title] of group) {
+      menu.addItem((mi) => {
+        mi.setTitle(title);
+        if (curKw === kw && typeof mi.setChecked === "function") mi.setChecked(true);
+        mi.onClick(() => view.setUpNextKeyword(file, dayKey, item, kw));
+      });
+    }
+  });
+  menu.addSeparator();
+  for (const [prio, title] of UP_NEXT_PRIORITY_ITEMS) {
+    menu.addItem((mi) => {
+      mi.setTitle(title);
+      if (prio && curPrio === prio && typeof mi.setChecked === "function") mi.setChecked(true);
+      mi.onClick(() => view.setUpNextPriority(file, dayKey, item, prio));
+    });
+  }
+  menu.addSeparator();
+  menu.addItem((mi) => {
+    mi.setTitle(item.mirror?.path ? t("spiral.show_in_source_note") : t("spiral.show_in_journal_1"));
+    mi.onClick(() => plugin.openItem(file, item));
+  });
+  menu.showAtMouseEvent(e);
+}
+
+export function openEventMenu(view, e, file, dayKey, item, opts = {}) {
+  e.preventDefault();
+  e.stopPropagation();
+  view._hideDotTip();
+  const plugin = view.plugin;
+  const menu = new OB.Menu();
+  if (opts?.header) {
+    menu.addItem((mi) => {
+      mi.setTitle(opts.header);
+      if (typeof mi.setDisabled === "function") mi.setDisabled(true);
+    });
+    menu.addSeparator();
+  }
+  const isToday = dayKey === plugin.today().format(plugin.settings.format);
+  const evLabel = workKey(item.label);
+  const active = plugin.settings.pomodoro?.active;
+  const isCurrentEvPomo = Boolean(active && active.dayKey === dayKey && !active.task && active.label && active.label === evLabel);
+  if (isToday && item.state !== "done") {
+    if (isCurrentEvPomo) {
+      menu.addItem((mi) => {
+        mi.setTitle(t("spiral.stop_current_pomodoro"));
+        mi.onClick(() => plugin.stopPomodoro(false, { ask: true }));
+      });
+    } else {
+      const pomoM = pomoMinutes(plugin.ensurePomodoro());
+      menu.addItem((mi) => {
+        mi.setTitle(t("spiral.standalone_pomodoro_won_t_edit_tpl", { v0: dur(pomoM) }));
+        mi.onClick(() => plugin.startPomodoro(pomoM, { independent: true, label: evLabel }));
+      });
+      for (const qm of [25, 15]) {
+        if (qm === pomoM) continue;
+        menu.addItem((mi) => {
+          mi.setTitle(t("spiral.standalone_won_t_edit_note_tpl", { v0: dur(qm) }));
+          mi.onClick(() => plugin.startPomodoro(qm, { independent: true, label: evLabel }));
+        });
+      }
+    }
+    menu.addSeparator();
+  }
+  menu.addItem((mi) => {
+    mi.setTitle(item.cal ? t("spiral.open_in_calendar") : t("spiral.show_in_journal_1"));
+    mi.onClick(() => plugin.openItem(file, item));
+  });
+  menu.showAtMouseEvent(e);
+}
+
+export function openDoneMenu(view, e, file, item, opts = {}) {
+  e.preventDefault();
+  e.stopPropagation();
+  view._hideDotTip();
+  const menu = new OB.Menu();
+  if (opts?.header) {
+    menu.addItem((mi) => {
+      mi.setTitle(opts.header);
+      if (typeof mi.setDisabled === "function") mi.setDisabled(true);
+    });
+    menu.addSeparator();
+  }
+  menu.addItem((mi) => {
+    mi.setTitle(t("spiral.show_in_journal_1"));
+    mi.onClick(() => view.plugin.openItem(file, item));
+  });
+  menu.showAtMouseEvent(e);
+}
+
+export function openActivePomoMenu(view, e, activePomo = view.plugin?.settings?.pomodoro?.active) {
+  e.preventDefault();
+  e.stopPropagation();
+  view._hideDotTip();
+  if (!activePomo) return;
+  const plugin = view.plugin;
+  const menu = new OB.Menu();
+  const baseTitle = activePomo.task?.label || activePomo.label || t("spiral.pomodoro_reservation_1");
+  const shortTitle = baseTitle.length > 24 ? baseTitle.slice(0, 23) + "…" : baseTitle;
+  const leftMin = Math.max(0, Math.ceil((activePomo.end - Date.now()) / 60e3));
+  menu.addItem((mi) => {
+    mi.setTitle(`🍅 ${shortTitle} · ${t("spiral.left_tpl", { v0: dur(leftMin) })}`);
+    if (typeof mi.setDisabled === "function") mi.setDisabled(true);
+  });
+  menu.addSeparator();
+  menu.addItem((mi) => {
+    mi.setTitle(t("spiral.stop_current_pomodoro"));
+    mi.onClick(() => plugin.stopPomodoro(false, { ask: true }));
+  });
+  if (activePomo.task) {
+    menu.addItem((mi) => {
+      mi.setTitle(t("spiral.show_in_journal_1"));
+      mi.onClick(() => plugin.openPomodoroTask(activePomo.task));
+    });
+  }
+  menu.showAtMouseEvent(e);
+}
+
+export function openScheduleMenu(view, e, date, dayKey, anchorEl = null) {
+  if (e?.preventDefault) e.preventDefault();
+  if (e?.stopPropagation) e.stopPropagation();
+  view._hideDotTip();
+  const plugin = view.plugin;
+  const cfg = plugin.settings;
+  const b = (cfg.dayBounds || {})[dayKey] || {};
+  const set = b.start != null || b.end != null;
+  const menu = new OB.Menu();
+  const todayText = set
+    ? t("spiral.actual_edit_tpl", {
+      v0: b.start != null ? clockDay(b.start) : "--:--",
+      v1: b.end != null ? clockDay(b.end) : "--:--",
+    })
+    : t("spiral.set_this_day_s_start");
+  menu.addItem((mi) => {
+    mi.setTitle(todayText);
+    mi.onClick(() => new BoundsModal(view.app, plugin, date).open());
+  });
+  if (set) {
+    menu.addItem((mi) => {
+      mi.setTitle(t("spiral.reset_this_day_to_schedule"));
+      mi.onClick(async () => {
+        if (cfg.dayBounds) delete cfg.dayBounds[dayKey];
+        await plugin.saveData(cfg);
+        plugin.refresh();
+      });
+    });
+  }
+  menu.addSeparator();
+  const cur = matchSchedulePreset(cfg);
+  for (const p of allSchedulePresets(cfg)) {
+    menu.addItem((mi) => {
+      mi.setTitle(`${p.name}（${p.desc || formatScheduleDesc(p)}）`);
+      if (cur?.id === p.id && typeof mi.setChecked === "function") mi.setChecked(true);
+      mi.onClick(() => plugin.applySchedule(p, p.name));
+    });
+  }
+  menu.addItem((mi) => {
+    mi.setTitle(cur
+      ? t("spiral.custom_schedule_presets")
+      : t("spiral.custom_tpl", { v0: formatScheduleDesc(cfg) }));
+    if (!cur && typeof mi.setChecked === "function") mi.setChecked(true);
+    mi.onClick(() => new SchedulePresetModal(view.app, plugin).open());
+  });
+  if (anchorEl && typeof menu.showAtPosition === "function") {
+    const r = anchorEl.getBoundingClientRect();
+    menu.showAtPosition({ x: r.left, y: r.bottom + 4 });
+  } else {
+    menu.showAtMouseEvent(e);
+  }
+}

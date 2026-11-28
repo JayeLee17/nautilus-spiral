@@ -1,63 +1,7 @@
 const assert = require('node:assert/strict');
-const fs = require('node:fs');
-const vm = require('node:vm');
-const path = require('node:path');
+const { DEFAULT_SOURCE, loadBuiltBundle, makeMoment } = require('./helpers.cjs');
 
-const source = process.argv[2] || path.join(__dirname, '..', 'main.js');
-const makeMockEl = () => ({ children: [], addClass() {}, empty() {}, createDiv() { return makeMockEl(); }, createEl() { return makeMockEl(); } });
-
-function makeMoment(input, fmt) {
-  let d;
-  if (typeof input === 'string') {
-    const m = /^(\d{4})[-_](\d{2})[-_](\d{2})$/.exec(input);
-    d = m ? new Date(+m[1], +m[2] - 1, +m[3], 12, 0, 0) : new Date(input);
-  } else {
-    d = input ? new Date(input) : new Date(2026, 10, 27, 15, 0, 0);
-  }
-  const pad2 = (n) => String(n).padStart(2, '0');
-  return {
-    format(f = 'YYYY_MM_DD') {
-      if (f === 'HH:mm') return `${pad2(d.getHours())}:${pad2(d.getMinutes())}`;
-      if (f === 'YYYY-MM-DD') return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
-      return `${d.getFullYear()}_${pad2(d.getMonth() + 1)}_${pad2(d.getDate())}`;
-    },
-    isoWeekYear: () => d.getFullYear(),
-    isoWeek: () => 48,
-    hours: () => d.getHours(),
-    minutes: () => d.getMinutes(),
-    isValid: () => !Number.isNaN(d.getTime()),
-    isBefore: () => false,
-    subtract(n) { return makeMoment(new Date(d.getTime() - n * 86400000), fmt); },
-  };
-}
-
-const OB = {
-  Plugin: class {},
-  ItemView: class {},
-  PluginSettingTab: class {},
-  Modal: class { constructor() { this.modalEl = makeMockEl(); this.contentEl = makeMockEl(); } open() {} close() {} },
-  FuzzySuggestModal: class {},
-  Menu: class {},
-  TFile: class TFile { constructor(p) { this.path = p; this.basename = path.basename(p, '.md'); this.stat = { mtime: 1 }; } },
-  Notice: class {},
-  Platform: { isMacOS: true, isDesktopApp: true },
-  getLanguage: () => 'zh',
-  moment: (input, fmt) => makeMoment(input, fmt),
-};
-
-const ctx = {
-  require: (id) => (id === 'obsidian' ? OB : require(id)),
-  module: { exports: {} },
-  console,
-  process,
-  Buffer,
-  Date,
-  setTimeout,
-  clearTimeout,
-};
-vm.runInNewContext(fs.readFileSync(source, 'utf8'), ctx);
-const Plugin = ctx.module.exports;
-const C = Plugin.core;
+const { Plugin, core: C, OB } = loadBuiltBundle(DEFAULT_SOURCE, { lang: 'zh' });
 const { DEFAULTS } = C;
 
 (async () => {
@@ -362,6 +306,43 @@ const { DEFAULTS } = C;
     });
     const placedDense = C.layoutSpiralLabels(denseRight, { cx: 160, cy: 160, maxCols: 18 });
     assert.ok(placedDense.every((lb) => lb.atVertex || lb.compact === true), 'dense side falls back to compact 1-line');
+
+    // 5d-2. 4-mode label policy, physical font compensation & narrow both-sides layout
+    const policyOf = (...a) => JSON.parse(JSON.stringify(C.resolveSpiralLabelPolicy(...a)));
+    assert.deepEqual(policyOf('auto', 320, { dayRel: 0 }), { mode: 'auto', show: false, includeDone: false, narrow: true });
+    assert.deepEqual(policyOf('auto', 420, { dayRel: 0 }), { mode: 'auto', show: true, includeDone: false, narrow: true });
+    assert.deepEqual(policyOf('auto', 420, { dayRel: -1 }), { mode: 'auto', show: true, includeDone: true, narrow: true });
+    assert.deepEqual(policyOf('auto', 580, { dayRel: 0 }), { mode: 'auto', show: true, includeDone: true, narrow: false });
+    assert.deepEqual(policyOf('active', 600, { dayRel: 0 }), { mode: 'active', show: true, includeDone: false, narrow: false });
+    assert.deepEqual(policyOf('on', 400, { dayRel: 0 }), { mode: 'on', show: true, includeDone: true, narrow: true });
+    assert.deepEqual(policyOf('off', 600, { dayRel: 0 }), { mode: 'off', show: false, includeDone: false, narrow: false });
+
+    const narrowScale = C.computeSpiralLabelScale(390, 500);
+    assert.ok(narrowScale > 1.2 && 10.5 * narrowScale * (390 / 500) >= 10.7, `narrow font compensation keeps readable >=10.7px (scale=${narrowScale})`);
+    assert.equal(C.computeSpiralLabelScale(600, 500), 1);
+
+    const bothNarrowEntries = [
+      { item: { id: 'l1' }, start: 1140, end: 1180, totalDur: 40, label: '左侧进行中任务很长的名字', midAngle: Math.PI - 0.15, segR: 135, prioWeight: 4, done: false },
+      { item: { id: 'l2' }, start: 1080, end: 1120, totalDur: 40, label: '左侧底部任务很长的名字', midAngle: Math.PI / 2 - 0.35, segR: 135, prioWeight: 3, done: false },
+      { item: { id: 'r1' }, start: 840, end: 900, totalDur: 60, label: '右侧已完成任务很长的名字', midAngle: 0.15, segR: 135, prioWeight: 1, done: true },
+      { item: { id: 'r2' }, start: 780, end: 820, totalDur: 40, label: '右侧顶部事件很长的名字', midAngle: -Math.PI / 2 + 0.38, segR: 135, prioWeight: 2, done: false },
+      { item: { id: 'r3' }, start: 900, end: 950, totalDur: 50, label: '右侧进行中任务很长的名字', midAngle: -0.2, segR: 135, prioWeight: 3, done: false },
+    ];
+    const activeOnlyPlaced = C.layoutSpiralLabels(bothNarrowEntries, { cx: 160, cy: 160, containerW: 400, fontScale: narrowScale, includeDone: false });
+    assert.equal(activeOnlyPlaced.some((lb) => lb.done), false, 'includeDone: false filters out completed labels');
+    assert.ok(activeOnlyPlaced.every((lb) => lb.atVertex || (lb.compact && lb.durText === '')), 'narrow both-sides labels force compact 1-line mode without inline duration');
+    assert.ok(activeOnlyPlaced.every((lb) => [...lb.text].length >= 5), `narrow both-sides preserves >=5 readable chars: ${activeOnlyPlaced.map((x) => x.text).join(',')}`);
+    assert.ok(activeOnlyPlaced.some((lb) => lb.item.id === 'r2' && lb.atVertex), 'angles inside expanded vertexCos (0.52) promote to top/bottom band');
+    const allNarrowPlaced = C.layoutSpiralLabels(bothNarrowEntries, { cx: 160, cy: 160, containerW: 400, fontScale: narrowScale, includeDone: true });
+    assert.ok(allNarrowPlaced.every((lb) => lb.atVertex || (lb.compact && lb.durText === '')), 'narrow both-sides on-mode drops inline duration');
+    assert.ok(allNarrowPlaced.every((lb) => [...lb.text].length >= 5), `narrow both-sides on-mode preserves >=5 readable chars: ${allNarrowPlaced.map((x) => x.text).join(',')}`);
+    for (let i = 0; i < allNarrowPlaced.length; i++) {
+      for (let j = i + 1; j < allNarrowPlaced.length; j++) {
+        const A = allNarrowPlaced[i], B = allNarrowPlaced[j];
+        const overlap = A.x < B.x + B.w + 4 && A.x + A.w + 4 > B.x && A.y < B.y + B.h + 3 && A.y + A.h + 3 > B.y;
+        assert.equal(overlap, false, `compensated narrow labels ${i} and ${j} never overlap`);
+      }
+    }
 
     // 5e. msToNextMinute alignment
     assert.equal(C.msToNextMinute(60000), 60050);

@@ -1,0 +1,255 @@
+import { cleanLabel, fmtDate, workKey } from "../core/time.js";
+
+/**
+ * Explicit Agent Deck integration contract (`AgentDeckAdapter`), with both:
+ * 1) `ObsidianAgentDeckBridge`: wraps the live in-Obsidian `agent-deck` plugin
+ * 2) `ReadOnlySnapshotAgentDeckAdapter`: consumes an exported JSON snapshot so
+ *    standalone/mobile/non-Obsidian clients can inspect Agent sessions identically.
+ */
+
+export class AgentDeckAdapter {
+  isAvailable() { return false; }
+  getMode() { return "none"; }
+  getRawPlugin() { return null; }
+  getCatalog() { return {}; }
+  getAiUsageSnapshot(_format) { return null; }
+  getDayState(_dayKey, _format) { return {}; }
+  getTaskBindings() { return {}; }
+  getJournalBindings(_dayKey, _filePath, _format) { return new Map(); }
+  getSessionMeta(_sid) { return null; }
+  getSessionState(_sid) { return null; }
+  listMetaKeys() { return []; }
+  openSession(_sid, _agent) { return false; }
+  getOwnJournalPolicy() { return null; }
+  async applySharedJournalPolicy(_policy, _meta) { return false; }
+}
+
+/**
+ * Live Obsidian plugin bridge wrapping `app.plugins.plugins["agent-deck"]`.
+ */
+export class ObsidianAgentDeckBridge extends AgentDeckAdapter {
+  constructor(getPluginFn, parseFormattedDayFn = null) {
+    super();
+    this._getPlugin = getPluginFn;
+    this._parseDay = parseFormattedDayFn;
+  }
+
+  getRawPlugin() {
+    return this._getPlugin?.() || null;
+  }
+
+  isAvailable() {
+    return Boolean(this.getRawPlugin());
+  }
+
+  getMode() {
+    return this.isAvailable() ? "obsidian-live" : "none";
+  }
+
+  getCatalog() {
+    const deck = this.getRawPlugin();
+    return deck?.catalog || deck?.agents || {};
+  }
+
+  getAiUsageSnapshot(format) {
+    const deck = this.getRawPlugin();
+    if (!deck || typeof deck.spiralUsageSnapshot !== "function") return null;
+    const snap = deck.spiralUsageSnapshot(format);
+    if (!snap || !snap.days) return null;
+    const days = {};
+    for (const [k, d] of Object.entries(snap.days)) {
+      if (d) days[k] = { ...d, _fromDeck: true };
+    }
+    return {
+      days,
+      _fromDeck: true,
+      agents: snap.agents || {},
+      enabledAgents: snap.enabledAgents || [],
+    };
+  }
+
+  getDayState(dayKey, format) {
+    const states = this.getRawPlugin()?.settings?.autoLogState;
+    if (!states || !dayKey) return {};
+    if (/^\d{4}_\d{2}_\d{2}$/.test(dayKey)) return states[dayKey] || {};
+    if (this._parseDay) {
+      const under = this._parseDay(dayKey, format);
+      if (under) return states[under] || {};
+    }
+    const norm = String(dayKey).replace(/-/g, "_");
+    return states[norm] || {};
+  }
+
+  getTaskBindings() {
+    return this.getRawPlugin()?.settings?.taskBindings || {};
+  }
+
+  getJournalBindings(dayKey, filePath, format) {
+    const deck = this.getRawPlugin();
+    const valid = (rec) => rec && !rec.skip && !rec.gone && (!rec.path || rec.path === filePath);
+    const bindings = new Map(Object.entries(this.getDayState(dayKey, format)).filter(([, rec]) => valid(rec)));
+    for (const [key, rec] of Object.entries(this.getTaskBindings())) {
+      if (!valid(rec) || !rec.blockId) continue;
+      let sid = rec.sid || key;
+      if (!rec.sid && key.includes(":")) {
+        const prefix = key.split(":")[1];
+        if (!prefix) continue;
+        const matches = [...(deck?.usage?.meta?.keys() || [])].filter((id) => id.startsWith(prefix));
+        if (matches.length !== 1) continue;
+        sid = matches[0];
+      }
+      if (!bindings.has(sid)) bindings.set(sid, rec);
+    }
+    return bindings;
+  }
+
+  getSessionMeta(sid) {
+    const deck = this.getRawPlugin();
+    return (sid && deck?.usage?.meta?.get(sid)) || null;
+  }
+
+  getSessionState(sid) {
+    const deck = this.getRawPlugin();
+    const meta = this.getSessionMeta(sid);
+    if (!meta) return null;
+    return (deck.applyExternalState?.(meta) || meta).state || null;
+  }
+
+  openSession(sid, agent = "claude") {
+    const deck = this.getRawPlugin();
+    if (!deck) return false;
+    if (typeof deck.openSessionBySid === "function") {
+      deck.openSessionBySid(sid, agent);
+      return true;
+    }
+    if (typeof deck.openSession === "function") {
+      deck.openSession(sid, agent);
+      return true;
+    }
+    if (typeof deck.openDashboard === "function") {
+      deck.openDashboard();
+      return true;
+    }
+    return false;
+  }
+
+  getOwnJournalPolicy() {
+    const deck = this.getRawPlugin();
+    return typeof deck?.getOwnJournalPolicy === "function" ? deck.getOwnJournalPolicy() : null;
+  }
+
+  async applySharedJournalPolicy(policy, meta) {
+    const deck = this.getRawPlugin();
+    if (typeof deck?.applySharedJournalPolicy === "function") {
+      await deck.applySharedJournalPolicy(policy, meta);
+      return true;
+    }
+    return false;
+  }
+}
+
+/**
+ * Pure read-only Snapshot adapter for standalone clients, mobile views, and offline tests.
+ * Consumes a plain JSON snapshot `{ schemaVersion: 1, days, agents, enabledAgents, autoLogState, taskBindings, sessionMeta, journalPolicy }`.
+ */
+export class ReadOnlySnapshotAgentDeckAdapter extends AgentDeckAdapter {
+  constructor(snapshot = {}) {
+    super();
+    this._snap = snapshot && typeof snapshot === "object" ? snapshot : {};
+    this._meta = new Map(Object.entries(this._snap.sessionMeta || {}));
+  }
+
+  isAvailable() {
+    return Boolean(this._snap && (this._snap.days || this._snap.autoLogState || this._meta.size));
+  }
+
+  getMode() {
+    return "readonly-snapshot";
+  }
+
+  getCatalog() {
+    return this._snap.agents || {};
+  }
+
+  getAiUsageSnapshot(_format) {
+    if (!this._snap.days) return null;
+    const days = {};
+    for (const [k, d] of Object.entries(this._snap.days)) {
+      if (d) days[k] = { ...d, _fromDeck: true };
+    }
+    return {
+      days,
+      _fromDeck: true,
+      agents: this._snap.agents || {},
+      enabledAgents: this._snap.enabledAgents || [],
+    };
+  }
+
+  getDayState(dayKey) {
+    const states = this._snap.autoLogState || {};
+    if (!dayKey) return {};
+    if (states[dayKey]) return states[dayKey];
+    const norm = String(dayKey).replace(/-/g, "_");
+    return states[norm] || {};
+  }
+
+  getTaskBindings() {
+    return this._snap.taskBindings || {};
+  }
+
+  getJournalBindings(dayKey, filePath) {
+    const valid = (rec) => rec && !rec.skip && !rec.gone && (!rec.path || rec.path === filePath);
+    const bindings = new Map(Object.entries(this.getDayState(dayKey)).filter(([, rec]) => valid(rec)));
+    for (const [key, rec] of Object.entries(this.getTaskBindings())) {
+      if (!valid(rec) || !rec.blockId) continue;
+      let sid = rec.sid || key;
+      if (!rec.sid && key.includes(":")) {
+        const prefix = key.split(":")[1];
+        if (!prefix) continue;
+        const matches = [...this._meta.keys()].filter((id) => id.startsWith(prefix));
+        if (matches.length !== 1) continue;
+        sid = matches[0];
+      }
+      if (!bindings.has(sid)) bindings.set(sid, rec);
+    }
+    return bindings;
+  }
+
+  getSessionMeta(sid) {
+    return this._meta.get(sid) || null;
+  }
+
+  getSessionState(sid) {
+    return this.getSessionMeta(sid)?.state || null;
+  }
+
+  getOwnJournalPolicy() {
+    return this._snap.journalPolicy || null;
+  }
+}
+
+export function extractAutoKeysFromState(dayStateObj = {}) {
+  const out = new Set();
+  for (const r of Object.values(dayStateObj || {})) {
+    if (!r?.key || r.skip || r.gone) continue;
+    out.add(r.key);
+    const cleaned = workKey(cleanLabel(r.key));
+    if (cleaned) out.add(cleaned);
+  }
+  return out;
+}
+
+export function buildAgentDeckReadOnlySnapshot({ usageStore, autoLogState, taskBindings, sessionMeta, journalPolicy, dateNow = new Date() } = {}) {
+  return {
+    schemaVersion: 1,
+    generatedAt: dateNow.getTime(),
+    todayKey: fmtDate(dateNow, "YYYY_MM_DD"),
+    days: usageStore?.days || {},
+    agents: usageStore?.agents || {},
+    enabledAgents: usageStore?.enabledAgents || [],
+    autoLogState: autoLogState || {},
+    taskBindings: taskBindings || {},
+    sessionMeta: sessionMeta instanceof Map ? Object.fromEntries(sessionMeta.entries()) : (sessionMeta || {}),
+    journalPolicy: journalPolicy || null,
+  };
+}

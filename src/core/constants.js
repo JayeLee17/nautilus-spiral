@@ -1,0 +1,313 @@
+import { getHooks } from "./hooks.js";
+import { t } from "../i18n/index.js";
+
+export const VIEW_TYPE = "nautilus-spiral";
+export const REVIEW_VIEW_TYPE = "nautilus-spiral-review";
+
+export const MAIN_MAX = 3;
+export const AUTO_MARK = "🤖 ";
+
+export const AI_IDLE = 5;
+export const DSH_TOUCH = new Set(["user/message", "assistant/message", "tool/call", "tool/result", "turn/started", "turn/completed"]);
+export const AI_FRESH_DAYS = 14;
+export const AI_STORE_V = 5;
+
+export const AI_AGENTS = {
+  claude: "Claude",
+  codex: "Codex",
+  workbuddy: "WorkBuddy",
+  dsh: "DeepSeek Harness",
+  antigravity: "Antigravity",
+};
+
+export const AI_AGENT_COLORS = {
+  claude: "#d97757",
+  codex: "#525663",
+  workbuddy: "#17a57f",
+  dsh: "#4d6bfe",
+  antigravity: "#1f9fb8",
+};
+
+export const SPIRAL_DEFAULT_JOURNAL_POLICY = {
+  configured: false,
+  mode: "auto",
+  templateSource: "obsidian",
+  templatePath: "",
+  templateText: "",
+  aiPlacement: "bottom",
+  aiAnchorHeading: "",
+  updatedAt: 0,
+};
+
+export const SPIRAL_AI_ANCHOR_COMMENT = "<!-- agent-deck:ai-anchor -->";
+
+export function normalizeSpiralJournalPolicy(raw, { legacyAutoCreate = true } = {}) {
+  const src = raw && typeof raw === "object" ? raw : {};
+  const mode = src.mode === "auto" || src.mode === "manual" ? src.mode : (legacyAutoCreate === false ? "manual" : "auto");
+  const templateSource = ["obsidian", "file", "custom", "none"].includes(src.templateSource) ? src.templateSource : "obsidian";
+  const aiPlacement = ["bottom", "top", "after-heading", "placeholder"].includes(src.aiPlacement) ? src.aiPlacement : "bottom";
+  return {
+    configured: src.configured === true,
+    mode,
+    templateSource,
+    templatePath: String(src.templatePath || "").trim(),
+    templateText: String(src.templateText ?? ""),
+    aiPlacement,
+    aiAnchorHeading: String(src.aiAnchorHeading || "").trim(),
+    updatedAt: Number.isFinite(Number(src.updatedAt)) ? Number(src.updatedAt) : 0,
+  };
+}
+
+export function isSameJournalPolicy(a, b) {
+  return Boolean(a && b)
+    && a.configured === b.configured
+    && a.mode === b.mode
+    && a.templateSource === b.templateSource
+    && a.templatePath === b.templatePath
+    && a.templateText === b.templateText
+    && a.aiPlacement === b.aiPlacement
+    && a.aiAnchorHeading === b.aiAnchorHeading
+    && a.updatedAt === b.updatedAt;
+}
+
+export function createDefaults() {
+  return {
+    dayStart: 7,
+    dayEnd: 24,
+    dayCutoff: 0,
+    defaultDur: 15,
+    journalAuto: true,
+    folder: t("config.journal"),
+    format: "YYYY-MM-DD",
+    priorityMarkers: "⭐, ‼️",
+    doneTimes: {},
+    autoOpened: false,
+    showAi: true,
+    aiAgents: { claude: true, codex: true, workbuddy: false, dsh: false, antigravity: false },
+    dshApiPort: 0,
+    aiPrimary: "claude",
+    googleCal: false,
+    googleClientId: "",
+    showUnrecorded: true,
+    showDayReview: true,
+    dayReviewFolded: true,
+    reviewFolded: false,
+    statusBar: true,
+    pomoMinutes: 45,
+    forgottenMinutes: 120,
+    clockToNote: false,
+    showMain: true,
+    mainNudge: "15:00, 20:00",
+    mainLog: {},
+    mainClosed: "",
+    mainNudged: {},
+    widgets: false,
+    widgetPlan: t("config.plan_md"),
+    uiSound: true,
+    workLog: {},
+    dayBounds: {},
+    trackGames: false,
+    gameProcs: "steamapps/common",
+    gameFrontApps: "",
+    openTodayOnStartup: true,
+    autoCreateJournal: true,
+    journalPolicy: { ...SPIRAL_DEFAULT_JOURNAL_POLICY },
+    revealOnStartup: true,
+    minChunk: 25,
+    calendar: false,
+    calendarSkip: "",
+    doingLimit: 3,
+    staleHours: 3,
+    doingTouch: {},
+    parallelDoing: true,
+    showReview: true,
+    reviewDays: 30,
+    notifySound: "Pop",
+    colors: {},
+    pomodoro: { preset: "25", customMinutes: 45, active: null },
+    pomodoroHistory: {},
+    pomodoroInterrupted: {},
+    reviewReasons: {},
+    hideDoneOnSpiral: false,
+    spiralCollapsed: false,
+    showSpiralLabels: "auto",
+    progressStep: 25,
+    respectEventOrder: false,
+    customSchedulePresets: [],
+    welcomeGuideVersion: "",
+    ...(getHooks().extraDefaults || {}),
+  };
+}
+
+// Keep DEFAULTS live-synchronized with localized folder/widgetPlan/local hooks at import time,
+// and allow refreshLocalizedConstants() when locale changes at runtime.
+export const DEFAULTS = createDefaults();
+
+export function applyDefaultHooks(extra = {}) {
+  Object.assign(DEFAULTS, extra);
+}
+
+// Historical settings retired when features moved to Agent Deck or were removed.
+// Intentionally excludes `agentStatus` because Agent Deck's legacy hideNautilusAgentBar()
+// checks `data.agentStatus !== false` on disk and creates backup files if missing.
+export const REMOVED_SETTINGS = [
+  "autoLog", "agentKw", "autoLogArchiveDone", "resultBack", "lineProgress", "agentAlert",
+  "focus", "focusMinutes", "focusCategories", "focusMode", "focusAutoComplete", "focusAsk", "focusSession",
+  "breakState", "breakWords", "spiralLabelMaxCols",
+  "autoLogCli", "autoLogCodexModel", "autoLogEvery", "autoLogIdle", "autoLogModel", "autoLogNotify",
+  "autoLogSince", "autoLogState", "breakApps", "breakMinAway", "claudePath", "codexPath",
+  "dirLog", "focusDirs", "focusKey", "lastDir", "lastDirMinutes", "lastSnapshot",
+  "progBind", "resultMax", "weeklyDirs", "weeklySent",
+];
+
+export function getSchedulePresets() {
+  return [
+    { id: "regular", name: t("config.regular"), desc: t("config.07_00_24_00_00"), dayStart: 7, dayEnd: 24, dayCutoff: 0 },
+    { id: "late", name: t("config.late_night"), desc: t("config.08_00_1_04_00"), dayStart: 8, dayEnd: 28, dayCutoff: 4 },
+    { id: "nightowl", name: t("config.night_owl"), desc: t("config.08_00_1_08_00"), dayStart: 8, dayEnd: 32, dayCutoff: 8 },
+  ];
+}
+export const SCHEDULE_PRESETS = getSchedulePresets();
+
+export function getColors() {
+  return {
+    main: [t("config.mainline"), "#cf4d4a"],
+    event: [t("config.fixed_events"), "#d9a441"],
+    task: [t("config.to_dos"), "#5c86b4"],
+    prio: [t("config.important_over"), "#c8635f"],
+    ...(getHooks().extraColors || {}),
+    game: [t("config.gaming"), "#9c6496"],
+  };
+}
+export const COLORS = getColors();
+
+export function getReviewReasons() {
+  return [
+    { id: "scope", label: t("review.scope_grew") },
+    { id: "bug", label: t("review.hit_a_bug") },
+    { id: "waiting", label: t("review.waiting_on_reply") },
+    { id: "interrupt", label: t("review.interrupted") },
+    { id: "loose", label: t("review.over_buffered") },
+    { id: "ai-rework", label: t("review.ai_rework") },
+  ];
+}
+export const REVIEW_REASONS = getReviewReasons();
+export const REVIEW_REASON_MAP = Object.fromEntries(REVIEW_REASONS.map((r) => [r.id, r.label]));
+
+export const KW_ALT = "TODO|DOING|LATER|NOW|PAUSED|TOREVIEW|HITLIMIT|NEEDOK|QUEUED|ERRORED|DELEGATED|WAITING|WAIT|SUSPENDED|IN-PROGRESS|DONE|CANCELED|CANCELLED|FAILED|YES|NO|MAYBE";
+export const AGENT_KW_RE = /^(TOREVIEW|HITLIMIT|NEEDOK|QUEUED|ERRORED|DELEGATED)$/;
+
+export const KW_STATUS = {
+  TODO: "todo",
+  LATER: "todo",
+  DOING: "doing",
+  NOW: "doing",
+  "IN-PROGRESS": "doing",
+  DONE: "done",
+  YES: "done",
+  PAUSED: "paused",
+  WAITING: "waiting",
+  WAIT: "waiting",
+  MAYBE: "waiting",
+  SUSPENDED: "suspended",
+  TOREVIEW: "toreview",
+  NEEDOK: "needok",
+  ERRORED: "errored",
+  HITLIMIT: "hitlimit",
+  QUEUED: "queued",
+  DELEGATED: "delegated",
+};
+
+export const DECK_STATE_STATUS = {
+  run: "doing",
+  wait: "toreview",
+  "needs-approval": "needok",
+  error: "errored",
+  limit: "hitlimit",
+  queued: "queued",
+};
+
+export const KW_SOUND = {
+  TODO: "TODO",
+  LATER: "TODO",
+  DOING: "DOING",
+  NOW: "DOING",
+  "IN-PROGRESS": "DOING",
+  DONE: "DONE",
+  PAUSED: "PAUSED",
+  TOREVIEW: "WAITING",
+  NEEDOK: "WAITING",
+  ERRORED: "FAILED",
+  HITLIMIT: "SUSPENDED",
+  QUEUED: "SUSPENDED",
+  DELEGATED: "DELEGATED",
+  WAITING: "WAITING",
+  WAIT: "WAITING",
+  SUSPENDED: "SUSPENDED",
+  CANCELED: "CANCELLED",
+  CANCELLED: "CANCELLED",
+  FAILED: "FAILED",
+  YES: "DONE",
+  NO: "CANCELLED",
+  MAYBE: "WAITING",
+};
+
+export const KW_RANK = ["DONE", "FAILED", "CANCELLED", "DELEGATED", "DOING", "SUSPENDED", "WAITING", "PAUSED", "TODO", "CLEAR"];
+
+export function getUpNextMenuGroups() {
+  return [[
+    ["TODO", t("ai.todo_to_do")],
+    ["DOING", t("ai.doing_doing")],
+    ["DONE", t("ai.done_done")],
+    ["PAUSED", t("ai.paused_paused")],
+    ["WAITING", t("ai.waiting_waiting")],
+    ["SUSPENDED", t("ai.suspended_suspended")],
+    ["CANCELLED", t("ai.cancelled_cancelled")],
+  ]];
+}
+export const UP_NEXT_MENU_GROUPS = getUpNextMenuGroups();
+
+export function getUpNextPriorityItems() {
+  return [
+    ["A", t("ai.a_high_mainline")],
+    ["B", t("ai.b_medium")],
+    ["C", t("ai.c_low")],
+    ["", t("ai.clear_priority")],
+  ];
+}
+export const UP_NEXT_PRIORITY_ITEMS = getUpNextPriorityItems();
+
+export const SOUNDS = {
+  TODO: { type: "triangle", notes: [[523, 0.09]] },
+  DOING: { type: "sine", notes: [[523, 0.08], [784, 0.13]] },
+  DONE: { type: "sine", notes: [[392, 0.09], [523, 0.22]], vol: 0.85, attack: 0.03 },
+  PAUSED: { type: "sine", notes: [[587, 0.08], [494, 0.14]], vol: 0.8 },
+  WAITING: { type: "sine", notes: [[494, 0.09], [494, 0.12]], vol: 0.8 },
+  SUSPENDED: { type: "sine", notes: [[392, 0.10], [294, 0.18]], vol: 0.8 },
+  CANCELLED: { type: "square", notes: [[330, 0.08], [247, 0.16]], vol: 0.45 },
+  FAILED: { type: "sawtooth", notes: [[196, 0.10], [147, 0.22]], vol: 0.5 },
+  CLEAR: { type: "triangle", notes: [[440, 0.06]], vol: 0.6 },
+  tick: { type: "triangle", notes: [[880, 0.045]], vol: 0.5 },
+  play: { type: "sine", notes: [[392, 0.07], [523, 0.07], [784, 0.16]] },
+  stop: { type: "sine", notes: [[784, 0.08], [523, 0.20]] },
+  log: { type: "sine", notes: [[523, 0.06], [659, 0.06], [784, 0.14]], vol: 0.8 },
+  moved: { type: "triangle", notes: [[440, 0.05], [349, 0.10]], vol: 0.5, attack: 0.02 },
+  DELEGATED: { type: "sine", notes: [[392, 0.05], [587, 0.12]], vol: 0.6, attack: 0.02 },
+};
+
+export const SOUND_VOLUME = 0.10;
+
+export function refreshLocalizedConstants() {
+  DEFAULTS.folder = t("config.journal");
+  DEFAULTS.widgetPlan = t("config.plan_md");
+  SCHEDULE_PRESETS.splice(0, SCHEDULE_PRESETS.length, ...getSchedulePresets());
+  const nextColors = getColors();
+  for (const k of Object.keys(COLORS)) delete COLORS[k];
+  Object.assign(COLORS, nextColors);
+  const nextReasons = getReviewReasons();
+  REVIEW_REASONS.splice(0, REVIEW_REASONS.length, ...nextReasons);
+  for (const k of Object.keys(REVIEW_REASON_MAP)) delete REVIEW_REASON_MAP[k];
+  for (const r of REVIEW_REASONS) REVIEW_REASON_MAP[r.id] = r.label;
+  UP_NEXT_MENU_GROUPS.splice(0, UP_NEXT_MENU_GROUPS.length, ...getUpNextMenuGroups());
+  UP_NEXT_PRIORITY_ITEMS.splice(0, UP_NEXT_PRIORITY_ITEMS.length, ...getUpNextPriorityItems());
+}

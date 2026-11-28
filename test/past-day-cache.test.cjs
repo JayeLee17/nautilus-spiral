@@ -1,66 +1,13 @@
 const assert = require('node:assert/strict');
-const fs = require('node:fs');
-const vm = require('node:vm');
-const path = require('node:path');
+const { DEFAULT_SOURCE, loadBuiltBundle, makeMoment: baseMakeMoment } = require('./helpers.cjs');
 
-const VAULT_MAIN = '/Users/chenchen/Library/Mobile Documents/iCloud~md~obsidian/Documents/马自立/.obsidian/plugins/nautilus-spiral/main.js';
-const source = process.argv[2] || (fs.existsSync(VAULT_MAIN) ? VAULT_MAIN : path.join(__dirname, '..', 'main.js'));
-
-function makeMoment(ymd) {
-  const [y, m, d] = ymd.split('-').map(Number);
-  const base = new Date(y, m - 1, d, 12, 0, 0);
-  const api = {
-    format(fmt) {
-      const yy = String(base.getFullYear());
-      const mm = String(base.getMonth() + 1).padStart(2, '0');
-      const dd = String(base.getDate()).padStart(2, '0');
-      if (fmt === 'YYYY-MM-DD') return `${yy}-${mm}-${dd}`;
-      if (fmt === 'YYYY_MM_DD') return `${yy}_${mm}_${dd}`;
-      return `${yy}-${mm}-${dd}`;
-    },
-    clone() { return makeMoment(api.format('YYYY-MM-DD')); },
-    add(n) {
-      const next = new Date(base.getTime() + n * 86400000);
-      const yy = next.getFullYear();
-      const mm = String(next.getMonth() + 1).padStart(2, '0');
-      const dd = String(next.getDate()).padStart(2, '0');
-      return makeMoment(`${yy}-${mm}-${dd}`);
-    },
-    hours() { return 12; },
-    minutes() { return 0; },
-    isValid() { return true; },
-  };
-  return api;
-}
-
-const OB = {
-  Plugin: class {},
-  ItemView: class {},
-  PluginSettingTab: class {},
-  Modal: class {},
-  FuzzySuggestModal: class {},
-  TFile: class TFile { constructor(p) { this.path = p; } },
-  Notice: class {},
-  Platform: { isDesktopApp: true, isMacOS: true },
-  getLanguage: () => 'zh',
-  moment: (input) => makeMoment(input || '2026-11-22'),
-};
-
-const ctx = {
-  require: (id) => (id === 'obsidian' ? OB : require(id)),
-  module: { exports: {} },
-  console,
-  process,
-  Buffer,
-  setTimeout,
-  clearTimeout,
-  window: { setTimeout, clearTimeout, setInterval, clearInterval },
-};
-vm.createContext(ctx);
-const code = fs.readFileSync(source, 'utf8') + '\nmodule.exports.__test = { isPastDate, pastDayComputeSig, pastDayRenderSig, SpiralPlugin: module.exports, SpiralView };';
-vm.runInContext(code, ctx, { filename: source });
-
-const { isPastDate, pastDayComputeSig, pastDayRenderSig, SpiralPlugin } = ctx.module.exports.__test;
+const makeMoment = (ymd) => baseMakeMoment(ymd || '2026-11-22');
+const { Plugin: SpiralPlugin, core } = loadBuiltBundle(DEFAULT_SOURCE, {
+  lang: 'zh',
+  obOverrides: { moment: (input) => makeMoment(input) },
+  extraGlobals: { window: { setTimeout, clearTimeout, setInterval, clearInterval } },
+});
+const { isPastDate, pastDayComputeSig, pastDayRenderSig } = core;
 
 (async () => {
   // 1. isPastDate boundary

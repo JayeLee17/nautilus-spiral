@@ -1,0 +1,481 @@
+import { isZh, t } from "../../i18n/index.js";
+import { AI_AGENTS } from "../../core/constants.js";
+import { aiAgentColor, aiAgentName, aiPick, dayAgentKeys, fmtTok } from "../../core/ai-core.js";
+import { canonKw, isReviewItem } from "../../core/journal.js";
+import { calibratedEstimate } from "../../core/review.js";
+import { dayReview, formatTaskDur, formatTaskTip, isAutoTask } from "../../core/schedule.js";
+import { clockDay, clockRange, dur, signed, workKey } from "../../core/time.js";
+import { appendPriorityBadge } from "../../editor/priority-dom.js";
+import { isVaultFile } from "../../host/obsidian-guards.js";
+import { AiSessionsModal } from "../modals/ai-sessions-modal.js";
+import { handleItemActivateClick } from "./menus.js";
+
+/**
+ * Render the mainline, fixed events, Up Next, overflow, parked, orphaned, and completed sections.
+ */
+export function renderTaskSectionsInto({
+  list,
+  insertBeforeNode = null,
+  view,
+  plugin,
+  file,
+  dayKey,
+  items,
+  orphans,
+  plan: curPlan,
+  M,
+  autoKeys,
+  journalLines,
+  playing,
+  dayRel,
+  agentDeck,
+  aiOf,
+  aiName,
+  deckStateOf,
+  link,
+  rv,
+  statusCls,
+}) {
+  const placeInList = (el) => {
+    if (insertBeforeNode) list.insertBefore(el, insertBeforeNode);
+    return el;
+  };
+  const section = (title, rows) => {
+    if (!rows.length) return;
+    placeInList(list.createDiv({ cls: "naut-sec", text: title }));
+    for (const r of rows) {
+      const kwCls = statusCls(r.item, "is-kw-", deckStateOf(r.item));
+      const row = placeInList(list.createDiv({ cls: `naut-row ${r.cls}${kwCls}${r.upNext ? " is-upnext" : ""}` }));
+      if (!playing) link(r.item, row);
+      if (r.item.cal && r.item.cal.color) row.style.borderLeftColor = r.item.cal.color;
+      if (r.upNext) {
+        const curKw = canonKw(r.item.kw);
+        const parentPrefix = r.item.inheritedFrom != null
+          ? t("spiral.controlled_by_parent_tpl", { v0: r.item.inheritedLabel })
+          : "";
+        const dotTip = parentPrefix + (curKw === "DONE"
+          ? t("spiral.click_suspended_click_again_to")
+          : curKw === "SUSPENDED"
+            ? t("spiral.click_restore_original_state_right")
+            : t("spiral.click_done_suspended_original_right"));
+        const dot = row.createSpan({
+          cls: "naut-st-dot",
+          text: curKw === "DONE" ? "✓" : curKw === "SUSPENDED" ? "⏸" : "●",
+        });
+        dot.addEventListener("mouseenter", () => view._showDotTip(dot, dotTip));
+        dot.addEventListener("mouseleave", () => view._hideDotTip());
+        dot.onclick = (e) => {
+          e.stopPropagation();
+          view._hideDotTip();
+          view.cycleUpNext(file, dayKey, r.item, r.upNextIdx);
+        };
+      }
+      row.createSpan({ cls: "naut-time", text: r.time });
+      const labelEl = row.createSpan({
+        cls: "naut-label",
+        attr: r.item.cal
+          ? {
+            title: t("spiral.calendar_tpl", {
+              v0: r.item.cal.calendar,
+              v1: r.item.cal.location ? " · " + r.item.cal.location : "",
+            }),
+          }
+          : {},
+      });
+      if (r.item.paused) labelEl.appendText("⏸ ");
+      if (r.item.priority) appendPriorityBadge(labelEl, r.item.priority);
+      else if (r.item.mainA && !r.inMain) labelEl.appendText("🎯 ");
+      if (r.item.cal) labelEl.appendText("📅 ");
+      labelEl.appendText(r.item.label);
+      if (r.item.mirror?.path) {
+        labelEl.createSpan({
+          cls: "naut-mirror-tag",
+          text: "↗",
+          attr: { title: t("spiral.mirrored_from_click_to_open_tpl", { v0: r.item.mirror.path }) },
+        });
+      }
+      const sess = !agentDeck ? aiOf(r.item) : [];
+      if (sess.length) {
+        const rel = sess.filter((x) => x.related).length;
+        const badge = row.createSpan({
+          cls: "naut-ai-badge" + (rel ? "" : " is-weak"),
+          text: `🤖${rel || sess.length}`,
+          attr: {
+            title: t("spiral.agents_during_this_task_click_tpl", {
+              v0: sess.map((x) => (x.related
+                ? `· ${aiName(x)}（${dur(x.overlap)}）`
+                : isZh() ? `  （同时段）${aiName(x)}（${dur(x.overlap)}）` : `  (same time) ${aiName(x)} (${dur(x.overlap)})`)).join("\n"),
+            }),
+          },
+        });
+        badge.onclick = (e) => {
+          e.stopPropagation();
+          new AiSessionsModal(plugin, t("spiral.agent_sessions_during_tpl", { v0: r.item.label }), [{ list: sess }]).open();
+        };
+      }
+      row.createSpan({ cls: "naut-dur", text: r.dur, attr: r.tip ? { title: r.tip } : {} });
+      const pStep = Number(plugin.settings.progressStep) || 25;
+      row.onclick = (e) => handleItemActivateClick(e, { item: r.item, view, plugin, file, dayKey, autoKeys, pStep, playing });
+      if (r.upNext || r.canMenu) {
+        const prioLine = r.item.inheritedFrom != null ? r.item.inheritedFrom : r.item.line;
+        const curPrio = r.item.inheritedFrom != null
+          ? r.taskPriority(journalLines[prioLine])
+          : (r.item.priority || r.taskPriority(journalLines[prioLine]));
+        row.oncontextmenu = (e) => view.openUpNextMenu(e, file, dayKey, r.item, curPrio);
+      } else if (r.canEventMenu) {
+        row.oncontextmenu = (e) => view.openEventMenu(e, file, dayKey, r.item);
+      }
+    }
+  };
+
+  const durText = (tk) => formatTaskDur(tk, autoKeys);
+  const rvCatMap = rv?.catMap || null;
+  const tipOf = (tk) => {
+    const base = formatTaskTip(tk, autoKeys);
+    if (!rvCatMap || !tk || tk.state === "done" || tk.kind !== "task" || isAutoTask(tk, autoKeys)) return base;
+    const calEst = calibratedEstimate(journalLines[tk.line] || "", tk.dur, rvCatMap);
+    if (!calEst) return base;
+    const note = t("spiral.history_for_tpl", { v0: calEst.cat, v1: dur(calEst.calibratedMin), v2: calEst.ratio.toFixed(1) });
+    return base ? `${base}\n${note}` : note;
+  };
+
+  if (M.blocks.length) {
+    const rows = [];
+    for (const tk of M.tasks) {
+      const it = items.find((i) => i.line === tk.line);
+      if (!it) {
+        rows.push({
+          item: { line: tk.line, label: tk.label, kind: "task", state: tk.state, priority: "A", segs: [] },
+          inMain: true,
+          cls: "is-main" + (tk.state === "failed" ? " is-over" : tk.state === "done" ? " is-done" : ""),
+          time: tk.state === "failed"
+            ? t("spiral.failed")
+            : tk.state === "done"
+              ? "✓"
+              : tk.state === "doing"
+                ? t("spiral.doing")
+                : t("spiral.handed_to_ai"),
+          dur: "",
+          taskPriority: view._taskPriority,
+        });
+        continue;
+      }
+      const q = it.kind === "task" && it.state === "open" ? it : null;
+      const live = q && it.doing && dayRel === 0;
+      const time = tk.state === "done"
+        ? "✓" + (it.doneAt != null ? " " + clockDay(it.doneAt) : "")
+        : it.kind === "event"
+          ? clockDay(it.start)
+          : live
+            ? t("spiral.doing")
+            : q && q.suspended
+              ? "💤"
+              : q && q.container
+                ? t("spiral.in_steps")
+                : q && q.segments && q.segments.length > q.workedN
+                  ? clockDay(q.segments[q.workedN][0])
+                  : dayRel < 0
+                    ? t("spiral.unfinished")
+                    : t("spiral.won_t_fit");
+      rows.push({
+        item: it,
+        inMain: true,
+        canMenu: !playing && it.kind === "task" && it.state === "open" && !it.container && it.line != null,
+        cls: "is-main" + (tk.state === "done" ? " is-done" : "") + (live ? " is-doing" : "") + (time === t("spiral.won_t_fit") || time === t("spiral.unfinished") ? " is-over" : ""),
+        time,
+        dur: tk.state === "done" ? dur(it.dur) : q ? durText(q) : dur(it.end - it.start),
+        tip: q ? tipOf(q) : "",
+        taskPriority: view._taskPriority,
+      });
+    }
+    section(t("spiral.mainline_1_tpl", { v0: M.done, v1: M.total, v2: Math.round((M.done / M.total) * 100) }), rows);
+  }
+
+  const events = items.filter((i) => i.kind === "event").sort((a, b) => a.start - b.start);
+  section(t("config.fixed_events"), events.map((e) => ({
+    item: e,
+    canEventMenu: !playing,
+    cls: e.state === "done" ? "is-done" : "is-event",
+    time: clockRange(e.start, e.end),
+    dur: dur(e.end - e.start),
+  })));
+
+  const placed = curPlan.queue
+    .filter((tk) => tk.segments.length > tk.workedN)
+    .sort((a, b) => a.segments[a.workedN][0] - b.segments[b.workedN][0]);
+  const upNextRows = placed.map((tk) => ({
+    item: tk,
+    cls: (tk.mainA ? "is-main" : tk.prio ? "is-prio" : "is-task") + (tk.doing && dayRel === 0 ? " is-doing" : ""),
+    time: tk.doing && dayRel === 0 ? t("spiral.doing") : clockDay(tk.segments[tk.workedN][0]) + (tk.overflow ? t("spiral.on") : ""),
+    dur: durText(tk),
+    tip: tipOf(tk),
+    upNext: !playing,
+    taskPriority: view._taskPriority,
+  }));
+
+  const hold = view._upNextHold?.get(dayKey);
+  if (hold && hold.size && !playing) {
+    const seen = new Set();
+    for (const tk of placed) { seen.add(tk.line); if (tk.inheritedFrom != null) seen.add(tk.inheritedFrom); }
+    const extras = [];
+    for (const [ln, rec] of [...hold.entries()]) {
+      if (seen.has(ln)) { hold.delete(ln); continue; }
+      const it = items.find((i) => i.line === ln && i.kind === "task");
+      const curKw = canonKw(it?.kw);
+      if (!it || (rec.key && workKey(it.label) !== rec.key) || (curKw !== "DONE" && curKw !== "SUSPENDED")) {
+        hold.delete(ln);
+        continue;
+      }
+      extras.push({
+        idx: rec.idx ?? upNextRows.length,
+        row: {
+          item: it,
+          cls: curKw === "DONE" ? "is-done" : "is-susp",
+          time: curKw === "DONE" ? (it.doneAt != null ? `✓ ${clockDay(it.doneAt)}` : "✓") : "💤",
+          dur: dur(it.dur),
+          upNext: true,
+          taskPriority: view._taskPriority,
+        },
+      });
+    }
+    extras.sort((a, b) => a.idx - b.idx);
+    for (const ex of extras) upNextRows.splice(Math.min(ex.idx, upNextRows.length), 0, ex.row);
+  }
+  upNextRows.forEach((r, idx) => { r.upNextIdx = idx; });
+  section(t("modals.up_next"), upNextRows);
+
+  const over = curPlan.queue.filter((tk) => tk.overflow);
+  section(
+    dayRel < 0 ? t("spiral.unfinished") : t("spiral.won_t_fit"),
+    over.map((tk) => ({
+      item: tk,
+      canMenu: !playing && dayRel >= 0,
+      cls: "is-over",
+      time: "—",
+      dur: !isAutoTask(tk, autoKeys) && tk.segments.length > tk.workedN ? t("spiral.short_tpl", { v0: dur(tk.overflow) }) : durText(tk),
+      tip: tipOf(tk),
+      taskPriority: view._taskPriority,
+    })),
+  );
+  section(t("spiral.parked"), curPlan.suspended.map((tk) => ({
+    item: tk,
+    canMenu: !playing,
+    cls: "is-susp",
+    time: "💤",
+    dur: durText(tk),
+    tip: tipOf(tk),
+    taskPriority: view._taskPriority,
+  })));
+  section(t("spiral.worked_on_moved_away"), orphans.filter((o) => o.segs.length).map((o) => ({
+    item: o,
+    cls: "is-done",
+    time: clockRange(o.segs[0][0], o.segs.at(-1)[1]),
+    dur: dur(o.segs.reduce((n, [a, b]) => n + b - a, 0)),
+  })));
+  const doneTasks = items.filter((i) => i.kind === "task" && i.state === "done").sort((a, b) => (a.doneAt ?? 1e9) - (b.doneAt ?? 1e9));
+  section(t("spiral.done_tpl", { v0: doneTasks.length }), doneTasks.map((tk) => ({
+    item: tk,
+    cls: isReviewItem(tk) ? "is-done is-review" : "is-done",
+    time: tk.actual ? clockRange(tk.actual[0], tk.actual[1]) : tk.doneAt != null ? clockDay(tk.doneAt) : "—",
+    dur: !tk.actual && !isReviewItem(tk) && tk.spentToday > 0 ? dur(tk.spentToday) : dur(tk.dur),
+  })));
+}
+
+export function renderAiSummary({ list, plugin, store, date, ai }) {
+  const cfg = plugin.settings;
+  const catalog = store?.agents || plugin._deckAgentCatalog || null;
+  list.createDiv({ cls: "naut-sec naut-sec-ai", text: t("spiral.agents") });
+  if (ai) {
+    const rows = Object.entries(ai.proj || {})
+      .filter(([, p]) => p.out >= 1000 || p.min >= 2)
+      .sort((a, b) => b[1].out - a[1].out)
+      .slice(0, 5);
+    for (const [name, p] of rows) {
+      const main = Object.entries(p.agents || {}).sort((a, b) => b[1] - a[1])[0];
+      const mainId = main ? main[0] : "claude";
+      const row = list.createDiv({
+        cls: `naut-row naut-ai-row ${AI_AGENTS[mainId] ? `naut-by-${mainId}` : ""}`,
+        attr: main && Object.keys(p.agents).length > 1
+          ? { title: Object.entries(p.agents).map(([k, m]) => `${aiAgentName(k, catalog)} ${dur(m)}`).join(" · ") }
+          : {},
+      });
+      if (!AI_AGENTS[mainId]) row.style.setProperty("--naut-ai", aiAgentColor(mainId, catalog));
+      row.createSpan({ cls: "naut-time", text: dur(p.min) });
+      row.createSpan({ cls: "naut-label", text: name });
+      row.createSpan({ cls: "naut-dur", text: fmtTok(p.out) });
+      row.onclick = () => {
+        const sess = (ai.list || [])
+          .filter((x) => x.dir === name && x.segs && x.segs.length)
+          .sort((x, y) => y.min - x.min)
+          .map((x) => ({ ...x, related: true, stopped: true, lastAt: x.segs[x.segs.length - 1][1] }));
+        if (sess.length) {
+          new AiSessionsModal(plugin, t("spiral.agent_sessions_for_this_day_tpl", { v0: name }), [{ list: sess }]).open();
+        }
+      };
+    }
+  }
+  const days = [];
+  for (let i = 6; i >= 0; i--) {
+    const d = date.clone().subtract(i, "days");
+    days.push({ d, s: aiPick(store?.days?.[d.format(cfg.format)], cfg) });
+  }
+  const max = Math.max(60, ...days.map((x) => (x.s ? x.s.wall : 0)));
+  const had = days.filter((x) => x.s);
+  const week = list.createDiv({ cls: "naut-ai-week" });
+  for (const { d, s } of days) {
+    const dateLbl = d.format(t("spiral.m_d_ddd"));
+    const title = s
+      ? t("spiral.agents_hours_output_prompts_tpl", {
+        v0: dateLbl,
+        v1: dur(s.wall),
+        v2: dur(s.agent),
+        v3: fmtTok(s.out),
+        v4: s.prompts,
+      })
+      : t("spiral.no_agents_tpl", { v0: dateLbl });
+    const col = week.createDiv({ cls: "naut-ai-col" + (d.isSame(date, "day") ? " is-cur" : ""), attr: { title } });
+    const bar = col.createDiv({ cls: "naut-ai-bar", attr: { style: `height:${s ? Math.max(2, (s.wall / max) * 100) : 0}%` } });
+    const parts = !s ? [] : s.by ? dayAgentKeys(s).filter((k) => s.by[k] && s.by[k].wall).map((k) => [k, s.by[k].wall]) : [["claude", 1]];
+    for (const [k, w] of parts) {
+      const part = bar.createDiv({ cls: `naut-ai-part ${AI_AGENTS[k] ? `naut-bg-${k}` : ""}`, attr: { style: `flex-grow:${w}` } });
+      if (!AI_AGENTS[k]) part.style.background = aiAgentColor(k, catalog);
+    }
+    col.createDiv({ cls: "naut-ai-day", text: d.format("dd") });
+  }
+  const sum = (k) => had.reduce((n, x) => n + x.s[k], 0);
+  list.createDiv({
+    cls: "naut-proj-note",
+    text: had.length
+      ? t("spiral.last_7_days_used_on_tpl", { v0: had.length, v1: dur(sum("wall")), v2: fmtTok(sum("out")), v3: dur(sum("wall") / 7) })
+      : t("spiral.no_agent_sessions_in_the"),
+  });
+}
+
+export function renderDayReviewSection({ list, view, plugin, items, file, dayKey, live }) {
+  const cfg = plugin.settings;
+  const r = dayReview(items, cfg, { live, auto: plugin.autoKeys(dayKey) });
+  if (!r.rows.length) return;
+  const s = r.summary;
+  const open = cfg.dayReviewFolded === false;
+  const head = list.createDiv({
+    cls: "naut-sec naut-proj-head naut-dayrev-head",
+    text: t("spiral.review_done_tpl", {
+      v0: open ? "▾" : "▸",
+      v1: live ? t("spiral.review_scope_live") : t("spiral.review_scope_day"),
+      v2: s.completedCount,
+      v3: s.totalCount,
+      v4: s.comparedCount ? t("spiral.off_by_prefix_tpl", { v0: signed(s.varianceMinutes) }) : "",
+    }),
+  });
+  head.onclick = () => { cfg.dayReviewFolded = open; plugin.saveSoon(); view.render(); };
+  if (!open) return;
+
+  list.createDiv({
+    cls: "naut-proj-note",
+    text: s.comparedCount
+      ? t("spiral.compared_estimated_actual_off_by_tpl", {
+        v0: s.comparedCount,
+        v1: dur(s.plannedMinutes),
+        v2: dur(s.actualMinutes),
+        v3: signed(s.varianceMinutes),
+      })
+      : t("spiral.nothing_to_compare_yet_only"),
+    attr: { title: t("spiral.off_by_actual_estimate_counting") },
+  });
+  const NAME = {
+    compared: t("spiral.compared"),
+    live: t("spiral.doing"),
+    paused: t("spiral.paused"),
+    "not-tracked": t("spiral.not_timed"),
+    "not-started": t("spiral.not_started"),
+    "no-estimate": t("spiral.no_estimate"),
+  };
+  for (const x of r.rows) {
+    const row = list.createDiv({ cls: `naut-row naut-dayrev is-${x.state}` + (x.varianceMinutes > 0 ? " is-over-est" : "") });
+    row.createSpan({ cls: "naut-time", text: x.state === "compared" ? signed(x.varianceMinutes) : NAME[x.state] });
+    row.createSpan({ cls: "naut-label", text: x.label });
+    row.createSpan({
+      cls: "naut-dur",
+      text: [
+        x.plannedMinutes != null ? t("spiral.est_tpl", { v0: dur(x.plannedMinutes) }) : "",
+        x.actualMinutes > 0 ? t("spiral.actual_tpl", { v0: dur(x.actualMinutes) }) : x.state === "not-tracked" ? t("spiral.not_timed") : "",
+      ].filter(Boolean).join(" · "),
+    });
+    row.onclick = () => plugin.openItem(file, x.item);
+  }
+}
+
+export function renderReviewSection({ list, view, plugin }) {
+  const r = plugin.reviewData();
+  if (!r || !r.n) return;
+  const cfg = plugin.settings;
+  const open = !cfg.reviewFolded;
+  const head = list.createDiv({
+    cls: "naut-sec naut-proj-head naut-review-head",
+    text: t("spiral.estimate_vs_actual_last_days_tpl", { v0: open ? "▾" : "▸", v1: r.days }),
+  });
+  head.onclick = () => { cfg.reviewFolded = open; plugin.saveSoon(); view.render(); };
+  if (!open) return;
+
+  const how = (x) => (Math.abs(x - 1) < 0.05
+    ? t("spiral.about_right")
+    : `${x > 1 ? t("spiral.over_1") : t("spiral.under")} ${Math.round(Math.abs(x - 1) * 100)}%`);
+  list.createDiv({
+    cls: "naut-proj-note",
+    text: t("spiral.tasks_estimated_actual_overall_tpl", { v0: r.n, v1: dur(r.sumE), v2: dur(r.sumA), v3: how(r.ratio) }),
+  });
+  list.createDiv({
+    cls: "naut-proj-note",
+    text: t("spiral.underestimated_overestimated_close_within_20_tpl", {
+      v0: r.over,
+      v1: r.under,
+      v2: r.n - r.over - r.under,
+      v3: r.median.toFixed(1),
+    }),
+    attr: { title: t("spiral.only_tasks_that_are_done") },
+  });
+  const row = (time, label, durText, tip, onclick) => {
+    const el = list.createDiv({ cls: "naut-row naut-review-row" });
+    el.createSpan({ cls: "naut-time", text: time });
+    el.createSpan({ cls: "naut-label", text: label });
+    el.createSpan({ cls: "naut-dur", text: durText, attr: tip ? { title: tip } : {} });
+    if (onclick) el.onclick = onclick;
+  };
+  if (r.cats.length) list.createDiv({ cls: "naut-proj-note", text: t("spiral.by_tag_link") });
+  for (const c of r.cats) {
+    row(
+      `×${c.ratio.toFixed(1)}`,
+      c.cat,
+      t("spiral.tasks_tpl", { v0: c.n }),
+      t("spiral.est_actual_tpl", { v0: dur(c.e), v1: dur(c.a), v2: how(c.ratio) }),
+    );
+  }
+  const openReviewTarget = (w) => () => {
+    const f = view.app.vault.getAbstractFileByPath(w.path);
+    if (isVaultFile(f)) plugin.openLine(f, w.line);
+  };
+  if (r.worst.length) list.createDiv({ cls: "naut-proj-note", text: t("spiral.most_underestimated") });
+  for (const w of r.worst) {
+    row(
+      `×${(w.actual / w.est).toFixed(1)}`,
+      w.label,
+      `${dur(w.est)}→${dur(w.actual)}`,
+      t("spiral.estimated_actual_tpl", { v0: w.day, v1: dur(w.est), v2: dur(w.actual) }),
+      openReviewTarget(w),
+    );
+  }
+  if (r.worstUnder?.length) {
+    list.createDiv({ cls: "naut-proj-note", text: t("spiral.most_overestimated") });
+    for (const w of r.worstUnder) {
+      row(
+        `×${(w.actual / w.est).toFixed(1)}`,
+        w.label,
+        `${dur(w.est)}→${dur(w.actual)}`,
+        t("spiral.estimated_actual_tpl", { v0: w.day, v1: dur(w.est), v2: dur(w.actual) }),
+        openReviewTarget(w),
+      );
+    }
+  }
+  const openFull = list.createEl("button", { cls: "naut-rev-linkbtn", text: t("spiral.open_full_day_week_month") });
+  openFull.onclick = () => plugin.openReviewView({ mode: "week", offset: 0 });
+}

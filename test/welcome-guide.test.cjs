@@ -1,113 +1,51 @@
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
-const vm = require('node:vm');
 const path = require('node:path');
+const vm = require('node:vm');
+const { DEFAULT_SOURCE, loadBuiltBundle, makeMoment: baseMakeMoment, makeMockEl } = require('./helpers.cjs');
 
-const source = process.argv[2] || path.join(__dirname, '..', 'main.js');
+const source = DEFAULT_SOURCE;
 const code = fs.readFileSync(source, 'utf8');
-
-function makeMoment(input, fmt) {
-  let d;
-  if (typeof input === 'string') {
-    const m = /^(\d{4})[-_](\d{2})[-_](\d{2})$/.exec(input);
-    d = m ? new Date(+m[1], +m[2] - 1, +m[3], 12, 0, 0) : new Date(input);
-  } else {
-    d = input ? new Date(input) : new Date(2026, 10, 28, 15, 0, 0);
-  }
-  const pad2 = (n) => String(n).padStart(2, '0');
-  const api = {
-    format(f = 'YYYY_MM_DD') {
-      if (f === 'HH:mm') return `${pad2(d.getHours())}:${pad2(d.getMinutes())}`;
-      if (f === 'YYYY-MM-DD') return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
-      return `${d.getFullYear()}_${pad2(d.getMonth() + 1)}_${pad2(d.getDate())}`;
-    },
-    hours: () => d.getHours(),
-    minutes: () => d.getMinutes(),
-    isValid: () => !Number.isNaN(d.getTime()),
-    clone() { return makeMoment(new Date(d.getTime()), fmt); },
-    subtract(n) { return makeMoment(new Date(d.getTime() - n * 86400000), fmt); },
-    startOf() { return makeMoment(new Date(d.getFullYear(), d.getMonth(), d.getDate(), 0, 0, 0), fmt); },
-    diff(other) {
-      const a = new Date(d.getFullYear(), d.getMonth(), d.getDate());
-      const b = new Date(other.year ? other.year() : d.getFullYear(), other.month ? other.month() : d.getMonth(), other.date ? other.date() : d.getDate());
-      return Math.round((a - b) / 86400000);
-    },
-    year: () => d.getFullYear(),
-    month: () => d.getMonth(),
-    date: () => d.getDate(),
-  };
-  return api;
-}
+const makeMoment = (input, fmt) => baseMakeMoment(input, fmt, { defaultDate: new Date(2026, 10, 28, 15, 0, 0) });
 
 function loadPluginHarness({ lang = 'zh' } = {}) {
   const scheduledTimeouts = [];
-  const TFile = class TFile {
-    constructor(filePath) {
-      this.path = filePath;
-      this.basename = path.basename(filePath, '.md');
-      this.extension = path.extname(filePath).slice(1);
-      this.stat = { mtime: Date.now() };
-    }
-  };
-  const OB = {
-    Plugin: class Plugin {
-      constructor() {
-        this.manifest = { id: 'nautilus-spiral', version: '2.6.19', dir: '.obsidian/plugins/nautilus-spiral' };
-        this.commands = [];
-      }
-      addCommand(cmd) { this.commands.push(cmd); return cmd; }
-      registerView() {}
-      registerMarkdownCodeBlockProcessor() {}
-      addRibbonIcon() {}
-      registerInterval() {}
-      registerObsidianProtocolHandler() {}
-      addSettingTab() {}
-      registerEvent() {}
-      registerEditorExtension() {}
-      registerMarkdownPostProcessor() {}
-      register() {}
-    },
-    ItemView: class {},
-    PluginSettingTab: class {},
-    Modal: class { constructor() { this.modalEl = {}; this.contentEl = {}; } open() {} close() {} },
-    FuzzySuggestModal: class {},
-    MarkdownView: class {},
-    MarkdownRenderChild: class {},
-    setIcon: () => {},
-    Notice: class {},
-    TFile,
-    Platform: { isMacOS: true, isDesktopApp: true },
-    getLanguage: () => lang,
-    moment: (input, fmt) => makeMoment(input, fmt),
-    debounce: (fn) => { const f = (...args) => fn(...args); f.cancel = () => {}; return f; },
-  };
   const doc = { body: { style: { setProperty() {}, removeProperty() {} }, querySelectorAll: () => [] } };
-  const ctx = {
-    require: (id) => {
-      if (id === 'obsidian') return OB;
-      if (id === '@codemirror/view') return { EditorView: { updateListener: { of: () => ({}) } }, ViewPlugin: { fromClass: () => ({}) }, Decoration: {}, WidgetType: class {} };
-      if (id === '@codemirror/state') return { RangeSetBuilder: class {} };
-      return require(id);
+  const { Plugin, OB } = loadBuiltBundle(source, {
+    lang,
+    defaultDate: new Date(2026, 10, 28, 15, 0, 0),
+    obOverrides: {
+      Plugin: class Plugin {
+        constructor() {
+          this.manifest = { id: 'nautilus-spiral', version: '2.6.19', dir: '.obsidian/plugins/nautilus-spiral' };
+          this.commands = [];
+        }
+        addCommand(cmd) { this.commands.push(cmd); return cmd; }
+        registerView() {}
+        registerMarkdownCodeBlockProcessor() {}
+        addRibbonIcon() {}
+        registerInterval() {}
+        registerObsidianProtocolHandler() {}
+        addSettingTab() {}
+        registerEvent() {}
+        registerEditorExtension() {}
+        registerMarkdownPostProcessor() {}
+        register() {}
+      },
     },
-    module: { exports: {} },
-    console,
-    process,
-    Buffer,
-    Date,
-    window: {
+    extraGlobals: {
+      window: {
+        document: doc,
+        MutationObserver: class { observe() {} disconnect() {} },
+        setTimeout: (fn, ms) => { scheduledTimeouts.push({ fn, ms }); return scheduledTimeouts.length; },
+        clearTimeout: () => {},
+        setInterval: () => 1,
+        clearInterval: () => {},
+      },
       document: doc,
-      MutationObserver: class { observe() {} disconnect() {} },
-      setTimeout: (fn, ms) => { scheduledTimeouts.push({ fn, ms }); return scheduledTimeouts.length; },
-      clearTimeout: () => {},
-      setInterval: () => 1,
-      clearInterval: () => {},
     },
-    document: doc,
-    setTimeout,
-    clearTimeout,
-  };
-  vm.runInNewContext(code, ctx, { filename: source });
-  return { Plugin: ctx.module.exports, TFile, scheduledTimeouts };
+  });
+  return { Plugin, TFile: OB.TFile, scheduledTimeouts };
 }
 
 function makeFakeApp({ TFile, initialFiles = {} } = {}) {

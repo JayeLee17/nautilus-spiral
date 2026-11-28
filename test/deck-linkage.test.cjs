@@ -1,35 +1,20 @@
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
-const vm = require('node:vm');
 const path = require('node:path');
+const { DEFAULT_SOURCE, loadBuiltBundle } = require('./helpers.cjs');
 
-const source = process.argv[2] || path.join(__dirname, '..', 'main.js');
+const source = DEFAULT_SOURCE;
 const cssPath = path.join(path.dirname(source), 'styles.css');
-const OB = {
-  Plugin: class {},
-  ItemView: class {},
-  PluginSettingTab: class {},
-  Modal: class {},
-  FuzzySuggestModal: class {},
-  TFile: class {},
-  getLanguage: () => 'zh',
-  moment: (key, format) => ({
-    isValid: () => format === 'YYYY-MM-DD' && /^\d{4}-\d{2}-\d{2}$/.test(key),
-    format: () => key.replaceAll('-', '_'),
-  }),
-};
-const ctx = {
-  require: (id) => (id === 'obsidian' ? OB : require(id)),
-  module: { exports: {} },
-  console,
-  process,
-  Buffer,
-  setTimeout,
-  clearTimeout,
-};
-vm.runInNewContext(fs.readFileSync(source, 'utf8') + '\nmodule.exports.TestSessionsModal = AiSessionsModal; module.exports.testProjectAiDay = projectAiDay;', ctx, { filename: source });
-const Plugin = ctx.module.exports;
-const { DEFAULTS, parseJournal, mainOf, markMain, applyWork, dayReview, schedule, taskStatus, statusCls, toKeyword, taskPriority, toPriority, cycleUpNextStatus, UP_NEXT_MENU_GROUPS, UP_NEXT_PRIORITY_ITEMS } = Plugin.core;
+const { Plugin, core } = loadBuiltBundle(source, {
+  lang: 'zh',
+  obOverrides: {
+    moment: (key, format) => ({
+      isValid: () => format === 'YYYY-MM-DD' && /^\d{4}-\d{2}-\d{2}$/.test(key),
+      format: () => String(key || '').replaceAll('-', '_'),
+    }),
+  },
+});
+const { DEFAULTS, parseJournal, mainOf, markMain, applyWork, dayReview, schedule, taskStatus, statusCls, toKeyword, taskPriority, toPriority, cycleUpNextStatus, UP_NEXT_MENU_GROUPS, UP_NEXT_PRIORITY_ITEMS, AiSessionsModal, projectAiDay } = core;
 
 {
   const p = Object.create(Plugin.prototype);
@@ -54,7 +39,7 @@ const { DEFAULTS, parseJournal, mainOf, markMain, applyWork, dayReview, schedule
     buttons.push(button);
     return button;
   } };
-  const modal = new Plugin.TestSessionsModal(p, '验收', []);
+  const modal = new AiSessionsModal(p, '验收', []);
   modal.close = () => {};
   modal.session(node, { sid: '11111111-2222-4333-8444-555555555555', agent: 'codex', app: 'Codex Desktop' });
   const primary = buttons.find(button => button.text === '打开会话');
@@ -69,7 +54,7 @@ const { DEFAULTS, parseJournal, mainOf, markMain, applyWork, dayReview, schedule
   assert.equal(p.journalKey({path:'日记/2026/11/20.md'}), '2026/11/20');
   const row = { segs:[[120,135]], wall:15, out:20 };
   const day = { ...row, by:{codex:row}, list:[row] };
-  const projected = Plugin.testProjectAiDay(day, {...p.settings, dayCutoff:0});
+  const projected = projectAiDay(day, {...p.settings, dayCutoff:0});
   assert.equal(JSON.stringify(projected.by.codex.segs), JSON.stringify([[1560,1575]]));
   assert.equal(JSON.stringify(projected.list[0].segs), JSON.stringify([[1560,1575]]));
   assert.equal(JSON.stringify(day.segs), JSON.stringify([[120,135]]), 'visual wrapping leaves measured data intact');

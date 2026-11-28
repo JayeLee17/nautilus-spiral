@@ -53,7 +53,7 @@ Open the spiral at 10 AM and this is what the plugin reads:
 | 16:00–16:15 | call mom | a to-do with a time is treated as an event, pinned at 16:00 |
 | — | wait for the contract | WAITING: parked, not scheduled, takes no capacity |
 
-Below the capacity bar there are only two lines, with icons down the left: "📋 Planned 3h17m · Spare 8h28m · 64% free" and "🤖 Agents 2h10m · 6.3M tok" (a day counts from 8:00 to 24:00; on days with no agents there is no second line). While schedulable time is draining away, 📋 turns into a blinking 🔥. All the details are in the tooltips: hover the first line for the schedulable and event budgets, your historical calibration, and whether there is a record; hover the second for the split by agent, work hours and tokens, and each workstream. For what every number means see "The numbers on the capacity bar".
+Below the capacity bar is a single primary capacity line: "📋 Planned 3h17m · Spare 8h28m · 64% free" (with 🎯 mainline or 📅 calendar error lines when applicable). While schedulable time is draining away, 📋 turns into a blinking 🔥. Hover the line for the full breakdown: schedulable and event budgets, your historical calibration, review/gaming totals, and whether time is recorded. For what every number means see "The numbers on the capacity bar".
 
 ### What each line is read as
 
@@ -330,9 +330,11 @@ Without Agent Deck, Nautilus Spiral is a task management plugin and you can skip
 
 What you write in the note is the estimate; an agent's session log is the actual record it writes itself. Turning that passive record back into the note (the line whose session is running becomes `DOING`, a stopped one becomes `PAUSED` with a `⏱` span, an archived one becomes `DONE`, work the reply asks for gets its own `TODO 🤖 …`) is now done only by [Agent Deck](https://github.com/MatsuriMW/obsidian-agent-deck). Nautilus Spiral used to have its own set (automatic journal logging, switching a task's state when a session stops, writing the session's conclusion under the task, the agent summary in the status bar, the weekly direction review, and their hotkeys); it overlapped with Agent Deck and has been removed.
 
-Nautilus still reads the session logs and displays: collaboration time and tokens, the thin lines on the inner rings, and the session details you open by hovering or double-clicking a segment on the inner rings. It also recognises lines Agent Deck logged (it reads the session-to-line pairs it records): time comes from when the session was really moving, not from the "becomes DOING, start timing" rule, and it isn't subject to the DOING limit or the idle pause.
+Nautilus keeps the color-coded agent arcs on the inner rings (aligned on the same clock face as your tasks, events, and unrecorded gaps) and deepens **Nautilus Review** with cross-plugin diagnostics powered by Agent Deck's sessions, turns, and concurrency: mainline alignment vs drift, AI-assisted vs human-only estimation accuracy, high-turn rework detection, and parallel-vs-focus rhythm (plus a direct jump to the Agent Deck Dashboard). When Agent Deck is installed, overlapping summary widgets (the bottom 7-day section, `StatusModal` AI chip, and row `🤖` modals) automatically step aside, and inner-ring cards focus on timeline jump-to-note and "Open in Agent Deck". It also recognises lines Agent Deck logged (it reads the session-to-line pairs it records): time comes from when the session was really moving, not from the "becomes DOING, start timing" rule, and it isn't subject to the DOING limit or the idle pause.
 
-## 🤖 What the agent was doing while you did this
+## 🤖 What the agent was doing while you did this (standalone fallback)
+
+When Agent Deck is not installed, `🤖2` badges on task rows and the session modal remain available for standalone inspection; when Agent Deck is active, those overlapping surfaces stay hidden.
 
 During the spans a task took, if any agent sessions were working, `🤖2` appears after that row in the list, and hovering the segment on the spiral shows it too.
 
@@ -436,7 +438,7 @@ The conclusion and progress of the same session are written by Agent Deck into t
 
 These modules can all be turned off in settings:
 
-- **🤖 Agents**: reads the session logs agents leave on this computer (or reuses Agent Deck's store) and shows on the "🤖" line under the capacity bar how long you collaborated that day and how many tokens were used (output + input read; hover for output, input and cache hits, how much each agent used, and how long each workstream took), draws when each agent was working as thin lines on the inner rings, and lists them at the bottom of the list by project with a 7-day bar chart; click a project row to list its sessions for that day and go straight back to one. Five are supported; pick under **Standalone fallback** when Agent Deck is not used:
+- **🤖 Agents**: reads the session logs agents leave on this computer (or reuses Agent Deck's unified store to power inner-ring time arcs and cross-plugin review diagnostics), draws when each agent was working as thin lines on the inner rings, and—only in standalone mode without Agent Deck—lists a 7-day project bar chart and session modal at the bottom of the panel. Five local agents are supported under **Standalone fallback** when Agent Deck is not used:
   - **Claude** (`~/.claude/projects`): Claude Code, and Code sessions in the Claude desktop app.
   - **Codex** (`~/.codex/sessions`): the desktop app and the `codex` CLI both count. Tokens are the cumulative usage Codex records itself, so they match the numbers in its own interface; session titles come from `session_index.jsonl`; archived sessions are still read from `archived_sessions`; the time and tokens of sub-threads like automatic review are recorded under the main session, not as a session of their own.
   - **WorkBuddy** (`~/.workbuddy/projects`): the desktop app.
@@ -452,7 +454,7 @@ These modules can all be turned off in settings:
 
 Use the tabs at the top to switch between Schedule & daily notes, Calendars & reminders, Display & timing, and Agents & activity. Select an item in On this page to jump to that section. The current section is highlighted as you scroll.
 
-Toggle outer labels in the spiral toolbar. Label length adjusts to the available space. Expand the corresponding group to adjust options such as progress increments, the estimate calibration range, timer alerts, or game detection.
+Use the header `🏷` button to cycle outer spiral labels between Auto (all on wide panes, active-only on narrow sidebars), Active & events only, All (including done), and Off (right-click for the menu); label placement and font size automatically adapt to pane width. Expand the corresponding group to adjust options such as progress increments, the estimate calibration range, timer alerts, or game detection.
 
 | Setting | Default | Notes |
 |---|---|---|

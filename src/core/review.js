@@ -1,0 +1,793 @@
+import { t } from "../i18n/index.js";
+import { DEFAULTS, REVIEW_REASON_MAP } from "./constants.js";
+import { aiAgent, aiFor, fmtTok, tokUsed } from "./ai-core.js";
+import { isReviewItem, mainOf, markMain, parseJournal, parseLink, subtree } from "./journal.js";
+import { pathBase } from "./path-utils.js";
+import { applyWork, pastGaps, useClockTotal } from "./schedule.js";
+import { cleanLabel, dur, isoWeekFromDayStr, subtract, unionMin, unionSegs, workKey } from "./time.js";
+import { splitLines } from "./tokens.js";
+
+export function extractCats(rawLine) {
+  const raw = String(rawLine || "");
+  const tags = [...raw.matchAll(/#([^\s#[\],，。;；:：]+)/gu)].map((m) => "#" + m[1]);
+  const links = [...raw.matchAll(/\[\[([^\]|#]+)/g)].map((m) => m[1].trim()).filter((x) => !/^\d{4}[-_]\d{2}[-_]\d{2}$/.test(x));
+  return [...new Set([...tags, ...links])];
+}
+
+export function calibratedEstimate(rawLine, estMin, catMap) {
+  if (!rawLine || !(estMin > 0) || !catMap) return null;
+  let best = null;
+  for (const cat of extractCats(rawLine)) {
+    const stat = catMap[cat];
+    if (!stat || !(stat.n >= 2) || !(stat.ratio > 0) || Math.abs(stat.ratio - 1) < 0.15) continue;
+    if (!best || stat.n > best.n || (stat.n === best.n && Math.abs(Math.log(stat.ratio)) > Math.abs(Math.log(best.ratio)))) {
+      best = { cat, ratio: stat.ratio, n: stat.n, calibratedMin: Math.max(1, Math.round(estMin * stat.ratio)) };
+    }
+  }
+  return best;
+}
+
+export function correlateDayAgentSessions(items = [], lines = [], aiDay = null, deckBindings = null, autoSet = null) {
+  const bindings = typeof deckBindings?.entries === "function"
+    ? new Map(deckBindings.entries())
+    : new Map(deckBindings && typeof deckBindings === "object" ? Object.entries(deckBindings) : []);
+  const sessions = Array.isArray(aiDay?.list) ? aiDay.list.filter((s) => s && s.sid) : [];
+  const sessBySid = new Map(sessions.map((s) => [s.sid, s]));
+  const bindingsByBlock = new Map();
+  const bindingsByKey = new Map();
+  const normTaskKey = (v) => workKey(cleanLabel(String(v || "")).replace(/^🤖\s*/, ""));
+  for (const [sid, rec] of bindings) {
+    if (!rec || rec.skip || rec.gone) continue;
+    if (rec.blockId) {
+      let arr = bindingsByBlock.get(rec.blockId);
+      if (!arr) bindingsByBlock.set(rec.blockId, arr = []);
+      arr.push([sid, rec]);
+    }
+    const bk = normTaskKey(rec.key || rec.label);
+    if (bk) {
+      let arr = bindingsByKey.get(bk);
+      if (!arr) bindingsByKey.set(bk, arr = []);
+      arr.push([sid, rec]);
+    }
+  }
+  const resolvePrefix = (pref) => {
+    if (!pref) return [];
+    const out = new Set();
+    for (const sid of sessBySid.keys()) if (sid === pref || sid.startsWith(pref)) out.add(sid);
+    for (const sid of bindings.keys()) if (sid === pref || sid.startsWith(pref)) out.add(sid);
+    return [...out];
+  };
+  const targets = items.filter((tk) => ((tk.kind === "task" && !tk.container && !isReviewItem(tk)) || tk.kind === "event"));
+  const explicitSidsByTask = new Map();
+  const explicitClaimed = new Set();
+  for (const tk of targets) {
+    const sids = new Set();
+    const raw = tk.line != null ? (lines[tk.line] || "") : "";
+    const bm = /\^([a-z0-9-]+)\s*$/i.exec(raw.trimEnd());
+    if (bm && bindingsByBlock.has(bm[1])) {
+      for (const [sid] of bindingsByBlock.get(bm[1])) sids.add(sid);
+    }
+    const tkKey = normTaskKey(tk.label);
+    if (tkKey && bindingsByKey.has(tkKey)) {
+      for (const [sid] of bindingsByKey.get(tkKey)) sids.add(sid);
+    }
+    if (tk.line != null && tk.line < lines.length) {
+      const sub = subtree(lines, tk.line);
+      for (const subLine of splitLines(sub)) {
+        const lnk = parseLink(subLine);
+        if (lnk?.sid) sids.add(lnk.sid);
+        for (const am of subLine.matchAll(/<!--\s*ad-clock:([a-z0-9-]+)\s*-->/ig)) {
+          for (const sid of resolvePrefix(am[1])) sids.add(sid);
+        }
+      }
+    }
+    for (const sid of sids) explicitClaimed.add(sid);
+    explicitSidsByTask.set(tk, sids);
+  }
+
+  const taskAiMap = new Map();
+  const sessionTasks = new Map();
+  for (const tk of targets) {
+    const sids = new Set(explicitSidsByTask.get(tk) || []);
+    const segs = unionSegs([...(tk.worked || []), ...(tk.state === "done" && tk.actual ? [tk.actual] : [])]);
+    if (segs.length && sessions.length) {
+      for (const x of aiFor(segs, sessions, tk.label)) {
+        if (x.related && !explicitClaimed.has(x.sid)) sids.add(x.sid);
+      }
+    }
+    let turns = 0, tokens = 0, fallbackMin = 0;
+    const matchedSegs = [];
+    const agentSet = new Set();
+    for (const sid of sids) {
+      const s = sessBySid.get(sid);
+      const rec = bindings.get(sid);
+      const aId = s ? aiAgent(s) : rec?.agent;
+      if (aId) agentSet.add(aId);
+      turns += Number(s?.turns) || Number(rec?.lastRounds) || 0;
+      if (s) tokens += tokUsed(s);
+      if (Array.isArray(s?.segs) && s.segs.length) matchedSegs.push(...s.segs);
+      else fallbackMin += Number(s?.min) || Number(rec?.min) || 0;
+      let list = sessionTasks.get(sid);
+      if (!list) sessionTasks.set(sid, list = []);
+      list.push(tk);
+    }
+    const min = matchedSegs.length ? Math.round(unionMin(matchedSegs)) : Math.round(fallbackMin);
+    const aiAssisted = Boolean((tk._aiMin || 0) > 0 || (tk._aiTok || 0) > 0 || tk._hasChildAiWork || tk.auto || sids.size > 0);
+    taskAiMap.set(tk, { sids, sessions: sids.size, turns, tokens, min, agents: [...agentSet], aiAssisted });
+  }
+
+  const isPlannedTask = (tk) => {
+    if (!tk || (tk.kind !== "task" && tk.kind !== "event")) return false;
+    const isAuto = Boolean(tk.auto || autoSet?.has(workKey(tk.label)));
+    return !isAuto;
+  };
+  const sessionAlignments = sessions.map((s) => {
+    const linked = sessionTasks.get(s.sid) || [];
+    let bucket = "unlinked";
+    if (linked.some((tk) => tk.main || tk.mainA)) bucket = "mainline";
+    else if (linked.some(isPlannedTask)) bucket = "planned";
+    else if (linked.length) bucket = "unplannedTask";
+    return {
+      session: s,
+      bucket,
+      agentMin: Number(s.min) > 0 ? Number(s.min) : Math.round(unionMin(s.segs || [])),
+      tokens: tokUsed(s),
+      turns: Number(s.turns) || 0,
+      dir: s.dir || (s.cwd ? pathBase(s.cwd) : "") || "?",
+    };
+  });
+  return { taskAiMap, sessionAlignments };
+}
+
+export function computeHourlyConcurrency(sessions = [], lo = 0, hi = 1440) {
+  const clipped = [];
+  for (const s of sessions || []) {
+    for (const [ra, rb] of s?.segs || []) {
+      const a = Math.max(lo, ra), b = Math.min(hi, rb);
+      if (b > a) clipped.push([a, b]);
+    }
+  }
+  const byHour = new Map();
+  if (!clipped.length) return { concurrentMin: 0, maxConcurrent: 0, byHour };
+
+  const sweep = (events) => {
+    events.sort((x, y) => x[0] - y[0] || x[1] - y[1]);
+    let active = 0, prev = events[0][0], conc = 0, peak = 0;
+    for (const [pos, delta] of events) {
+      if (pos > prev && active >= 2) conc += pos - prev;
+      active += delta;
+      if (active > peak) peak = active;
+      prev = pos;
+    }
+    return { concurrentMin: Math.round(conc), maxConcurrent: peak };
+  };
+
+  const dayEvents = [];
+  const hourEvents = new Map();
+  for (const [a, b] of clipped) {
+    dayEvents.push([a, 1], [b, -1]);
+    let cur = a;
+    while (cur < b) {
+      const hAbs = Math.floor(cur / 60);
+      const nextBound = Math.min(b, (hAbs + 1) * 60);
+      const h = ((hAbs % 24) + 24) % 24;
+      let ev = hourEvents.get(h);
+      if (!ev) hourEvents.set(h, ev = []);
+      ev.push([cur, 1], [nextBound, -1]);
+      cur = nextBound;
+    }
+  }
+  const dayRes = sweep(dayEvents);
+  for (const [h, ev] of hourEvents) byHour.set(h, sweep(ev));
+  return { ...dayRes, byHour };
+}
+
+export function buildPeriodReview(daySnapshots = [], cfg = DEFAULTS, opts = {}) {
+  const mode = opts.mode || "week";
+  const reasons = opts.reasons || {};
+  const autoKeysByDay = opts.autoKeysByDay || {};
+  const rows = [];
+  const taskWorkRows = [];
+  const dailyBudget = [];
+  const hourly = Array.from({ length: 24 }, (_, hour) => ({ hour, workMin: 0, mainMin: 0, aiMin: 0, aiConcurrentMin: 0, maxConcurrent: 0, unrecordedMin: 0 }));
+  const rolloverMap = new Map();
+  let plannedTotal = 0, plannedDone = 0, unplannedDone = 0, totalDoneTasks = 0;
+  let mainDays = 0, mainDone = 0, mainTotal = 0;
+  let activeDays = 0;
+  let totalSegs = 0, totalSegMin = 0, taskWithSegCount = 0;
+  let pomoDoneCount = 0, pomoInterruptedCount = 0;
+  let eventCount = 0, freeBlockSum = 0, freeBlockCount = 0;
+  let totalAiTokensFromDays = 0;
+  let totalPrompts = 0, totalCalls = 0, totalCached = 0;
+  let aiSessionsTotal = 0, aiSessMinTotal = 0, aiSessTokTotal = 0, aiSessTurnsTotal = 0;
+  const alignBuckets = {
+    mainline: { sessions: 0, agentMin: 0, tokens: 0, turns: 0 },
+    planned: { sessions: 0, agentMin: 0, tokens: 0, turns: 0 },
+    journaledAi: { sessions: 0, agentMin: 0, tokens: 0, turns: 0 },
+    unlinked: { sessions: 0, agentMin: 0, tokens: 0, turns: 0 },
+  };
+  const journaledAiDirs = new Map();
+  const driftDirs = new Map();
+  const unlinkedHighTurns = [];
+  let aiConcurrentMin = 0, aiMaxConcurrent = 0, coActiveMin = 0, bgAiMin = 0;
+  const highParStats = { days: 0, segs: 0, segMin: 0, pomoDone: 0, pomoInt: 0 };
+  const lowParStats = { days: 0, segs: 0, segMin: 0, pomoDone: 0, pomoInt: 0 };
+
+  const clipSegs = (segs, lo, hi) => (segs || []).map(([a, b]) => [Math.max(lo, a), Math.min(hi, b)]).filter(([a, b]) => b > a);
+  const addHourly = (segs, field, lo, hi) => {
+    for (const [ra, rb] of clipSegs(segs, lo, hi)) {
+      let cur = ra;
+      while (cur < rb) {
+        const hIdxAbs = Math.floor(cur / 60);
+        const hEnd = Math.min(rb, (hIdxAbs + 1) * 60);
+        const h = ((hIdxAbs % 24) + 24) % 24;
+        hourly[h][field] += hEnd - cur;
+        cur = hEnd;
+      }
+    }
+  };
+  const isoWeekOf = (snap) => isoWeekFromDayStr(snap.dateStr || snap.dayKey || "", cfg.format || "YYYY_MM_DD");
+
+  for (const snap of daySnapshots) {
+    const dayKey = snap.dayKey;
+    const dateStr = snap.dateStr || dayKey;
+    const content = snap.content || "";
+    const bounds = snap.bounds || {};
+    const S1 = bounds.start ?? (cfg.dayStart ?? 8) * 60;
+    const E1 = bounds.end ?? (cfg.dayEnd ?? 32) * 60;
+    const upto = snap.isToday && snap.now != null ? Math.min(Math.max(snap.now, S1), E1) : E1;
+    const lines = content ? splitLines(content) : [];
+    const items = content ? parseJournal(content, cfg) : [];
+    const M = mainOf(cfg.showMain !== false ? content : "");
+    markMain(items, M);
+    for (const e of snap.calItems || []) {
+      const dup = items.some((i) => i.kind === "event" && Math.abs(i.start - e.start) <= 5 && (i.label.includes(e.label) || e.label.includes(i.label)));
+      if (!dup) items.push({ ...e });
+    }
+    const dayCfg = { ...cfg, workLog: opts.fullWorkLog || { [dayKey]: snap.workLog || {} } };
+    applyWork(items, dayCfg, dayKey, snap.isToday && snap.now != null ? snap.now : E1, snap.isToday ? 0 : -1, bounds);
+
+    const autoSet = new Set(autoKeysByDay[dayKey] || []);
+    const dayAi = snap.aiDay || null;
+    const dayAiTok = dayAi ? tokUsed(dayAi) : 0;
+    totalAiTokensFromDays += dayAiTok;
+    totalPrompts += Number(dayAi?.prompts) || 0;
+    totalCalls += Number(dayAi?.calls) || 0;
+    totalCached += Number(dayAi?.cached) || 0;
+    const { taskAiMap, sessionAlignments } = correlateDayAgentSessions(items, lines, dayAi, snap.deckBindings, autoSet);
+    for (const sa of sessionAlignments) {
+      aiSessionsTotal++;
+      aiSessMinTotal += sa.agentMin;
+      aiSessTokTotal += sa.tokens;
+      aiSessTurnsTotal += sa.turns;
+      const bKey = sa.bucket === "mainline" ? "mainline" : sa.bucket === "planned" ? "planned" : sa.bucket === "unplannedTask" ? "journaledAi" : "unlinked";
+      const bk = alignBuckets[bKey];
+      bk.sessions++; bk.agentMin += sa.agentMin; bk.tokens += sa.tokens; bk.turns += sa.turns;
+      if (bKey === "journaledAi" || bKey === "unlinked") {
+        const dirMap = bKey === "unlinked" ? driftDirs : journaledAiDirs;
+        const dRec = dirMap.get(sa.dir) || { dir: sa.dir, sessions: 0, agentMin: 0, tokens: 0 };
+        dRec.sessions++; dRec.agentMin += sa.agentMin; dRec.tokens += sa.tokens;
+        dirMap.set(sa.dir, dRec);
+        if (sa.turns >= 10) {
+          unlinkedHighTurns.push({
+            sid: sa.session.sid,
+            agent: sa.session.agent || "claude",
+            title: sa.session.title || (sa.session.text || "").split(" / ")[0] || sa.dir,
+            dir: sa.dir,
+            day: dayKey,
+            turns: sa.turns,
+            agentMin: sa.agentMin,
+            tokens: sa.tokens,
+          });
+        }
+      }
+    }
+
+    const gameSegs = (snap.gameSegs || []).map(([a, b]) => [a, b]).filter(([a, b]) => b > a);
+    const pomoDone = snap.pomoDone || [];
+    const pomoInt = snap.pomoInterrupted || [];
+    pomoDoneCount += pomoDone.length;
+    pomoInterruptedCount += pomoInt.length;
+    const prevTotalSegs = totalSegs, prevTotalSegMin = totalSegMin;
+
+    const mainSegs = [], taskSegs = [], eventSegs = [], reviewSegs = [];
+    for (const tk of items) {
+      const ta = taskAiMap.get(tk) || { sids: new Set(), sessions: 0, turns: 0, tokens: 0, min: 0, agents: [], aiAssisted: false };
+      if (tk.kind === "event") {
+        eventCount++;
+        const eSegs = [[tk.start, tk.end]].filter(([a, b]) => b > a);
+        eventSegs.push(...eSegs);
+        const actual = Math.round((useClockTotal(tk) ? tk.clock.total : (tk.spentToday || unionMin(tk.worked || []))) + (tk.spentBefore || 0));
+        if ((tk.clock || tk._hasChildAiWork) && actual >= 1) {
+          const est = Math.max(1, Math.round((tk.end || 0) - (tk.start || 0)));
+          const cats = extractCats(lines[tk.line] || "");
+          let hMin = Math.round(tk._humanMin || 0), aMin = Math.round(tk._aiMin || 0);
+          const aTok = Math.max(tk._aiTok || 0, ta.tokens || 0);
+          if (aMin === 0 && ta.min > 0) aMin = ta.min;
+          if (hMin + aMin === 0) hMin = actual;
+          const rk = `${dayKey}|${tk.label}`;
+          const row = {
+            day: dayKey, dateStr, path: snap.path || "", line: tk.line ?? 0, label: tk.label, key: workKey(tk.label), kind: "event",
+            est, actual, humanMin: hMin, aiMin: aMin, aiTok: aTok,
+            aiAssisted: Boolean(ta.aiAssisted || aMin > 0 || aTok > 0), aiSessions: ta.sessions, aiTurns: ta.turns, aiAgents: ta.agents,
+            variance: actual - est, ratio: actual / est, cats, reasonKey: rk, reason: reasons[rk] || "", weekLabel: isoWeekOf(snap),
+          };
+          rows.push(row);
+          taskWorkRows.push(row);
+        }
+        continue;
+      }
+      if (tk.kind !== "task") continue;
+      if (isReviewItem(tk) && tk.state === "done") {
+        const rSegs = tk.actual ? [tk.actual] : (tk.worked || []);
+        reviewSegs.push(...rSegs);
+        continue;
+      }
+      if (!tk.container && !isReviewItem(tk)) {
+        const isAuto = tk.auto || autoSet.has(workKey(tk.label));
+        const isPlanned = !isAuto && (tk.explicitDur || tk.est > 0 || tk.main || tk.mainA || tk.prio);
+        if (tk.state === "done") {
+          totalDoneTasks++;
+          if (isPlanned) { plannedTotal++; plannedDone++; }
+          else unplannedDone++;
+        } else if (isPlanned) {
+          plannedTotal++;
+        }
+        if (!isAuto && tk.label) {
+          const carryMatch = /\s*←\s*(\S+)\s*$/.exec(tk.label);
+          const baseKey = workKey(cleanLabel(tk.label));
+          if (baseKey) {
+            let entry = rolloverMap.get(baseKey);
+            if (!entry) {
+              entry = { key: baseKey, label: baseKey, days: new Set(), explicitCarries: 0, done: false, latestDay: dayKey, latestDateStr: dateStr, path: snap.path || "", line: tk.line ?? 0 };
+              rolloverMap.set(baseKey, entry);
+            }
+            entry.days.add(dayKey);
+            if (carryMatch) entry.explicitCarries++;
+            if (dayKey >= entry.latestDay) {
+              entry.latestDay = dayKey;
+              entry.latestDateStr = dateStr;
+              entry.done = tk.state === "done";
+              entry.path = snap.path || entry.path;
+              entry.line = tk.line ?? entry.line;
+            }
+          }
+        }
+      }
+
+      const workSegs = unionSegs([...(tk.worked || []), ...(tk.state === "done" && tk.actual ? [tk.actual] : [])]);
+      if (workSegs.length) {
+        totalSegs += workSegs.length;
+        totalSegMin += unionMin(workSegs);
+        taskWithSegCount++;
+      }
+      if (!tk.auto && workSegs.length) {
+        if (tk.main || tk.mainA) mainSegs.push(...workSegs);
+        else taskSegs.push(...workSegs);
+      }
+
+      const clockTot = useClockTotal(tk);
+      const segs = [...(tk.worked || []), ...(tk.state === "done" && tk.actual ? [tk.actual] : [])];
+      const spentAny = Math.round((clockTot ? tk.clock.total : (tk._hasChildAiWork ? Math.max(tk.spentToday || 0, unionMin(segs)) : unionMin(segs))) + (tk.spentBefore || 0));
+      const cats = extractCats(lines[tk.line] || "");
+      let hMin = Math.round(tk._humanMin || 0), aMin = Math.round(tk._aiMin || 0);
+      const aTok = Math.max(tk._aiTok || 0, ta.tokens || 0);
+      if (aMin === 0 && ta.min > 0) aMin = ta.min;
+      if (spentAny > 0 && hMin + aMin === 0) {
+        if (tk.auto) aMin = spentAny;
+        else hMin = spentAny;
+      }
+      const aiAssisted = Boolean(ta.aiAssisted || aMin > 0 || aTok > 0);
+      const rk = `${dayKey}|${tk.label}`;
+      if (tk.state === "done" && tk.est > 0 && (segs.length || clockTot) && spentAny >= 1) {
+        const row = {
+          day: dayKey, dateStr, path: snap.path || "", line: tk.line ?? 0, label: tk.label, key: workKey(tk.label), kind: "task",
+          est: tk.est, actual: spentAny, humanMin: hMin, aiMin: aMin, aiTok: aTok,
+          aiAssisted, aiSessions: ta.sessions, aiTurns: ta.turns, aiAgents: ta.agents,
+          variance: spentAny - tk.est, ratio: spentAny / tk.est, cats, reasonKey: rk, reason: reasons[rk] || "", weekLabel: isoWeekOf(snap),
+        };
+        rows.push(row);
+        taskWorkRows.push(row);
+      } else if (spentAny >= 1 || ta.sessions > 0) {
+        taskWorkRows.push({
+          day: dayKey, dateStr, path: snap.path || "", line: tk.line ?? 0, label: tk.label, key: workKey(tk.label), kind: "task",
+          est: tk.est || null, actual: spentAny, humanMin: hMin, aiMin: aMin, aiTok: aTok,
+          aiAssisted, aiSessions: ta.sessions, aiTurns: ta.turns, aiAgents: ta.agents,
+          variance: null, ratio: null, cats, reasonKey: rk, reason: reasons[rk] || "", weekLabel: isoWeekOf(snap),
+        });
+      }
+    }
+
+    const mLog = snap.mainLog;
+    if (M.total > 0) { mainDays++; mainTotal += M.total; mainDone += M.done; }
+    else if (mLog && mLog.total > 0) { mainDays++; mainTotal += mLog.total; mainDone += (mLog.done || 0); }
+
+    const evFree = E1 > S1 ? subtract([[S1, E1]], unionSegs(eventSegs)) : [];
+    for (const [fa, fb] of evFree) {
+      if (fb - fa >= 5) { freeBlockSum += fb - fa; freeBlockCount++; }
+    }
+
+    const dayMainSegs = clipSegs(unionSegs(mainSegs), S1, upto);
+    const dayTaskSegs = clipSegs(subtract(unionSegs(taskSegs), dayMainSegs), S1, upto);
+    const dayEventSegs = clipSegs(subtract(unionSegs(eventSegs), unionSegs([...dayMainSegs, ...dayTaskSegs])), S1, upto);
+    const dayRevSegs = clipSegs(unionSegs(reviewSegs), S1, upto);
+    const dayAiSegs = clipSegs(unionSegs(dayAi?.segs || []), S1, upto);
+    const dayGameSegs = clipSegs(unionSegs(gameSegs), S1, upto);
+    const allRecorded = unionSegs([...dayMainSegs, ...dayTaskSegs, ...dayEventSegs, ...dayRevSegs, ...dayAiSegs, ...dayGameSegs]);
+    const gapSegs = upto > S1 ? pastGaps(S1, E1, upto, allRecorded) : [];
+
+    const humanFocusSegs = unionSegs([...dayMainSegs, ...dayTaskSegs]);
+    const coActiveSegs = subtract(dayAiSegs, subtract(dayAiSegs, humanFocusSegs));
+    coActiveMin += Math.round(unionMin(coActiveSegs));
+    bgAiMin += Math.round(unionMin(subtract(dayAiSegs, humanFocusSegs)));
+
+    const dayConc = computeHourlyConcurrency(dayAi?.list || [], S1, upto);
+    aiConcurrentMin += dayConc.concurrentMin;
+    if (dayConc.maxConcurrent > aiMaxConcurrent) aiMaxConcurrent = dayConc.maxConcurrent;
+    for (const [h, hc] of dayConc.byHour) {
+      hourly[h].aiConcurrentMin += hc.concurrentMin;
+      if (hc.maxConcurrent > hourly[h].maxConcurrent) hourly[h].maxConcurrent = hc.maxConcurrent;
+    }
+
+    const daySegsCount = totalSegs - prevTotalSegs;
+    const daySegsMin = totalSegMin - prevTotalSegMin;
+    if (dayConc.concurrentMin >= 15) {
+      highParStats.days++; highParStats.segs += daySegsCount; highParStats.segMin += daySegsMin;
+      highParStats.pomoDone += pomoDone.length; highParStats.pomoInt += pomoInt.length;
+    } else if ((dayAi?.wall || 0) > 0 || daySegsCount > 0) {
+      lowParStats.days++; lowParStats.segs += daySegsCount; lowParStats.segMin += daySegsMin;
+      lowParStats.pomoDone += pomoDone.length; lowParStats.pomoInt += pomoInt.length;
+    }
+
+    const dMain = Math.round(unionMin(dayMainSegs));
+    const dTasks = Math.round(unionMin(dayTaskSegs));
+    const dEvents = Math.round(unionMin(dayEventSegs));
+    const dAiWall = Math.round(dayAi?.wall ?? unionMin(dayAiSegs));
+    const dAiAgent = Math.round(dayAi?.agent ?? dAiWall);
+    const dRev = Math.round(unionMin(dayRevSegs));
+    const dGames = Math.round(unionMin(dayGameSegs));
+    const dUnrec = Math.round(unionMin(gapSegs));
+    const dRecorded = dMain + dTasks + dEvents + dAiWall + dRev + dGames;
+    if (dRecorded > 0 || items.length > 0) activeDays++;
+    dailyBudget.push({ dayKey, dateStr, mainline: dMain, tasks: dTasks, events: dEvents, aiWall: dAiWall, aiAgent: dAiAgent, reviewCards: dRev, games: dGames, unrecorded: dUnrec });
+
+    addHourly(dayMainSegs, "mainMin", S1, upto);
+    addHourly(humanFocusSegs, "workMin", S1, upto);
+    addHourly(dayAiSegs, "aiMin", S1, upto);
+    addHourly(gapSegs, "unrecordedMin", S1, upto);
+  }
+
+  const sumE = rows.reduce((n, r) => n + r.est, 0);
+  const sumA = rows.reduce((n, r) => n + r.actual, 0);
+  const ratios = rows.map((r) => r.ratio).sort((a, b) => a - b);
+  const byCatMap = new Map();
+  for (const r of rows) {
+    for (const c of r.cats) {
+      const v = byCatMap.get(c) || { n: 0, e: 0, a: 0, humanMin: 0, aiMin: 0, aiTok: 0 };
+      v.n++; v.e += r.est; v.a += r.actual;
+      byCatMap.set(c, v);
+    }
+  }
+  for (const r of taskWorkRows) {
+    for (const c of r.cats) {
+      const v = byCatMap.get(c);
+      if (!v) continue;
+      v.humanMin += r.humanMin || 0;
+      v.aiMin += r.aiMin || 0;
+      v.aiTok += r.aiTok || 0;
+    }
+  }
+  const catMap = {};
+  const byCat = [...byCatMap].map(([cat, v]) => {
+    const ratio = v.e > 0 ? v.a / v.e : 1;
+    const rec = { cat, n: v.n, e: v.e, a: v.a, ratio, humanMin: v.humanMin, aiMin: v.aiMin, aiTok: v.aiTok };
+    catMap[cat] = rec;
+    return rec;
+  }).sort((x, y) => y.n - x.n || Math.abs(Math.log(y.ratio)) - Math.abs(Math.log(x.ratio)));
+
+  const overRows = rows.filter((r) => r.actual > r.est * 1.2).sort((x, y) => (y.actual - y.est) - (x.actual - x.est));
+  const underRows = rows.filter((r) => r.actual < r.est * 0.8).sort((x, y) => (x.actual - x.est) - (y.actual - y.est));
+
+  const timeBudget = {
+    mainline: dailyBudget.reduce((n, d) => n + d.mainline, 0),
+    tasks: dailyBudget.reduce((n, d) => n + d.tasks, 0),
+    events: dailyBudget.reduce((n, d) => n + d.events, 0),
+    aiWall: dailyBudget.reduce((n, d) => n + d.aiWall, 0),
+    aiAgent: dailyBudget.reduce((n, d) => n + d.aiAgent, 0),
+    reviewCards: dailyBudget.reduce((n, d) => n + d.reviewCards, 0),
+    games: dailyBudget.reduce((n, d) => n + d.games, 0),
+    unrecorded: dailyBudget.reduce((n, d) => n + d.unrecorded, 0),
+    daily: dailyBudget,
+  };
+  timeBudget.recordedTotal = timeBudget.mainline + timeBudget.tasks + timeBudget.events + timeBudget.aiWall + timeBudget.reviewCards + timeBudget.games;
+  timeBudget.spanTotal = timeBudget.recordedTotal + timeBudget.unrecorded;
+
+  const rollovers = [...rolloverMap.values()]
+    .map((x) => ({
+      key: x.key,
+      label: x.label,
+      daysSeen: x.days.size,
+      carryCount: Math.max(x.days.size - 1, x.explicitCarries),
+      done: x.done,
+      latestDay: x.latestDay,
+      latestDateStr: x.latestDateStr,
+      path: x.path,
+      line: x.line,
+    }))
+    .filter((x) => x.carryCount >= 1)
+    .sort((a, b) => Number(a.done) - Number(b.done) || b.carryCount - a.carryCount || b.daysSeen - a.daysSeen);
+
+  const taskHumanMin = taskWorkRows.reduce((n, r) => n + (r.humanMin || 0), 0);
+  const taskAiMin = taskWorkRows.reduce((n, r) => n + (r.aiMin || 0), 0);
+  const taskAiTok = taskWorkRows.reduce((n, r) => n + (r.aiTok || 0), 0);
+
+  const reasonCounts = new Map();
+  for (const r of rows) {
+    if (!r.reason || !REVIEW_REASON_MAP[r.reason]) continue;
+    const prev = reasonCounts.get(r.reason) || { id: r.reason, label: REVIEW_REASON_MAP[r.reason], count: 0, totalVariance: 0 };
+    prev.count++;
+    prev.totalVariance += r.variance;
+    reasonCounts.set(r.reason, prev);
+  }
+
+  const weekMap = new Map();
+  const trendSource = Array.isArray(opts.weeklyRows) ? opts.weeklyRows : rows;
+  for (const r of trendSource) {
+    const wk = r.weekLabel || "—";
+    const cur = weekMap.get(wk) || { weekLabel: wk, n: 0, sumE: 0, sumA: 0 };
+    cur.n++; cur.sumE += r.est; cur.sumA += r.actual;
+    weekMap.set(wk, cur);
+  }
+  const weeklyTrend = [...weekMap.entries()]
+    .sort((a, b) => a[0].localeCompare(b[0]))
+    .slice(-8)
+    .map(([, v]) => ({ ...v, ratio: v.sumE > 0 ? v.sumA / v.sumE : 1 }));
+
+  const peakHours = [...hourly].filter((h) => h.workMin > 0).sort((a, b) => b.workMin - a.workMin).slice(0, 3);
+  const gapHours = [...hourly].filter((h) => h.unrecordedMin > 0).sort((a, b) => b.unrecordedMin - a.unrecordedMin).slice(0, 3);
+  const pomoTotal = pomoDoneCount + pomoInterruptedCount;
+
+  const alignedMin = alignBuckets.mainline.agentMin + alignBuckets.planned.agentMin;
+  const journaledMin = alignedMin + alignBuckets.journaledAi.agentMin;
+  const adHocBucket = {
+    sessions: alignBuckets.journaledAi.sessions + alignBuckets.unlinked.sessions,
+    agentMin: alignBuckets.journaledAi.agentMin + alignBuckets.unlinked.agentMin,
+    tokens: alignBuckets.journaledAi.tokens + alignBuckets.unlinked.tokens,
+    turns: alignBuckets.journaledAi.turns + alignBuckets.unlinked.turns,
+  };
+  const driftSource = driftDirs.size ? driftDirs : journaledAiDirs;
+  const alignmentDenom = aiSessMinTotal || 1;
+  const summarizeCohort = (list) => {
+    const eSum = list.reduce((n, r) => n + r.est, 0);
+    const aSum = list.reduce((n, r) => n + r.actual, 0);
+    const cRatios = list.map((r) => r.ratio).sort((a, b) => a - b);
+    const overC = list.filter((r) => r.actual > r.est * 1.2).length;
+    const underC = list.filter((r) => r.actual < r.est * 0.8).length;
+    return {
+      n: list.length,
+      sumE: eSum,
+      sumA: aSum,
+      ratio: eSum > 0 ? aSum / eSum : 1,
+      median: cRatios.length ? cRatios[Math.floor(cRatios.length / 2)] : 1,
+      over: overC,
+      under: underC,
+      close: list.length - overC - underC,
+      avgActual: list.length ? Math.round(aSum / list.length) : 0,
+      avgTurns: list.length ? list.reduce((n, r) => n + (r.aiTurns || 0), 0) / list.length : 0,
+      totalTokens: list.reduce((n, r) => n + (r.aiTok || 0), 0),
+    };
+  };
+  const rolloverByKey = new Map(rollovers.map((r) => [r.key, r]));
+  const frictionByKey = new Map();
+  for (const r of taskWorkRows) {
+    if (!r.aiAssisted) continue;
+    const normK = workKey(cleanLabel(r.label));
+    const ro = rolloverByKey.get(normK);
+    const carryCount = ro ? ro.carryCount : 0;
+    const turns = r.aiTurns || 0;
+    const sessionsN = r.aiSessions || 0;
+    const overEst = Boolean(r.est && r.est > 0 && r.ratio >= 1.5 && turns >= 5);
+    const stalledAi = Boolean(ro && !ro.done && carryCount >= 2 && sessionsN >= 1);
+    if (!(turns >= 8 || sessionsN >= 2 || overEst || stalledAi)) continue;
+    const fk = `${r.day}|${r.label}`;
+    const score = turns + Math.max(0, sessionsN - 1) * 6 + (r.ratio && r.ratio > 1.2 ? Math.round((r.ratio - 1) * 10) : 0) + carryCount * 4;
+    const prev = frictionByKey.get(fk);
+    if (!prev || score > prev.score) {
+      frictionByKey.set(fk, {
+        day: r.day, path: r.path, line: r.line, label: r.label,
+        est: r.est, actual: r.actual, ratio: r.ratio,
+        aiSessions: sessionsN, aiTurns: turns, aiTok: r.aiTok || 0,
+        carryCount, stalled: Boolean(ro && !ro.done), score,
+      });
+    }
+  }
+  const parBucket = (b) => {
+    const pt = b.pomoDone + b.pomoInt;
+    return { days: b.days, avgSegMin: b.segs > 0 ? Math.round(b.segMin / b.segs) : 0, pomoDone: b.pomoDone, pomoInterrupted: b.pomoInt, pomoInterruptRate: pt > 0 ? b.pomoInt / pt : 0 };
+  };
+  const trackedAiRows = taskWorkRows.filter((r) => r.aiAssisted && (r.actual || 0) >= 1);
+  const trackedHumRows = taskWorkRows.filter((r) => !r.aiAssisted && (r.actual || 0) >= 1);
+  const agentInsights = {
+    hasData: Boolean(aiSessionsTotal > 0 || timeBudget.aiWall > 0 || taskWorkRows.some((r) => r.aiAssisted)),
+    hasDeck: Boolean(opts.hasDeck),
+    alignment: {
+      totalSessions: aiSessionsTotal,
+      totalAgentMin: aiSessMinTotal,
+      totalTokens: aiSessTokTotal,
+      totalTurns: aiSessTurnsTotal,
+      totalPrompts,
+      totalCalls,
+      totalCached,
+      mainline: alignBuckets.mainline,
+      planned: alignBuckets.planned,
+      journaledAi: alignBuckets.journaledAi,
+      unlinked: alignBuckets.unlinked,
+      adHoc: adHocBucket,
+      alignedMin,
+      journaledMin,
+      alignedRate: aiSessMinTotal > 0 ? alignedMin / alignmentDenom : 0,
+      mainlineRate: aiSessMinTotal > 0 ? alignBuckets.mainline.agentMin / alignmentDenom : 0,
+      journaledRate: aiSessMinTotal > 0 ? journaledMin / alignmentDenom : 0,
+      unlinkedRate: aiSessMinTotal > 0 ? alignBuckets.unlinked.agentMin / alignmentDenom : 0,
+      driftRate: aiSessMinTotal > 0 ? adHocBucket.agentMin / alignmentDenom : 0,
+      topDriftDirs: [...driftSource.values()].sort((a, b) => b.agentMin - a.agentMin || b.tokens - a.tokens).slice(0, 3),
+    },
+    assistCompare: {
+      aiAssisted: summarizeCohort(rows.filter((r) => r.aiAssisted)),
+      humanOnly: summarizeCohort(rows.filter((r) => !r.aiAssisted)),
+      aiTrackedCount: trackedAiRows.length,
+      aiTrackedAvgMin: trackedAiRows.length ? Math.round(trackedAiRows.reduce((n, r) => n + r.actual, 0) / trackedAiRows.length) : 0,
+      humanTrackedCount: trackedHumRows.length,
+      humanTrackedAvgMin: trackedHumRows.length ? Math.round(trackedHumRows.reduce((n, r) => n + r.actual, 0) / trackedHumRows.length) : 0,
+    },
+    friction: {
+      tasks: [...frictionByKey.values()].sort((a, b) => b.score - a.score || b.aiTurns - a.aiTurns).slice(0, 5),
+      highTurnUnlinked: unlinkedHighTurns.sort((a, b) => b.turns - a.turns || b.agentMin - a.agentMin).slice(0, 3),
+    },
+    concurrency: {
+      concurrentMin: aiConcurrentMin,
+      maxConcurrent: aiMaxConcurrent,
+      concurrentShare: timeBudget.aiWall > 0 ? Math.min(1, aiConcurrentMin / timeBudget.aiWall) : 0,
+      coActiveMin,
+      bgAiMin,
+      highParallelDays: parBucket(highParStats),
+      lowParallelDays: parBucket(lowParStats),
+    },
+  };
+
+  return {
+    mode,
+    label: opts.label || "",
+    daysCount: daySnapshots.length,
+    activeDays,
+    estimate: {
+      n: rows.length,
+      sumE,
+      sumA,
+      ratio: sumE > 0 ? sumA / sumE : 1,
+      median: ratios.length ? ratios[Math.floor(ratios.length / 2)] : 1,
+      over: overRows.length,
+      under: underRows.length,
+      close: rows.length - overRows.length - underRows.length,
+      rows,
+      byCat,
+      catMap,
+      worstOver: overRows.slice(0, 5),
+      worstUnder: underRows.slice(0, 5),
+    },
+    timeBudget,
+    fulfillment: {
+      plannedTotal,
+      plannedDone,
+      plannedRate: plannedTotal > 0 ? plannedDone / plannedTotal : 0,
+      unplannedDone,
+      unplannedShare: totalDoneTasks > 0 ? unplannedDone / totalDoneTasks : 0,
+      mainDays,
+      mainDone,
+      mainTotal,
+      mainRate: mainTotal > 0 ? mainDone / mainTotal : 0,
+      rollovers,
+      avgRollover: rollovers.length ? rollovers.reduce((n, r) => n + r.carryCount, 0) / rollovers.length : 0,
+      stalledCount: rollovers.filter((r) => !r.done && r.daysSeen >= 3).length,
+    },
+    humanAi: {
+      humanMin: taskHumanMin,
+      aiTaskMin: taskAiMin,
+      wallTaskMin: taskWorkRows.reduce((n, r) => n + (r.actual || 0), 0),
+      aiWallTotal: timeBudget.aiWall,
+      aiAgentTotal: timeBudget.aiAgent,
+      leverageRatio: timeBudget.aiWall > 0 ? timeBudget.aiAgent / timeBudget.aiWall : 0,
+      aiTokensTotal: Math.max(totalAiTokensFromDays, taskAiTok),
+      byCat: byCat.filter((c) => c.humanMin > 0 || c.aiMin > 0 || c.aiTok > 0),
+    },
+    agentInsights,
+    rhythm: {
+      hourly,
+      peakHours,
+      gapHours,
+      fragmentation: {
+        totalSegs,
+        avgSegMin: totalSegs > 0 ? Math.round(totalSegMin / totalSegs) : 0,
+        avgSegsPerTask: taskWithSegCount > 0 ? totalSegs / taskWithSegCount : 0,
+        pomoDoneCount,
+        pomoInterruptedCount,
+        pomoInterruptRate: pomoTotal > 0 ? pomoInterruptedCount / pomoTotal : 0,
+        eventCount,
+        avgEventsPerDay: daySnapshots.length > 0 ? eventCount / daySnapshots.length : 0,
+        avgFreeBlockMin: freeBlockCount > 0 ? Math.round(freeBlockSum / freeBlockCount) : 0,
+      },
+    },
+    reasons: {
+      totalTagged: [...reasonCounts.values()].reduce((n, x) => n + x.count, 0),
+      items: [...reasonCounts.values()].sort((a, b) => b.count - a.count),
+    },
+    weeklyTrend,
+  };
+}
+
+export function formatReviewMarkdown(review, _cfg = DEFAULTS) {
+  if (!review) return "";
+  const e = review.estimate || {}, tb = review.timeBudget || {}, f = review.fulfillment || {}, ha = review.humanAi || {}, fr = review.rhythm?.fragmentation || {}, ai = review.agentInsights || {};
+  const modeTitle = review.mode === "day" ? t("review.daily_review") : review.mode === "month" ? t("review.monthly_review") : t("review.weekly_review");
+  const lines = [];
+  lines.push(`## 📏 ${modeTitle} · ${review.label || ""}`.trim());
+  lines.push("");
+  lines.push(`- **${t("review.time_budget")}**：${t("config.mainline")} ${dur(tb.mainline || 0)} · ${t("review.tasks")} ${dur(tb.tasks || 0)} · ${t("review.events")} ${dur(tb.events || 0)} · ${t("review.agents")} ${dur(tb.aiWall || 0)}${tb.reviewCards ? ` · ${t("review.review")} ${dur(tb.reviewCards)}` : ""}${tb.games ? ` · ${t("review.gaming")} ${dur(tb.games)}` : ""} · ${t("review.unrecorded")} ${dur(tb.unrecorded || 0)}`);
+  lines.push(`- **${t("review.estimate_accuracy")}**：${e.n || 0} ${t("review.compared")}（${t("review.est")} ${dur(e.sumE || 0)} → ${t("review.actual")} ${dur(e.sumA || 0)}，×${(e.ratio || 1).toFixed(2)}，±20% ${t("review.within")} ${e.close || 0} ${t("review.msg")}）`);
+  lines.push(`- **${t("review.fulfillment")}**：${t("config.mainline")} ${f.mainDone || 0}/${f.mainTotal || 0}（${Math.round((f.mainRate || 0) * 100)}%） · ${t("review.planned")} ${f.plannedDone || 0}/${f.plannedTotal || 0}（${Math.round((f.plannedRate || 0) * 100)}%） · ${t("review.unplanned_done")} ${f.unplannedDone || 0} · ${t("review.stalled_3d")} ${f.stalledCount || 0} ${t("review.msg")}`);
+  lines.push(`- **${t("review.human_vs_ai")}**：${t("review.human")} ${dur(ha.humanMin || 0)} · ${t("review.task_ai")} ${dur(ha.aiTaskMin || 0)} · ${t("review.global_wall_agent")} ${dur(ha.aiWallTotal || 0)} / ${dur(ha.aiAgentTotal || 0)}（×${(ha.leverageRatio || 0).toFixed(1)} ${t("review.parallel")} · ${fmtTok(ha.aiTokensTotal || 0)} tok）`);
+  lines.push(`- **${t("review.rhythm_fragmentation")}**：${t("review.avg_block")} ${dur(fr.avgSegMin || 0)} · ${t("review.pomodoro_done_int")} ${fr.pomoDoneCount || 0}/${fr.pomoInterruptedCount || 0} · ${t("review.events_day")} ${(fr.avgEventsPerDay || 0).toFixed(1)} · ${t("review.avg_free_block")} ${dur(fr.avgFreeBlockMin || 0)}`);
+  if (ai.hasData) {
+    const al = ai.alignment || {}, ac = ai.assistCompare || {}, fx = ai.friction || {}, conc = ai.concurrency || {};
+    if (al.totalSessions > 0) {
+      const driftStr = al.topDriftDirs?.length ? t("review.drift_tpl", { v0: al.topDriftDirs.map((d) => `${d.dir} ${dur(d.agentMin)}`).join(" / ") }) : "";
+      const jAiPct = Math.round(al.totalAgentMin > 0 ? ((al.journaledAi?.agentMin || 0) / al.totalAgentMin) * 100 : 0);
+      const uPct = Math.round((al.unlinkedRate ?? al.driftRate ?? 0) * 100);
+      lines.push(`- **${t("review.plan_alignment")}**：${t("review.in_journal")} ${Math.round((al.journaledRate ?? al.alignedRate ?? 0) * 100)}%（${t("review.main")} ${Math.round((al.mainlineRate || 0) * 100)}% · ${t("review.planned_1")} ${Math.round(Math.max(0, (al.alignedRate || 0) - (al.mainlineRate || 0)) * 100)}% · ${t("review.ai_logged")} ${jAiPct}%）· ${t("review.unlinked")} ${uPct}%${driftStr}`);
+    }
+    if ((ac.aiAssisted?.n || 0) > 0 || (ac.humanOnly?.n || 0) > 0) {
+      const parts = [];
+      if (ac.aiAssisted?.n) parts.push(t("review.ai_assisted_tpl", { v0: ac.aiAssisted.n, v1: ac.aiAssisted.ratio.toFixed(2) }));
+      if (ac.humanOnly?.n) parts.push(t("review.human_only_tpl", { v0: ac.humanOnly.n, v1: ac.humanOnly.ratio.toFixed(2) }));
+      lines.push(`- **${t("review.ai_vs_human_estimates")}**：${parts.join(" · ")}`);
+    }
+    if (fx.tasks?.length) {
+      lines.push(`- **${t("review.high_friction_rework")}**：` + fx.tasks.slice(0, 3).map((x) => `${x.label}（${[x.aiTurns ? t("review.t_tpl", { v0: x.aiTurns }) : "", x.aiSessions ? t("review.s_tpl", { v0: x.aiSessions }) : "", x.est ? `${dur(x.est)}→${dur(x.actual)}` : dur(x.actual)].filter(Boolean).join(" · ")}）`).join("；"));
+    }
+    if ((conc.concurrentMin || 0) > 0 || (conc.coActiveMin || 0) > 0 || (conc.bgAiMin || 0) > 0) {
+      const parCmp = conc.highParallelDays?.avgSegMin > 0 && conc.lowParallelDays?.avgSegMin > 0
+        ? t("review.high_parallel_block_vs_low_tpl", { v0: dur(conc.highParallelDays.avgSegMin), v1: dur(conc.lowParallelDays.avgSegMin) })
+        : "";
+      lines.push(`- **${t("review.concurrency_rhythm")}**：${t("review.co_active")} ${dur(conc.coActiveMin || 0)} · ${t("review.background_ai")} ${dur(conc.bgAiMin || 0)} · ${t("review.concurrent_2")} ${dur(conc.concurrentMin || 0)}（${t("review.peak")} ${conc.maxConcurrent || 0}）${parCmp}`);
+    }
+  }
+  if (e.worstOver?.length) {
+    lines.push(`- **${t("review.most_underestimated")}**：` + e.worstOver.slice(0, 3).map((w) => `${w.label}（${dur(w.est)}→${dur(w.actual)}${w.reason ? ` · ${REVIEW_REASON_MAP[w.reason] || w.reason}` : ""}）`).join("；"));
+  }
+  if (e.worstUnder?.length) {
+    lines.push(`- **${t("review.most_overestimated")}**：` + e.worstUnder.slice(0, 3).map((w) => `${w.label}（${dur(w.est)}→${dur(w.actual)}）`).join("；"));
+  }
+  if (f.rollovers?.length) {
+    lines.push(`- **${t("review.rollovers")}**：` + f.rollovers.slice(0, 4).map((r) => `${r.label}（${t("review.d_tpl", { v0: r.daysSeen })}${r.done ? " ✓" : ""}）`).join("；"));
+  }
+  if (review.reasons?.items?.length) {
+    lines.push(`- **${t("review.deviation_reasons")}**：` + review.reasons.items.map((it) => `${it.label} ${it.count} ${t("review.x")}`).join(" · "));
+  }
+  lines.push("");
+  lines.push(`### ${t("review.notes_reflection")}`);
+  lines.push(`- ${t("review.what_worked_well")} `);
+  lines.push(`- ${t("review.one_adjustment_for_next_period")} `);
+  return lines.join("\n");
+}
+
+export function formatReviewAiPrompt(review, cfg = DEFAULTS) {
+  const md = formatReviewMarkdown(review, cfg);
+  return [
+    t("review.please_review_these_real_time"),
+    t("review.1_identify_which_task_categories"),
+    t("review.2_diagnose_mainline_plan_alignment"),
+    t("review.3_suggest_3_concrete_scheduling"),
+    "",
+    md,
+  ].join("\n");
+}

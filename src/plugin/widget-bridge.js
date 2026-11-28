@@ -1,0 +1,305 @@
+import * as OB from "obsidian";
+import { ganttOf, goalUnder, mainNext, mainOf, markDone, markUndone, openTasks, parseJournal, planDone, planTemplate, todoDone } from "../core/journal.js";
+import { applyWork, capacity, schedule } from "../core/schedule.js";
+import { normalize, workKey } from "../core/time.js";
+import { splitLines } from "../core/tokens.js";
+import { isVaultFile } from "../host/obsidian-guards.js";
+import { normalizeWidgetInboxCommand } from "../protocol/contracts.js";
+
+export async function buildWidgetClientSnapshot(plugin, { writeIds = false, includeLive = false } = {}) {
+  const cfg = plugin.settings;
+  const vaultName = plugin.app.vault?.getName?.() || "";
+  const vault = encodeURIComponent(vaultName);
+  const today = plugin.today();
+  const dayKey = today.format(cfg.format);
+  const enc = (x) => encodeURIComponent(String(x).toWellFormed());
+  const link = (path, kind, text, id, line) => `obsidian://nautilus-open?vault=${vault}&note=${enc(path)}`
+    + (text ? `&kind=${kind}&text=${enc(text)}` : "")
+    + (id ? `&id=${id}` : "")
+    + (line != null ? `&line=${line}` : "");
+
+  const day = plugin.journalPath(today);
+  const jf = plugin.todayFile();
+  let plan = plugin.app.vault.getAbstractFileByPath(cfg.widgetPlan);
+  if (writeIds && !plan && /\.md$/.test(cfg.widgetPlan) && plugin._planTried !== cfg.widgetPlan) {
+    plan = await plugin.createPlan(cfg.widgetPlan);
+  }
+  const content = jf ? await plugin.readLiveContent(jf) : "";
+  const lines = splitLines(content);
+  const M = cfg.showMain === false ? null : (jf ? mainOf(content) : plugin._main || null);
+  const items = jf ? parseJournal(content, cfg) : [];
+  const doingItems = items.filter((i) => i.kind === "task" && i.state === "open" && i.doing);
+  const ids = jf && writeIds ? await assignWidgetIds(plugin, jf, content, [...(M ? M.tasks : []), ...doingItems], items, dayKey) : new Map();
+
+  const task = (tk) => tk && {
+    label: tk.label,
+    state: tk.state,
+    goal: (goalUnder(lines, tk.line) || {}).text || "",
+    link: link(day, "main", tk.label, ids.get(tk.line)),
+  };
+
+  const base = OB.moment(dayKey, cfg.format).valueOf();
+  const work = (cfg.workLog || {})[dayKey] || {};
+  const A = new Set(M ? M.tasks.map((tk) => tk.line) : []);
+  const doing = !jf ? null : doingItems.map((i) => {
+    const seg = (work[workKey(i.label)] || []).find((x) => x[1] == null);
+    const m = seg ? seg[0] : i.startedAt;
+    return { label: i.label, main: A.has(i.line), start: m != null ? base + m * 60e3 : null, link: link(day, "doing", i.label, ids.get(i.line)) };
+  });
+
+  const todos = (await (plugin.todoScan ? plugin.todoScan() : scanVaultTodos(plugin))).flatMap(([path, v]) => v.tasks.map((tk) => ({ path, ...tk })));
+  const todo = {
+    total: todos.length,
+    rows: todos.slice(0, 30).map((tk) => ({
+      label: tk.label,
+      note: tk.path.replace(/^.*\//, "").replace(/\.md$/, ""),
+      ref: `${tk.line}:${tk.path}`,
+      link: link(tk.path, "todo", tk.label, null, tk.line),
+    })),
+  };
+
+  const dayBounds = (cfg.dayBounds || {})[dayKey] || {};
+  const bounds = { start: dayBounds.start ?? cfg.dayStart * 60, end: dayBounds.end ?? cfg.dayEnd * 60 };
+  let liveCap = null;
+  if (includeLive) {
+    const mNow = OB.moment();
+    const nowMin = normalize(mNow.hours() * 60 + mNow.minutes(), cfg);
+    const liveItems = items.map((it) => ({ ...it }));
+    plugin.withCalendar(liveItems, today);
+    applyWork(liveItems, cfg, dayKey, nowMin, 0, dayBounds);
+    liveCap = capacity(liveItems, schedule(liveItems, cfg, nowMin, 0, dayBounds), cfg, nowMin, 0, dayBounds);
+  }
+
+  return {
+    schemaVersion: 1,
+    vault: vaultName,
+    today: today.format("YYYY-MM-DD"),
+    dayCutoff: plugin.journalDayCutoff(),
+    bounds,
+    journal: jf ? link(day) : null,
+    main: M && {
+      done: M.done,
+      total: M.total,
+      link: link(day),
+      tasks: M.tasks.map(task),
+      next: task(mainNext(M)),
+      history: plugin.mainHistory(today.clone().subtract(1, "day")).map((x) => ({ date: x.d.format("YYYY-MM-DD"), done: x.done, total: x.total })),
+    },
+    doing,
+    todo,
+    planPath: cfg.widgetPlan,
+    plan: isVaultFile(plan)
+      ? {
+        title: plan.basename,
+        link: link(plan.path),
+        rows: ganttOf(await plugin.readLiveContent(plan)).map(({ line: _line, ...r }) => ({ ...r, link: link(plan.path, "plan", r.label) })),
+      }
+      : null,
+    ...(includeLive ? { generatedAt: Date.now(), capacity: liveCap } : {}),
+  };
+}
+
+export async function tickWidgetExport(plugin) {
+  const cfg = plugin.settings;
+  if (!cfg.widgets || !plugin.host.capabilities.widgets) return;
+  plugin.ensureWidgetInbox?.();
+  if (plugin.inboxSoon) plugin.inboxSoon();
+  const dir = plugin.widgetDir();
+  if (!dir) return;
+  const data = await buildWidgetClientSnapshot(plugin, { writeIds: true, includeLive: false });
+  const text = JSON.stringify(data, (k, v) => (typeof v === "string" ? v.toWellFormed() : v));
+  const file = plugin.host.pathJoin(dir, "widgets.json");
+  if (plugin._widgetText === undefined) {
+    plugin._widgetText = await plugin.host.readTextFile(file).catch(() => "");
+  }
+  if (text === plugin._widgetText) return;
+  plugin._widgetText = text;
+  await plugin.host.writeTextFile(file, text);
+  plugin.widgetReload();
+}
+
+export function triggerWidgetReload(plugin) {
+  if (!plugin.host.isMacDesktop() || plugin._reloadT) return;
+  const go = () => {
+    plugin._reloadT = null;
+    plugin._reloadAt = Date.now();
+    plugin.host.triggerWidgetReload();
+  };
+  const wait = (plugin._reloadAt || 0) + 3000 - Date.now();
+  if (wait <= 0) go();
+  else plugin._reloadT = window.setTimeout(go, wait);
+}
+
+export async function createPlanNote(plugin, path) {
+  plugin._planTried = path;
+  try {
+    const dir = path.includes("/") ? path.slice(0, path.lastIndexOf("/")) : "";
+    if (dir && !plugin.app.vault.getAbstractFileByPath(dir)) await plugin.app.vault.createFolder(dir);
+    return await plugin.app.vault.create(path, planTemplate(plugin.today()));
+  } catch (e) {
+    console.error("[螺旋日程] 新建计划笔记失败", e);
+    return null;
+  }
+}
+
+export async function assignWidgetIds(plugin, file, content, rows, items, dayKey) {
+  const eol = String(content || "").includes("\r\n") ? "\r\n" : "\n";
+  const all = splitLines(content), ids = new Map();
+  const v = plugin.journalView(file), cur = v ? v.editor.getCursor().line : -1;
+  const auto = plugin.autoKeys(dayKey);
+  const agent = new Set(items.filter((i) => auto.has(workKey(i.label))).map((i) => i.line));
+  let add = false;
+  for (const { line } of rows) {
+    const raw = all[line], m = raw != null && /\s\^([A-Za-z0-9-]+)\s*$/.exec(raw);
+    if (m) { ids.set(line, m[1]); continue; }
+    if (raw == null || line === cur || agent.has(line) || raw.includes("🤖")) continue;
+    const id = "nw-" + Math.random().toString(36).slice(2, 8);
+    all[line] = `${raw.replace(/\s+$/, "")} ^${id}`;
+    ids.set(line, id);
+    add = true;
+  }
+  if (add && !(await plugin.writeJournal(file, content, all.join(eol)))) return new Map();
+  return ids;
+}
+
+export async function scanVaultTodos(plugin) {
+  const cacheDir = plugin.localCacheDir();
+  const cacheFile = plugin.host.capabilities.hasFs && cacheDir ? plugin.host.pathJoin(cacheDir, "todo-idx-v1.json") : "";
+  if (!plugin._todoIdx) {
+    plugin._todoIdx = new Map();
+    if (cacheFile) {
+      const raw = await plugin.host.readJsonFile(cacheFile);
+      if (raw && raw.v === 1 && Array.isArray(raw.entries)) {
+        for (const [p, mtime, tasks] of raw.entries) plugin._todoIdx.set(p, { mtime, tasks: tasks || [] });
+      }
+    }
+  }
+  const idx = plugin._todoIdx, seen = new Set();
+  let dirty = false;
+  for (const f of plugin.app.vault.getMarkdownFiles()) {
+    seen.add(f.path);
+    const c = idx.get(f.path);
+    if (c && c.mtime === f.stat.mtime) continue;
+    const meta = plugin.app.metadataCache?.getFileCache?.(f);
+    if (!meta) continue;
+    idx.set(f.path, { mtime: f.stat.mtime, tasks: meta.listItems ? openTasks(await plugin.app.vault.cachedRead(f)) : [] });
+    dirty = true;
+  }
+  for (const k of [...idx.keys()]) if (!seen.has(k)) { idx.delete(k); dirty = true; }
+  if (dirty && cacheFile && !plugin._todoSaving) {
+    plugin._todoSaving = true;
+    const payload = JSON.stringify({ v: 1, entries: [...idx].map(([p, v]) => [p, v.mtime, v.tasks]) });
+    plugin.host.writeJsonFileAtomic(cacheFile, payload)
+      .catch(() => {})
+      .finally(() => { plugin._todoSaving = false; });
+  }
+  return [...idx].filter(([, v]) => v.tasks.length).sort((a, b) => b[1].mtime - a[1].mtime);
+}
+
+export function ensureWidgetInboxWatcher(plugin) {
+  if (!plugin.host.capabilities.widgets || !plugin.settings?.widgets || plugin._stopInboxWatch) return;
+  const root = plugin.widgetDir();
+  if (!root) return;
+  const dir = plugin.host.pathJoin(root, "inbox");
+  plugin.host.mkdirp(dir)
+    .then(() => {
+      if (!plugin.settings?.widgets || plugin._unloaded || plugin._stopInboxWatch) return;
+      plugin._stopInboxWatch = plugin.host.watchDirectory(dir, () => plugin.inboxSoon?.());
+    })
+    .catch((e) => console.error("[螺旋日程] 看不了小组件的收件箱", e));
+}
+
+export function stopWidgetInboxWatcher(plugin) {
+  if (!plugin._stopInboxWatch) return;
+  try { plugin._stopInboxWatch(); } catch { /* ignore */ }
+  plugin._stopInboxWatch = null;
+}
+
+export async function processWidgetInbox(plugin) {
+  if (!plugin.settings.widgets || !plugin.host.capabilities.widgets || plugin._inboxBusy) return;
+  const root = plugin.widgetDir();
+  if (!root) return;
+  const dir = plugin.host.pathJoin(root, "inbox");
+  let names = [];
+  try {
+    names = (await plugin.host.readdir(dir)).filter((n) => n.endsWith(".json")).sort();
+  } catch {
+    return;
+  }
+  if (!names.length) return;
+  plugin._inboxBusy = true;
+  const curVault = plugin.app.vault?.getName?.() || "";
+  let handled = false;
+  try {
+    for (const n of names) {
+      const p = plugin.host.pathJoin(dir, n);
+      const cmd = await plugin.host.readJsonFile(p, null);
+      if (!cmd) continue;
+      if (cmd?.vault && curVault && cmd.vault !== curVault) continue;
+      await plugin.host.unlink(p);
+      handled = true;
+      try { await plugin.widgetApply(cmd); } catch (e) { console.error("[螺旋日程] 小组件上点的没改成", cmd, e); }
+    }
+  } finally {
+    plugin._inboxBusy = false;
+    if (plugin._inboxAgain) { plugin._inboxAgain = false; plugin.inboxSoon?.(); }
+  }
+  if (!handled) return;
+  plugin._widgetText = "";
+  plugin.refreshCapacity();
+  window.clearTimeout(plugin._inboxRefreshT);
+  plugin._inboxRefreshT = window.setTimeout(() => {
+    plugin._inboxRefreshT = null;
+    if (!plugin._unloaded) plugin.refreshCapacity();
+  }, 2500);
+}
+
+export async function applyWidgetCommand(plugin, rawCmd) {
+  if (!rawCmd || typeof rawCmd !== "object") return false;
+  const curVault = plugin.app.vault?.getName?.() || "";
+  if (rawCmd.vault && curVault && rawCmd.vault !== curVault) return false;
+  if (rawCmd.kind === "refresh") return true;
+  const cmd = normalizeWidgetInboxCommand(rawCmd);
+  if (!cmd) return false;
+
+  const cfg = plugin.settings, now = plugin.today().format("YYYY-MM-DD");
+  if (cmd.kind === "todo") {
+    const i = cmd.ref.indexOf(":");
+    const f = plugin.app.vault.getAbstractFileByPath(cmd.ref.slice(i + 1));
+    if (i < 0 || !isVaultFile(f) || !cmd.done) return false;
+    await plugin.editFile(f, (lines) => {
+      const base = lines.join("\n"), list = openTasks(base);
+      const same = (tk) => tk.label.toWellFormed() === cmd.text;
+      const hit = list.find((tk) => tk.line === +cmd.ref.slice(0, i) && same(tk)) || list.find(same);
+      if (!hit) return 0;
+      lines[hit.line] = todoDone(lines[hit.line]);
+      return 1;
+    });
+    return true;
+  }
+  if (cmd.kind === "plan") {
+    const f = plugin.app.vault.getAbstractFileByPath(cfg.widgetPlan);
+    if (!isVaultFile(f)) return false;
+    await plugin.editFile(f, (lines) => {
+      const r = ganttOf(lines.join("\n")).find((x) => x.label === cmd.text);
+      if (!r) return 0;
+      lines[r.line] = planDone(lines[r.line], !!cmd.done, now);
+      return 1;
+    });
+    return true;
+  }
+  const file = plugin.todayFile();
+  if (!file || cmd.day !== now) return false;
+  await plugin.editFile(file, (lines) => {
+    const base = lines.join("\n");
+    const hit = cmd.kind === "main"
+      ? mainOf(base).tasks.find((tk) => tk.label === cmd.text)
+      : parseJournal(base, cfg).find((i) => i.kind === "task" && i.state === "open" && workKey(i.label) === workKey(cmd.text));
+    if (!hit) return 0;
+    const next = cmd.done ? markDone(lines[hit.line], OB.moment().format("HH:mm")) : markUndone(lines[hit.line]);
+    if (next === lines[hit.line]) return 0;
+    lines[hit.line] = next;
+    return 1;
+  });
+  return true;
+}

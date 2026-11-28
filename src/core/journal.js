@@ -1,0 +1,888 @@
+import { getHooks } from "./hooks.js";
+import { t } from "../i18n/index.js";
+import {
+  AGENT_KW_RE,
+  DECK_STATE_STATUS,
+  KW_ALT,
+  KW_RANK,
+  KW_SOUND,
+  KW_STATUS,
+  MAIN_MAX,
+} from "./constants.js";
+import {
+  BLOCK_ID_RE,
+  CHECKBOX_RE,
+  GOAL_RE,
+  KEYWORD_RE,
+  LIST_RE,
+  MAIN_KW_FULL_RE,
+  MAIN_KW_RE,
+  PRIO_TAG_RE,
+  SHORT_KW_RE,
+  STAMP_RE,
+  inJournalDir,
+  isGoal,
+  isMarkText,
+  isSubMark,
+  joinFolder,
+  splitLines,
+  stripCr,
+  stripInlineCode,
+  trimSlash,
+  withLineCr,
+} from "./tokens.js";
+import {
+  prioShort,
+  stripFuzzyPrioLead,
+  withTodos,
+} from "./priority.js";
+import {
+  SINGLE_RE,
+  RANGE_RE,
+  addDaysYmd,
+  cleanLabel,
+  currentClockHHMM,
+  fmtDate,
+  normalize,
+  parseDuration,
+  parseEnglishRange,
+  parseEnglishSingle,
+  parseProgress,
+  parseRangeMatch,
+  parseSingleMatch,
+  progMatch,
+  stripLinkUrls,
+  stripProgress,
+  tokenMinutes,
+  unionMin,
+  unionSegs,
+  validToken,
+} from "./time.js";
+
+export const LINK_LINE_RE = /^\s*[-*+]\s+🔗/;
+export const SID_RE = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/;
+export const claudeLink = (sid) => `claude://resume?session=${sid}`;
+
+export function linkLine(indent, agent, title, sid) {
+  const name = String(title || "").replace(/[[\]()`\r\n]+/g, " ").replace(/\s+/g, " ").trim().slice(0, 40) || t("journal.session");
+  if (agent === "dsh") return `${indent}- 🔗 [DeepSeek Harness：${name}](dsh://open) \`${sid}\``;
+  return agent === "claude"
+    ? `${indent}- 🔗 [Claude：${name}](${claudeLink(sid)})`
+    : `${indent}- 🔗 ${agent === "codex" ? "Codex" : agent === "workbuddy" ? "WorkBuddy" : agent === "antigravity" ? "Antigravity" : agent}：${name} \`${sid}\``;
+}
+
+export function parseLink(line) {
+  if (!LINK_LINE_RE.test(line)) return null;
+  const m = SID_RE.exec(line);
+  if (!m) return null;
+  const agent = /🔗\s*\[?\s*Codex/i.test(line)
+    ? "codex"
+    : /🔗\s*\[?\s*WorkBuddy/i.test(line)
+      ? "workbuddy"
+      : /🔗\s*\[?\s*(DeepSeek Harness|DSH)/i.test(line)
+        ? "dsh"
+        : /🔗\s*\[?\s*Antigravity/i.test(line)
+          ? "antigravity"
+          : "claude";
+  return { sid: m[0], agent };
+}
+
+export function childMark(lines, n, pick) {
+  const width = (l) => /^\s*/.exec(l)[0].replace(/\t/g, "    ").length;
+  const base = width(lines[n]);
+  let child = -1;
+  for (let i = n + 1; i < lines.length && i <= n + 40; i++) {
+    if (!lines[i].trim()) continue;
+    const w = width(lines[i]);
+    if (w <= base) break;
+    if (child < 0) child = w;
+    if (w !== child) continue;
+    const l = pick(lines[i]);
+    if (l) return { line: i, ...l };
+  }
+  return null;
+}
+
+export function linkUnder(lines, n) {
+  return childMark(lines, n, parseLink);
+}
+
+export function markOwner(lines, i) {
+  const width = (l) => /^\s*/.exec(l)[0].replace(/\t/g, "    ").length;
+  const ind = width(lines[i]);
+  for (let j = i - 1; j >= 0; j--) if (lines[j].trim() && LIST_RE.test(lines[j]) && width(lines[j]) < ind) return j;
+  return -1;
+}
+
+export const isReviewItem = (item) => getHooks().extraReviewParser?.(item) || false;
+
+export function taskStatus(item, deckState = null) {
+  if (!item) return null;
+  if (item.cal && item.cal.color) return null;
+  if (item.kind === "task" && item.state === "done" && isReviewItem(item)) return null;
+  const kw = item.kw ? KW_STATUS[String(item.kw).toUpperCase()] || null : null;
+  const live = deckState ? DECK_STATE_STATUS[deckState] || null : null;
+  if (live && item.state === "open" && (!kw || kw === "doing" || kw === "delegated" || kw === "todo")) return live;
+  return kw;
+}
+
+export function statusCls(item, prefix, deckState = null) {
+  const st = taskStatus(item, deckState);
+  if (!st) return "";
+  if (st === "todo" && (item.main || item.mainA || item.prio || item.kind === "event")) return "";
+  return ` ${prefix}${st}`;
+}
+
+export function parseClock(s, cfg) {
+  const raw = String(s || "");
+  const hasAdMarker = /<!--\s*ad-clock:[a-f0-9]+\s*-->/.test(raw);
+  const clean = raw.replace(/\s*<!--[\s\S]*?-->\s*/g, " ").replace(/\s+\^[\w-]+\s*$/, "").trim();
+  const segs = [];
+  for (const m of clean.matchAll(/(\d{1,2})[:：](\d{2})\s*(?:[–—~～-]|到|至)\s*(\d{1,2})[:：](\d{2})/g)) {
+    if (!validToken(m[1], m[2]) || !validToken(m[3], m[4])) continue;
+    const a = normalize(+m[1] * 60 + +m[2], cfg);
+    let b = normalize(+m[3] * 60 + +m[4], cfg);
+    if (b < a) b += 1440;
+    if (b > a) segs.push([a, b]);
+  }
+  if (!segs.length) return null;
+  const tm = /(?:共|\btotal)\s*(?:(\d+)\s*(?:h|小时))?\s*(?:(\d+)\s*(?:m|min|分钟?))?/.exec(clean);
+  const total = tm && (tm[1] || tm[2]) ? (+tm[1] || 0) * 60 + (+tm[2] || 0) : null;
+  const sm = /\]\([^)]*?([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})[^)]*\)/.exec(clean);
+  const tail = clean.replace(/\[([^\]]+)\]\([^)]*\)/g, "$1").split(/\s[·•]\s/).pop().trim();
+  const who = /\d/.test(tail) || tail.startsWith("⏱") ? "" : tail;
+  const km = /([\d.]+)\s*([kKmM]?)\s*tok\b/.exec(clean);
+  const tok = km ? Math.round(+km[1] * ({ k: 1e3, m: 1e6 }[km[2].toLowerCase()] || 1)) : null;
+  const parsedSegs = unionSegs(segs);
+  const isAgent = hasAdMarker || Boolean(who);
+  const clockMin = total != null ? total : Math.round(unionMin(parsedSegs));
+  return {
+    segs: parsedSegs, total, who, tok, sid: sm ? sm[1] : "", partial: /^⏱\uFE0F?\s*…/.test(clean), isAgent,
+    humanSegs: isAgent ? [] : parsedSegs,
+    aiSegs: isAgent ? parsedSegs : [],
+    humanMin: isAgent ? 0 : clockMin,
+    aiMin: isAgent ? clockMin : 0,
+  };
+}
+
+export function mergeClockEntries(a, b) {
+  const segs = unionSegs([...(a.segs || []), ...(b.segs || [])]);
+  const overlaps = (a.segs || []).some(([x1, x2]) => (b.segs || []).some(([y1, y2]) => Math.min(x2, y2) > Math.max(x1, y1)));
+  let total = null;
+  if (a.total != null || b.total != null) {
+    if (!overlaps) total = (a.total != null ? a.total : Math.round(unionMin(a.segs || []))) + (b.total != null ? b.total : Math.round(unionMin(b.segs || [])));
+    else total = Math.round(unionMin(segs));
+  }
+  const whos = [];
+  for (const raw of [a.who, b.who]) {
+    for (const part of String(raw || "").split(/\s*\/\s*/)) {
+      const trimmed = part.trim();
+      if (trimmed && !whos.includes(trimmed)) whos.push(trimmed);
+    }
+  }
+  const tok = a.tok != null || b.tok != null ? (a.tok || 0) + (b.tok || 0) : null;
+  const humanA = a.humanSegs || (a.isAgent ? [] : (a.segs || []));
+  const humanB = b.humanSegs || (b.isAgent ? [] : (b.segs || []));
+  const aiA = a.aiSegs || (a.isAgent ? (a.segs || []) : []);
+  const aiB = b.aiSegs || (b.isAgent ? (b.segs || []) : []);
+  const humanSegs = unionSegs([...humanA, ...humanB]);
+  const aiSegs = unionSegs([...aiA, ...aiB]);
+  const hOverlap = humanA.some(([x1, x2]) => humanB.some(([y1, y2]) => Math.min(x2, y2) > Math.max(x1, y1)));
+  const aOverlap = aiA.some(([x1, x2]) => aiB.some(([y1, y2]) => Math.min(x2, y2) > Math.max(x1, y1)));
+  const humanMin = hOverlap ? Math.round(unionMin(humanSegs)) : ((a.humanMin ?? (!a.isAgent ? (a.total ?? Math.round(unionMin(humanA))) : 0)) + (b.humanMin ?? (!b.isAgent ? (b.total ?? Math.round(unionMin(humanB))) : 0)));
+  const aiMin = aOverlap ? Math.round(unionMin(aiSegs)) : ((a.aiMin ?? (a.isAgent ? (a.total ?? Math.round(unionMin(aiA))) : 0)) + (b.aiMin ?? (b.isAgent ? (b.total ?? Math.round(unionMin(aiB))) : 0)));
+  return { segs, total, who: whos.join(" / "), tok, sid: a.sid || b.sid || "", partial: Boolean(a.partial || b.partial), isAgent: Boolean(a.isAgent && b.isAgent), humanSegs, aiSegs, humanMin, aiMin };
+}
+
+export function parseStatusPrefix(s, kwRe = KEYWORD_RE, shortRe = SHORT_KW_RE) {
+  let stamp = null, cb = null, kw = null, prio = null;
+  for (let i = 0; i < 3; i++) {
+    let m;
+    if (!stamp && (m = STAMP_RE.exec(s))) { stamp = m; s = s.slice(m[0].length); continue; }
+    if (!cb && (m = CHECKBOX_RE.exec(s))) { cb = m; s = s.slice(m[0].length); continue; }
+    if (!kw) {
+      const ps = prioShort(s, shortRe);
+      if (ps) { prio = ps.prio; s = `${ps.kw} [#${ps.prio}] ${ps.rest}`; }
+    }
+    if (!kw && (m = kwRe.exec(s))) { kw = m; s = s.slice(m[0].length); continue; }
+    break;
+  }
+  const kwName = kw ? kw[1].toUpperCase() : (cb ? (cb[1] === "/" ? "DOING" : cb[1] === " " ? "TODO" : cb[1] === "-" ? "CANCELLED" : "DONE") : null);
+  if (kwName && !prio) {
+    const tm = PRIO_TAG_RE.exec(stripInlineCode(s));
+    if (tm) prio = tm[1].toUpperCase();
+    else {
+      const fp = stripFuzzyPrioLead(s);
+      if (fp) { prio = fp.prio; s = fp.rest; }
+    }
+  }
+  return { rest: s, stamp, cb, kw, kwName, prio };
+}
+
+export function stepAnc(anc, indent, selfOverride) {
+  while (anc.length && anc[anc.length - 1].indent >= indent) anc.pop();
+  const inherited = anc.length ? anc[anc.length - 1].override : null;
+  anc.push({ indent, override: inherited || selfOverride });
+  return inherited;
+}
+
+const GUESS_FORMATS = ["YYYY-MM-DD", "YYYY_MM_DD", "YYYYMMDD", "YYYY.MM.DD", "YYYY年MM月DD日", "YYYY年M月D日", "YYYY/MM/YYYY-MM-DD", "YYYY/YYYY-MM-DD", "YYYY-MM/YYYY-MM-DD", "YYYY/MM/DD"];
+const FMT_TOKEN_RE = /\[[^\]]*\]|YYYY|YY|MM|M|DD|D/g;
+
+export function formatRegex(fmt) {
+  const esc = (x) => x.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  let out = "", last = 0;
+  for (const mt of fmt.matchAll(FMT_TOKEN_RE)) {
+    out += esc(fmt.slice(last, mt.index));
+    const tk = mt[0];
+    out += tk[0] === "[" ? esc(tk.slice(1, -1)) : tk === "YYYY" ? "\\d{4}" : tk === "M" || tk === "D" ? "\\d{1,2}" : "\\d{2}";
+    last = mt.index + tk.length;
+  }
+  return new RegExp("^" + out + esc(fmt.slice(last)) + "$");
+}
+
+let _jdet = null;
+export function detectJournal(app, cfg) {
+  const auto = cfg.journalAuto !== false;
+  const key = `${auto}|${cfg.folder}|${cfg.format}`;
+  if (_jdet && _jdet.app === app && _jdet.key === key && Date.now() - _jdet.at < 60e3) return _jdet;
+  let hit = null;
+  if (auto) {
+    try {
+      const dn = app?.internalPlugins?.getPluginById?.("daily-notes");
+      if (dn?.enabled) hit = { folder: trimSlash(dn.instance?.options?.folder), format: String(dn.instance?.options?.format || "YYYY-MM-DD"), from: t("journal.obsidian_daily_notes") };
+    } catch { /* ignore */ }
+    if (!hit) {
+      try {
+        const pn = app?.plugins?.plugins?.["periodic-notes"]?.settings?.daily;
+        if (pn?.enabled) hit = { folder: trimSlash(pn.folder), format: String(pn.format || "YYYY-MM-DD"), from: "Periodic Notes" };
+      } catch { /* ignore */ }
+    }
+    if (!hit) {
+      let files = [];
+      try { files = (app?.vault?.getFiles?.() || []).map((f) => f.path.replace(/\.md$/, "")); } catch { files = []; }
+      if (files.length) {
+        const set = new Set(files), cands = [];
+        for (const fmt of GUESS_FORMATS) {
+          const re = formatRegex(fmt), byDir = new Map();
+          for (const p of files) {
+            const cut = p.lastIndexOf("/");
+            const name = cut < 0 ? p : p.slice(cut + 1);
+            if (!re.test(name)) continue;
+            const dir = cut < 0 ? "" : p.slice(0, cut);
+            byDir.set(dir, (byDir.get(dir) || 0) + 1);
+          }
+          for (const [dir, n] of byDir) cands.push({ fmt, dir, n });
+        }
+        const now = new Date();
+        for (const c of cands) c.recent = [0, 1, 2].filter((i) => set.has(joinFolder(c.dir, fmtDate(new Date(now.getTime() - i * 864e5), c.fmt)))).length;
+        cands.sort((a, b) => b.recent - a.recent || b.n - a.n);
+        const best = cands[0];
+        if (best && (best.recent > 0 || best.n >= 3)) {
+          hit = {
+            folder: best.dir,
+            format: best.fmt,
+            from: t("journal.date_named_notes_in_tpl", {
+              v0: best.dir || t("journal.vault_root"),
+              v1: best.n,
+            }),
+          };
+        }
+      }
+    }
+  }
+  const fallbackFolder = trimSlash(cfg.folder);
+  const out = {
+    folder: hit ? hit.folder : fallbackFolder,
+    format: hit ? hit.format : String(cfg.format || "").trim() || "YYYY-MM-DD",
+    from: hit ? hit.from : auto ? t("journal.default") : t("journal.set_manually"),
+  };
+  _jdet = { ...out, key, app, at: Date.now() };
+  return _jdet;
+}
+
+export { inJournalDir };
+
+export function parseJournal(content, cfg) {
+  const prio = cfg.priorityMarkers.split(/[,，]/).map((s) => s.trim()).filter(Boolean);
+  const items = [];
+  const lines = withTodos(splitLines(content));
+  const anc = [];
+  let inCode = false;
+  const lineFilters = (getHooks().journalLineSkip || []).map((fn) => fn());
+  lines.forEach((raw, line) => {
+    if (/^\s*```/.test(raw)) { inCode = !inCode; return; }
+    if (inCode) return;
+    const lm = LIST_RE.exec(raw);
+    if (!lm) { if (raw.trim() && !BLOCK_ID_RE.test(raw)) anc.length = 0; return; }
+    let s = lm[2];
+    const indent = lm[1].replace(/\t/g, "    ").length;
+    for (const shouldSkip of lineFilters) {
+      if (shouldSkip(s, indent)) return;
+    }
+    if (s.startsWith("🔗") || s.startsWith("💬") || s.startsWith("📋") || s.startsWith("❓") || isSubMark(s) || isGoal(s)) return;
+    if (s.startsWith("⏱")) {
+      const c = parseClock(s, cfg);
+      if (c) for (let j = items.length - 1; j >= 0; j--) if (items[j].indent < indent) {
+        if (items[j].kind === "task" || items[j].kind === "event") {
+          items[j].clock = items[j].clock ? mergeClockEntries(items[j].clock, c) : c;
+          if (!c.isAgent) items[j].hasManualClock = true;
+          if (items[j].kind === "task" && items[j].state === "done" && items[j].est == null && items[j].explicitDur && !items[j].actual) items[j].est = items[j].dur;
+        }
+        break;
+      }
+      return;
+    }
+    const p = parseStatusPrefix(s);
+    s = p.rest;
+    const stamp = p.stamp && validToken(p.stamp[1], p.stamp[2]) ? normalize(tokenMinutes(p.stamp[1], p.stamp[2]), cfg) : null;
+    let kwName = p.kwName;
+    let state = !kwName ? "none" : /DONE|^YES$/.test(kwName) ? "done" : /CANCEL|FAILED|^NO$/.test(kwName) ? "drop" : "open";
+    let doing = !!(kwName && /DOING|NOW|IN-PROGRESS/.test(kwName));
+    let suspended = !!(kwName && /^(WAIT|SUSPENDED|MAYBE)/.test(kwName));
+    let paused = !!(kwName && (kwName === "PAUSED" || AGENT_KW_RE.test(kwName)));
+    let agentKw = kwName && AGENT_KW_RE.test(kwName) ? kwName : null;
+    if (p.kwName) s = s.replace(/^\[#[ABC]\]\s*/i, "");
+    let labelPreview = state === "none" ? s : stripProgress(s);
+    for (const pr of prio) labelPreview = labelPreview.split(pr).join("");
+    labelPreview = cleanLabel(labelPreview) || s.trim();
+    const auto = state !== "none" && /^(?:\[#[ABC]\]\s*)*🤖/i.test(s);
+    const selfOverride = state !== "none" && KW_STATUS[kwName] !== "todo"
+      ? { line, label: labelPreview, state, kw: kwName, doing, suspended, paused, agentKw }
+      : null;
+    const inherited = stepAnc(anc, indent, selfOverride);
+    let inheritedFrom = null, inheritedLabel = null;
+    if (inherited && state !== "none" && (!auto || (inherited.state === "done" && state !== "done"))) {
+      state = inherited.state;
+      kwName = inherited.kw;
+      doing = inherited.doing;
+      suspended = inherited.suspended;
+      paused = inherited.paused;
+      agentKw = inherited.agentKw;
+      inheritedFrom = inherited.line;
+      inheritedLabel = inherited.label;
+    }
+    if (state === "drop") return;
+    const ps = stripLinkUrls(s);
+    const progress = state === "none" ? null : parseProgress(ps);
+    const label = labelPreview;
+    const base = { line, indent, label, state, kw: kwName, doing: !!doing, suspended, paused, agentKw, progress, prio: prio.some((pr) => s.includes(pr)), ...(p.prio ? { priority: p.prio } : {}), stamp, ...(auto ? { auto: true } : {}), ...(inheritedFrom != null ? { inheritedFrom, inheritedLabel } : {}) };
+
+    if (state !== "none") {
+      const ts = stripLinkUrls(s.replace(/^(?:🤖\s*|\[#[ABC]\]\s*)+/i, ""));
+      const erHead = parseEnglishRange(ts);
+      const ler = erHead && ts.startsWith(erHead.raw) ? erHead : null;
+      const lrRaw = !ler && new RegExp("^" + RANGE_RE.source).exec(ts);
+      const lr = lrRaw ? parseRangeMatch(lrRaw) : null;
+      const esHead = !ler && !lr ? parseEnglishSingle(ts) : null;
+      const les = esHead && ts.startsWith(esHead.raw) ? esHead : null;
+      const lsRaw = !ler && !lr && !les && new RegExp("^" + SINGLE_RE.source).exec(ts);
+      const ls = lsRaw ? parseSingleMatch(lsRaw) : null;
+      if (state === "done" && ler) {
+        const start = normalize(ler.start, cfg);
+        let end = ler.end >= 1440 ? ler.end : normalize(ler.end, cfg);
+        if (end <= start) end += 1440;
+        items.push({ ...base, kind: "task", dur: end - start, explicitDur: true, doneAt: end, actual: [start, end], est: parseDuration(ts.slice(ler.raw.length)) });
+        return;
+      }
+      if (state === "done" && lr) {
+        const start = normalize(lr.start, cfg);
+        let end = normalize(lr.end, cfg);
+        if (end <= start) end += 1440;
+        items.push({ ...base, kind: "task", dur: end - start, explicitDur: true, doneAt: end, actual: [start, end], est: parseDuration(ts.slice(lrRaw[0].length)) });
+        return;
+      }
+      const br = !ler && !lr && state === "done" && /^(\d{1,2})\s*(?:-|–|~|～|到|至)\s*(\d{1,2})(?![\d:：点a-zA-Z]|个?小时|分钟?)/.exec(ts);
+      if (br && +br[1] <= 24 && +br[2] <= 24 && +br[1] !== +br[2]) {
+        const start = normalize(+br[1] * 60, cfg);
+        let end = normalize(+br[2] * 60, cfg);
+        if (end <= start) end += 1440;
+        items.push({ ...base, kind: "task", dur: end - start, explicitDur: true, doneAt: end, actual: [start, end], est: parseDuration(ts.slice(br[0].length)) });
+        return;
+      }
+      if (state === "done" && (les || ls != null)) {
+        const at = normalize(les ? les.at : ls, cfg);
+        const tail = ts.slice(les ? les.raw.length : lsRaw[0].length);
+        items.push({ ...base, kind: "task", dur: parseDuration(tail) ?? cfg.defaultDur, explicitDur: parseDuration(tail) != null, doneAt: at });
+        return;
+      }
+      if (state === "open" && (doing || suspended || paused) && (ler || lr || les || ls != null)) {
+        const tailLen = ler ? ler.raw.length : (lr ? lrRaw[0].length : (les ? les.raw.length : lsRaw[0].length));
+        const d = parseDuration(ts.slice(tailLen));
+        let span = null;
+        if (auto && (ler || lr)) {
+          const a = ler ? normalize(ler.start, cfg) : normalize(lr.start, cfg);
+          let b = ler ? (ler.end >= 1440 ? ler.end : normalize(ler.end, cfg)) : normalize(lr.end, cfg);
+          if (b < a) b += 1440;
+          span = b > a ? [a, b] : null;
+        }
+        const startedAt = doing ? normalize(ler ? ler.start : (lr ? lr.start : (les ? les.at : ls)), cfg) : undefined;
+        items.push({ ...base, kind: "task", dur: d ?? (span ? span[1] - span[0] : cfg.defaultDur), explicitDur: d != null, ...(startedAt !== undefined ? { startedAt } : {}), ...(span ? { aiSpan: span } : {}) });
+        return;
+      }
+    }
+
+    const erm = parseEnglishRange(ps);
+    if (erm) {
+      const start = normalize(erm.start, cfg);
+      let end = erm.end >= 1440 ? erm.end : normalize(erm.end, cfg);
+      if (end <= start) end += 1440;
+      items.push({ ...base, kind: "event", start, end });
+      return;
+    }
+    const rmRaw = RANGE_RE.exec(ps);
+    const rm = rmRaw ? parseRangeMatch(rmRaw) : null;
+    if (rm) {
+      const start = normalize(rm.start, cfg);
+      let end = normalize(rm.end, cfg);
+      if (end <= start) end += 1440;
+      items.push({ ...base, kind: "event", start, end });
+      return;
+    }
+    if (state === "none") {
+      if (stamp !== null) items.push({ ...base, kind: "log", start: stamp });
+      return;
+    }
+    const durVal = parseDuration(ps) ?? cfg.defaultDur;
+    const es = parseEnglishSingle(ps);
+    if (es) {
+      const start = normalize(es.at, cfg);
+      items.push({ ...base, kind: "event", start, end: start + durVal, pinned: true });
+      return;
+    }
+    const singleRaw = SINGLE_RE.exec(ps);
+    const single = singleRaw ? parseSingleMatch(singleRaw) : null;
+    if (single != null) {
+      const start = normalize(single, cfg);
+      items.push({ ...base, kind: "event", start, end: start + durVal, pinned: true });
+      return;
+    }
+    items.push({ ...base, kind: "task", dur: durVal, explicitDur: parseDuration(ps) != null, est: state === "done" ? parseDuration(ps) : null });
+  });
+  items.forEach((tItem, i) => {
+    if (tItem.kind !== "task" || tItem.state !== "open" || tItem.explicitDur === true || tItem.startedAt != null) return;
+    for (let j = i + 1; j < items.length && items[j].indent > tItem.indent; j++) {
+      if (items[j].kind === "task" && !items[j].auto) { tItem.container = true; break; }
+    }
+  });
+  return items;
+}
+
+const mainStateOf = (kwName) => (/DONE|^YES$/.test(kwName) ? "done" : /CANCEL|^NO$/.test(kwName) ? "drop" : /FAILED/.test(kwName) ? "failed" : /DOING|NOW|IN-PROGRESS/.test(kwName) ? "doing" : "open");
+
+export function mainTask(raw) {
+  const lm = LIST_RE.exec(stripCr(raw));
+  if (!lm) return null;
+  const p = parseStatusPrefix(lm[2], MAIN_KW_FULL_RE, MAIN_KW_RE);
+  if (!p.kwName || p.prio !== "A") return null;
+  const auto = /^(?:\[#[ABC]\]\s*)*🤖/i.test(p.rest);
+  return { state: mainStateOf(p.kwName), auto, label: cleanLabel(stripProgress(p.rest.replace(/\[#[ABC]\]\s*/gi, ""))) || p.rest.trim() };
+}
+
+export function mainOf(content) {
+  const lines = withTodos(splitLines(content)), blocks = [], over = [];
+  const anc = [];
+  let cur = null, inCode = false;
+  const close = () => {
+    if (!cur) return;
+    if (cur.tasks.length) {
+      if (blocks.length < MAIN_MAX) blocks.push(cur);
+      else over.push(cur.label);
+    }
+    cur = null;
+  };
+  lines.forEach((raw, i) => {
+    if (/^\s*```/.test(raw)) inCode = !inCode;
+    let inherited = null;
+    if (!inCode) {
+      const lm = LIST_RE.exec(raw);
+      if (lm) {
+        const ind = lm[1].replace(/\t/g, "    ").length;
+        const p = parseStatusPrefix(lm[2], MAIN_KW_FULL_RE, MAIN_KW_RE);
+        const selfOverride = p.kwName && KW_STATUS[p.kwName] !== "todo" && !/^TODO(?:FOR|4|2|TO)AI$/.test(p.kwName) ? mainStateOf(p.kwName) : null;
+        inherited = stepAnc(anc, ind, selfOverride);
+      } else if (raw.trim() && !BLOCK_ID_RE.test(raw)) {
+        anc.length = 0;
+      }
+    }
+    let tk = !inCode && mainTask(raw);
+    if (tk && inherited && (!tk.auto || (inherited === "done" && tk.state !== "done"))) tk = { ...tk, state: inherited };
+    if (!inCode && raw.trim() && !/^\s/.test(raw) && !BLOCK_ID_RE.test(raw)) {
+      close();
+      const lm = LIST_RE.exec(raw);
+      if (!lm || /^[-*+]\s+-{3,}\s*$/.test(raw)) return;
+      cur = { line: i, tasks: [], label: tk ? tk.label : cleanLabel(stripProgress(lm[2].replace(STAMP_RE, "").replace(/^(?:TODO|DOING|LATER|NOW|PAUSED|WAITING|WAIT|SUSPENDED|DONE)\s+/i, "").replace(CHECKBOX_RE, ""))) || lm[2].trim() };
+    }
+    if (!cur) return;
+    cur.end = i + 1;
+    if (tk && tk.state !== "drop") cur.tasks.push({ line: i, ...tk });
+  });
+  close();
+  const done = (ts) => ts.filter((tk) => tk.state === "done").length, tasks = blocks.flatMap((b) => b.tasks);
+  for (const b of blocks) { b.done = done(b.tasks); b.total = b.tasks.length; }
+  return { blocks, over, tasks, done: done(tasks), total: tasks.length };
+}
+
+export function markMain(items, M) {
+  const a = new Set(M.tasks.map((tk) => tk.line));
+  for (const it of items) {
+    if (it.kind !== "task" && it.kind !== "event") continue;
+    const selfA = a.has(it.line);
+    if (selfA) it.mainA = true;
+    if (selfA || (!(it.auto && it.indent > 0) && M.blocks.some((b) => it.line >= b.line && it.line < b.end))) it.main = true;
+  }
+  return items;
+}
+
+export function mainNext(M) {
+  const open = M.tasks.filter((tk) => tk.state !== "done" && tk.state !== "failed");
+  return open.find((tk) => tk.state === "doing") || open[0] || null;
+}
+
+export const mainPips = (M) => M.tasks.map((tk) => (tk.state === "done" ? "●" : tk.state === "doing" ? "◐" : tk.state === "failed" ? "✕" : "○")).join("");
+
+export function goalUnder(lines, n) {
+  return childMark(lines, n, (l) => { const m = LIST_RE.exec(l), g = m && GOAL_RE.exec(m[2]); return g ? { text: g[1].trim() } : null; });
+}
+
+export function withProgress(raw, pct) {
+  return withLineCr(raw, (s) => {
+    const p = `${Math.max(0, Math.min(100, Math.round(pct)))}%`, swap = (re) => s.replace(re, (x) => x.replace(/\S[\s\S]*$/, p));
+    const h = progMatch(s);
+    if (h) return h.cn ? s.replace(h.re, p) : swap(h.re);
+    const tail = /(?:\s+(?:\^[\w-]+|%%[^%]*%%|←\s*\S+))+\s*$/.exec(s);
+    return tail ? `${s.slice(0, tail.index)} ${p}${s.slice(tail.index)}` : `${s.replace(/\s+$/, "")} ${p}`;
+  });
+}
+
+export function stripProgressClean(raw) {
+  return withLineCr(raw, (s) => {
+    const lead = (/^\s*/.exec(s) || [""])[0];
+    const tail = s.slice(lead.length);
+    return lead + stripProgress(tail).replace(/ {2,}/g, " ").trimEnd();
+  });
+}
+
+export const CANON_KW = { LATER: "TODO", NOW: "DOING", "IN-PROGRESS": "DOING", WAIT: "WAITING", MAYBE: "WAITING", YES: "DONE", CANCELED: "CANCELLED", NO: "CANCELLED" };
+export const canonKw = (kw) => { const u = String(kw || "").toUpperCase(); return CANON_KW[u] || u; };
+
+export function splitTask(raw) {
+  const s = String(raw ?? "");
+  const cr = s.endsWith("\r") ? "\r" : "";
+  const m = /^(\s*(?:[-*+]|\d+[.)])\s+)(.*)$/.exec(cr ? s.slice(0, -1) : s);
+  if (!m) return null;
+  let [, prefix, rest] = m;
+  const st = STAMP_RE.exec(rest);
+  if (st) { prefix += st[0]; rest = rest.slice(st[0].length); }
+  const cb = CHECKBOX_RE.exec(rest);
+  if (cb) rest = rest.slice(cb[0].length);
+  const ps = prioShort(rest, SHORT_KW_RE);
+  if (ps) rest = `${ps.kw} [#${ps.prio}] ${ps.rest}`;
+  const kw = KEYWORD_RE.exec(rest);
+  if (kw) rest = rest.slice(kw[0].length);
+  const kwUpper = kw ? kw[1].toUpperCase() : null;
+  const kwCanon = kwUpper ? canonKw(kwUpper) : null;
+  if ((kw || cb) && !PRIO_TAG_RE.test(stripInlineCode(rest))) {
+    const fp = stripFuzzyPrioLead(rest);
+    if (fp) rest = fp.rest;
+  }
+  const leads = [];
+  if (kw || cb) {
+    let lm;
+    while ((lm = /^(🤖|\[#[ABC]\])\s*/i.exec(rest))) {
+      leads.push(lm[1].startsWith("[#") ? lm[1].toUpperCase() : lm[1]);
+      rest = rest.slice(lm[0].length);
+    }
+  }
+  let since = null, range = null;
+  if (kw && kwCanon !== "TODO") {
+    const rg = /^(\d{1,2}[:：]\d{2}\s*[-–~～到至]\s*\d{1,2}[:：]\d{2})\s*/.exec(rest);
+    if (rg) {
+      if (kwCanon === "DONE") range = rg[1];
+      rest = rest.slice(rg[0].length);
+    } else {
+      const tm = /^(\d{1,2})[:：](\d{2})(?![\d:：]|\s*[-–~～到至])\s*/.exec(rest);
+      if (tm) {
+        if (kwCanon !== "DONE") since = `${String(+tm[1]).padStart(2, "0")}:${tm[2]}`;
+        rest = rest.slice(tm[0].length);
+      }
+    }
+  }
+  if (leads.length) rest = `${leads.join(" ")} ${rest}`;
+  return { prefix, rest, since, range, kw: kwUpper, cb: cb ? cb[1] : null, cr };
+}
+
+export function toDoing(raw, nowStr = currentClockHHMM()) {
+  const p = splitTask(raw);
+  return p ? `${p.prefix}DOING ${nowStr} ${p.rest}${p.cr}` : raw;
+}
+
+export function toDone(raw, since, end) {
+  const p = splitTask(raw);
+  return p ? `${p.prefix}DONE ${p.since ?? since}-${end} ${p.rest}${p.cr}` : raw;
+}
+
+export function toTodo(raw) {
+  const p = splitTask(raw);
+  return p ? `${p.prefix}TODO ${p.rest}${p.cr}` : raw;
+}
+
+export function toPaused(raw) {
+  const p = splitTask(raw);
+  return p ? `${p.prefix}PAUSED ${p.rest}${p.cr}` : raw;
+}
+
+export function toKeyword(raw, kw, nowStr = currentClockHHMM()) {
+  const p = splitTask(raw);
+  if (!p) return raw;
+  const target = String(kw || "TODO").toUpperCase();
+  if (p.kw && canonKw(p.kw) === canonKw(target)) return raw;
+  if (target === "DOING") return `${p.prefix}DOING ${nowStr} ${p.rest}${p.cr}`;
+  if (target === "DONE") return `${p.prefix}DONE ${p.since && p.since !== nowStr ? `${p.since}-${nowStr}` : nowStr} ${p.rest}${p.cr}`;
+  return `${p.prefix}${target} ${p.rest}${p.cr}`;
+}
+
+export function cycleUpNextStatus(raw, origRaw = null, nowStr = currentClockHHMM()) {
+  const p = splitTask(raw);
+  if (!p) return { nextRaw: raw, nextKw: null, origRaw };
+  const cur = canonKw(p.kw || (p.cb === "x" || p.cb === "X" ? "DONE" : p.cb === "/" ? "DOING" : "TODO"));
+  if (cur === "DONE") {
+    return { nextRaw: toKeyword(raw, "SUSPENDED", nowStr), nextKw: "SUSPENDED", origRaw: origRaw ?? raw };
+  }
+  if (cur === "SUSPENDED") {
+    if (origRaw != null) {
+      const op = splitTask(origRaw);
+      const okw = canonKw(op?.kw || (op?.cb === "/" ? "DOING" : op?.cb === "x" || op?.cb === "X" ? "DONE" : "TODO"));
+      return { nextRaw: origRaw, nextKw: okw, origRaw: null };
+    }
+    return { nextRaw: toKeyword(raw, "TODO", nowStr), nextKw: "TODO", origRaw: null };
+  }
+  return { nextRaw: toKeyword(raw, "DONE", nowStr), nextKw: "DONE", origRaw: raw };
+}
+
+export const KW_LINE_RE = new RegExp(`^(${KW_ALT})(?=\\s|$)\\s*`);
+
+export function kwLine(raw) {
+  let s = stripCr(raw).replace(/^\s*(?:[-*+]|\d+[.)])\s+/, "").replace(/^\s+/, "").replace(STAMP_RE, "");
+  if (getHooks().shouldSkipKwLine?.(s)) return null;
+  let kw = "";
+  const cb = CHECKBOX_RE.exec(s);
+  if (cb) { kw = cb[1] === " " ? "TODO" : cb[1] === "/" ? "DOING" : cb[1] === "-" ? "CANCELLED" : "DONE"; s = s.slice(cb[0].length); }
+  const ps = prioShort(s, SHORT_KW_RE);
+  if (ps) s = `${ps.kw} [#${ps.prio}] ${ps.rest}`;
+  const m = KW_LINE_RE.exec(s);
+  if (m) { kw = m[1]; s = s.slice(m[0].length); }
+  if ((cb || m) && !PRIO_TAG_RE.test(stripInlineCode(s))) {
+    const fp = stripFuzzyPrioLead(s);
+    if (fp) s = fp.rest;
+  }
+  s = s.replace(/^\[#[ABC]\]\s*/i, "").replace(/^\d{1,2}[:：]\d{2}(?:\s*[-–~～]\s*\d{1,2}[:：]\d{2})?\s*/, "").replace(/^\[#[ABC]\]\s*/i, "").trim();
+  if (!s || isMarkText(s)) return null;
+  return { kw, body: s };
+}
+
+export function kwSnapshot(content) {
+  const out = new Map();
+  let inCode = false, count = 0;
+  for (const raw of splitLines(content)) {
+    if (/^\s*(```|~~~)/.test(raw)) { inCode = !inCode; continue; }
+    if (inCode || !raw.trim() || ++count > 6000) continue;
+    const r = kwLine(raw);
+    if (r) out.set(r.body, out.has(r.body) ? null : r.kw);
+  }
+  return out;
+}
+
+export function kwLineChange(oldRaw, newRaw) {
+  const a = kwLine(oldRaw), b = kwLine(newRaw);
+  if (!a || !b || a.kw === b.kw) return null;
+  if (a.body === b.body) return { body: b.body, from: a.kw, to: b.kw };
+  if (!a.kw && b.kw && a.body.endsWith(b.body)) {
+    const typed = a.body.slice(0, a.body.length - b.body.length).trim();
+    if (typed && b.kw.startsWith(typed)) return { body: b.body, from: "", to: b.kw };
+  }
+  return null;
+}
+
+export function kwChanges(prev, cur) {
+  const out = [];
+  for (const [body, kw] of cur) {
+    const was = prev.get(body);
+    if (kw !== null && was !== undefined && was !== null && was !== kw) out.push({ body, from: was, to: kw });
+  }
+  return out;
+}
+
+export const kwCue = (changes) => changes.map((c) => (c.to ? KW_SOUND[c.to] || "CLEAR" : "CLEAR")).sort((a, b) => KW_RANK.indexOf(a) - KW_RANK.indexOf(b))[0] || "";
+
+export function stepProgressLine(raw, delta = 25, nowStr = undefined) {
+  const k = kwLine(raw);
+  const p0 = splitTask(raw);
+  const kwUp = String(k?.kw || p0?.kw || "").toUpperCase();
+  const isDone = ["DONE", "YES", "CANCELLED", "CANCELED", "NO", "FAILED"].includes(kwUp) || (p0 && (p0.cb === "x" || p0.cb === "X" || p0.cb === "-"));
+  const cur = parseProgress(raw);
+  const curPct = cur != null ? Math.round(cur * 100) : 0;
+  if (isDone) return { nextRaw: raw, nextPct: 100, done: true, changed: false };
+  const d = Math.round(Number(delta) || 0);
+  if (d === 0) return { nextRaw: raw, nextPct: curPct, done: false, changed: false };
+  const s = Math.max(1, Math.min(100, Math.abs(d)));
+  if (d < 0) {
+    if (cur == null || curPct <= 0) return { nextRaw: raw, nextPct: 0, done: false, changed: false };
+    const prevPct = Math.max(0, (Math.ceil(curPct / s) - 1) * s);
+    const nextRaw = prevPct <= 0 ? stripProgressClean(raw) : withProgress(raw, prevPct);
+    return { nextRaw, nextPct: prevPct, done: false, changed: nextRaw !== raw };
+  }
+  const nextPct = Math.min(100, (Math.floor(curPct / s) + 1) * s);
+  if (nextPct >= 100) {
+    const cleaned = stripProgressClean(raw);
+    const now = nowStr || currentClockHHMM();
+    const nextRaw = toKeyword(cleaned, "DONE", now);
+    return { nextRaw, nextPct: 100, done: true, changed: nextRaw !== raw };
+  }
+  const nextRaw = withProgress(raw, nextPct);
+  return { nextRaw, nextPct, done: false, changed: nextRaw !== raw };
+}
+
+export function advanceProgressLine(raw, step = 25, nowStr = undefined) {
+  return stepProgressLine(raw, Math.abs(Number(step) || 25), nowStr);
+}
+
+export const MIRROR_EMBED_RE = /^(\s*(?:[-*+]|\d+[.)])\s+)(!\[\[([^\]|#]+)#\^([A-Za-z0-9-]+)(?:\|([^\]]+))?\]\])\s*$/;
+
+export function parseMirrorEmbed(line) {
+  const m = MIRROR_EMBED_RE.exec(stripCr(line));
+  if (!m) return null;
+  return {
+    prefix: m[1],
+    rawEmbed: m[2],
+    target: String(m[3] || "").trim(),
+    blockId: String(m[4] || "").trim(),
+    alias: String(m[5] || "").trim(),
+  };
+}
+
+export function applyMirrorLines(content, resolvedByLine) {
+  const rawContent = String(content || "");
+  const eol = rawContent.includes("\r\n") ? "\r\n" : "\n";
+  const lines = splitLines(rawContent);
+  const mirrorMap = new Map();
+  if (!resolvedByLine || typeof resolvedByLine.get !== "function" || !resolvedByLine.size) return { content: rawContent, mirrorMap };
+  let inCode = false;
+  const out = lines.map((raw, i) => {
+    if (/^\s*```/.test(raw)) { inCode = !inCode; return raw; }
+    if (inCode || !resolvedByLine.has(i)) return raw;
+    const m = parseMirrorEmbed(raw);
+    const r = resolvedByLine.get(i);
+    if (!m || !r || typeof r.rawLine !== "string" || !r.rawLine.trim()) return raw;
+    const cleanRawLine = stripCr(r.rawLine);
+    const srcBody = cleanRawLine.replace(/^\s*(?:[-*+]|\d+[.)])\s+/, "").replace(/^\s+/, "");
+    if (!srcBody) return raw;
+    mirrorMap.set(i, {
+      path: r.path,
+      line: r.line,
+      blockId: r.blockId,
+      rawLine: cleanRawLine,
+      target: m.target,
+      alias: m.alias,
+    });
+    return `${m.prefix}${srcBody}`;
+  });
+  return { content: out.join(eol), mirrorMap };
+}
+
+export function markDone(raw, now) {
+  const p = splitTask(raw);
+  return !p ? raw : p.since ? `${p.prefix}DONE ${p.since}-${now} ${p.rest}${p.cr}` : `${p.prefix}DONE ${now} ${p.rest}${p.cr}`;
+}
+
+export function markUndone(raw) {
+  const p = splitTask(raw);
+  return p ? `${p.prefix}TODO ${p.rest.replace(/^\d{1,2}[:：]\d{2}(?:\s*[-–~～]\s*\d{1,2}[:：]\d{2})?\s*/, "")}${p.cr}` : raw;
+}
+
+export function planDone(raw, done, day) {
+  return withLineCr(raw, (clean) => {
+    let s = clean.replace(/\s*✅\uFE0F?\s*\d{4}-\d{2}-\d{2}/u, "");
+    s = s.replace(/^(\s*(?:[-*+]|\d+[.)])\s+)\[[ xX]\]/, (x, a) => `${a}[${done ? "x" : " "}]`)
+      .replace(/^(\s*(?:[-*+]|\d+[.)])\s+)(?:TODO|DOING|DONE)\s+/, (x, a) => `${a}${done ? "DONE" : "TODO"} `);
+    return done ? `${s.replace(/\s+$/, "")} ✅ ${day}` : s;
+  });
+}
+
+export const OPEN_TASK_RE = /^(\s*(?:[-*+]|\d+[.)])\s+(?:\*\*\d{1,2}[:：]\d{2}\*\*\s*)?)(TODO|LATER|\[ \])\s+(.*)$/;
+
+export function openTasks(content) {
+  const out = [];
+  let inCode = false;
+  splitLines(content).forEach((raw, line) => {
+    if (/^\s*```/.test(raw)) { inCode = !inCode; return; }
+    const m = !inCode && OPEN_TASK_RE.exec(raw);
+    const rest = m && m[3].replace(/[🛫⏳📅✅➕❌]\uFE0F?\s*\d{4}-\d{2}-\d{2}/gu, "").replace(/[⏫🔼🔽🔺⏬🔁]\uFE0F?/gu, "").trim();
+    if (rest) out.push({ line, label: cleanLabel(stripProgress(rest)) || rest });
+  });
+  return out;
+}
+
+export const todoDone = (raw) => withLineCr(raw, (s) => s.replace(OPEN_TASK_RE, (x, a, k, rest) => `${a}${k === "[ ]" ? "[x]" : "DONE"} ${rest}`));
+
+export function planTemplate(today) {
+  const todayStr = typeof today?.format === "function" ? today.format("YYYY-MM-DD") : fmtDate(today || new Date(), "YYYY-MM-DD");
+  const d4 = addDaysYmd(todayStr, 4);
+  const d7 = addDaysYmd(todayStr, 7);
+  return [
+    t("journal.about_the_plan_gantt_widget"),
+    t("journal.how_to_write_it_give"),
+    t("journal.next_few_days"),
+    t("journal.first_thing_tpl", { v0: todayStr, v1: d4 }),
+    t("journal.a_milestone_tpl", { v0: d7 }),
+    "",
+  ].join("\n");
+}
+
+export const GANTT_DATE_RE = /([🛫⏳📅✅])\uFE0F?\s*(\d{4}-\d{2}-\d{2})/gu;
+const ganttLabel = (s) => s.replace(GANTT_DATE_RE, "").replace(KEYWORD_RE, "").replace(CHECKBOX_RE, "")
+  .replace(/[⏫🔼🔽🔺⏬🔁]\uFE0F?/gu, "").replace(/(^|\s)#[^\s#]+/g, "$1")
+  .replace(/!?\[\[(?:[^\]|]*\|)?([^\]]*)\]\]/g, "$1").replace(/!?\[([^\]]*)\]\([^)]*\)/g, "$1").replace(/==|\*\*|~~|`/g, "")
+  .replace(/\s+/g, " ").trim();
+
+export function ganttOf(content) {
+  const rows = [];
+  let group = "";
+  splitLines(content).forEach((raw, line) => {
+    const h = /^#{1,6}\s+(.*)$/.exec(raw);
+    if (h) { group = ganttLabel(h[1]); return; }
+    const lm = LIST_RE.exec(raw);
+    if (!lm) return;
+    const d = {};
+    for (const m of lm[2].matchAll(GANTT_DATE_RE)) d[m[1]] = m[2];
+    const label = ganttLabel(lm[2]);
+    const a = d["🛫"] || d["⏳"] || d["📅"], b = d["📅"] || d["⏳"] || a;
+    if (!a) { if (!lm[1]) group = label; return; }
+    rows.push({ group, label, start: a < b ? a : b, end: a < b ? b : a, done: !!d["✅"] || /^(?:DONE\s|\[[xX]\])/.test(lm[2]), line });
+  });
+  return rows;
+}
+
+export function subtree(lines, n) {
+  const ind = (l) => /^\s*/.exec(l)[0].replace(/\t/g, "    ").length;
+  const base = ind(lines[n]), out = [lines[n]];
+  for (let i = n + 1; i < lines.length; i++) {
+    if (lines[i].trim() && ind(lines[i]) <= base) break;
+    out.push(lines[i]);
+  }
+  return out.join("\n");
+}
+
+export function diffLines(before, after) {
+  const a = splitLines(before), b = splitLines(after);
+  let s = 0;
+  while (s < a.length && s < b.length && a[s] === b[s]) s++;
+  let ea = a.length, eb = b.length;
+  while (ea > s && eb > s && a[ea - 1] === b[eb - 1]) { ea--; eb--; }
+  if (s === ea && s === eb) return null;
+  const mid = b.slice(s, eb);
+  if (ea < a.length) return { from: { line: s, ch: 0 }, to: { line: ea, ch: 0 }, text: mid.map((l) => l + "\n").join("") };
+  const end = { line: a.length - 1, ch: a[a.length - 1].length };
+  if (s > 0) return { from: { line: s - 1, ch: a[s - 1].length }, to: end, text: mid.map((l) => "\n" + l).join("") };
+  return { from: { line: 0, ch: 0 }, to: end, text: mid.join("\n") };
+}

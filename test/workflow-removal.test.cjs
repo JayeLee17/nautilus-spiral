@@ -1,14 +1,8 @@
 const assert = require('node:assert/strict');
-const fs = require('node:fs');
-const vm = require('node:vm');
-const path = require('node:path');
-const source = process.argv[2] || path.join(__dirname, '..', 'main.js');
-const OB = {Plugin:class{},ItemView:class{},PluginSettingTab:class{},Modal:class{},FuzzySuggestModal:class{},getLanguage:()=> 'zh'};
-const ctx = {require:(id)=>id==='obsidian'?OB:require(id),module:{exports:{}},console,process,Buffer,setTimeout,clearTimeout};
-vm.runInNewContext(fs.readFileSync(source,'utf8'), ctx, {filename:source});
-const Plugin = ctx.module.exports;
+const { DEFAULT_SOURCE, loadBuiltBundle } = require('./helpers.cjs');
+const { Plugin, core, code } = loadBuiltBundle(DEFAULT_SOURCE, { lang: 'zh' });
 const p = Object.create(Plugin.prototype);
-const {DEFAULTS,parseJournal} = Plugin.core;
+const { DEFAULTS, parseJournal } = core;
 p.settings = {...DEFAULTS,doingLimit:0};
 p.todayFile = () => ({path:'today.md'});
 p.autoKeys = () => new Set();
@@ -23,7 +17,7 @@ for(const key of [
 const removedSettings = ['autoLog', 'agentKw', 'autoLogArchiveDone', 'resultBack', 'lineProgress', 'agentAlert', 'focus', 'focusMinutes', 'focusCategories', 'focusMode', 'focusAutoComplete', 'focusAsk', 'focusSession'];
 for (const key of removedSettings) assert.equal(key in DEFAULTS, false, key + ' is no longer a Spiral setting');
 assert.equal('focusMinutes' in Plugin.core, false, 'focusMinutes helper must be removed');
-assert.equal(/raycast:\/\//i.test(fs.readFileSync(source, 'utf8')), false, 'no raycast:// deeplinks remain');
+assert.equal(/raycast:\/\//i.test(code), false, 'no raycast:// deeplinks remain');
 assert.equal('breakWords' in DEFAULTS,false);
 assert.equal('showProjects' in DEFAULTS,false);
 const retiredSettings = [

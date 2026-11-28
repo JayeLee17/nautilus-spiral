@@ -1,0 +1,47 @@
+import { execFileSync } from "node:child_process";
+import fs from "node:fs";
+import path from "node:path";
+
+const ROOT = process.cwd();
+const testDir = path.join(ROOT, "test");
+
+const unitTests = [
+  "unit-core.test.cjs",
+  "unit-architecture.test.cjs",
+];
+
+const bundleSuites = [
+  "agents.test.cjs",
+  "deck-linkage.test.cjs",
+  "enhanced.test.cjs",
+  "past-day-cache.test.cjs",
+  "pomodoro.test.cjs",
+  "priority.test.cjs",
+  "review.test.cjs",
+  "welcome-guide.test.cjs",
+  "workflow-removal.test.cjs",
+];
+
+function runTest(file, args = []) {
+  const abs = path.join(testDir, file);
+  execFileSync(process.execPath, [abs, ...args], { stdio: "inherit", cwd: ROOT });
+}
+
+console.log("=== Module Unit Tests (src/) ===");
+for (const file of unitTests) {
+  runTest(file);
+}
+
+const targets = ["main.js"];
+if (fs.existsSync(path.join(ROOT, ".build/local/main.js"))) {
+  targets.push(".build/local/main.js");
+}
+
+for (const target of targets) {
+  console.log(`\n=== Bundle Regression Suite (${target}) ===`);
+  for (const file of bundleSuites) {
+    runTest(file, [target]);
+  }
+}
+
+console.log(`\nALL PASSED: ${unitTests.length} module unit suites + ${bundleSuites.length} integration suites x ${targets.length} build target(s).`);
