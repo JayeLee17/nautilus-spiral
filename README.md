@@ -1,3 +1,5 @@
+> **This project is still in an early stage and iterating rapidly, so there may be bugs or rough edges in the experience. Feedback and contributions are very welcome — feel free to open an [Issue](https://github.com/MatsuriMW/nautilus-spiral/issues) or [PR](https://github.com/MatsuriMW/nautilus-spiral/pulls), share feedback in the [Community](#community), or email me at [matsuriismywaifu@gmail.com](mailto:matsuriismywaifu@gmail.com).**
+
 <div align="center">
 
 <img src="assets/hero-banner.en.svg" width="100%" alt="Nautilus Spiral — Daily-note-driven spiral day planner for Obsidian" />
@@ -9,7 +11,7 @@
 [![License: MIT](https://img.shields.io/badge/license-MIT-3b82f6.svg)](LICENSE)
 [![Release](https://img.shields.io/github/v/release/MatsuriMW/nautilus-spiral?color=ef5b5b&label=release)](https://github.com/MatsuriMW/nautilus-spiral/releases)
 
-[**Install**](#quick-start-install--use) · [What's New](#whats-new) · [User Guide](./docs/guide.md) · [Works with Agent Deck](#works-with-agent-deck) · [Roadmap](https://matsuri.site/portfolio/journal-workflow/#wishlist) · [X (@Matsurimywaifu)](https://x.com/Matsurimywaifu)
+[**Install**](#quick-start-install--use) · [What's New](#whats-new) · [User Guide](./docs/guide.md) · [Works with Agent Deck](#works-with-agent-deck) · [Roadmap](https://matsuri.site/portfolio/journal-workflow/#wishlist) · [Community](#community) · [X (@Matsurimywaifu)](https://x.com/Matsurimywaifu)
 
 </div>
 
@@ -31,6 +33,7 @@ The interface switches automatically between English and Chinese based on Obsidi
 - [What It Does](#what-it-does)
 - [Quick Start: Install & Use](#quick-start-install--use)
 - [Works with Agent Deck](#works-with-agent-deck)
+- [Community](#community)
 - [Feedback & Updates](#feedback--updates)
 
 ---
@@ -151,6 +154,21 @@ On its own, Nautilus Spiral is a focused personal planner and Pomodoro tool. Pai
 - **Inner-ring visualization**: Nautilus Spiral draws each agent's active spans on color-coded inner rings and summarizes collaboration time and token usage under the capacity bar.
 - **Live status sync**: Spiral blocks and "Up next" rows reflect each agent's live state (running, to review, needs approval, queued, hit limit, errored), and clicking a task's AI badge opens the linked session details.
 - **Shared day cutoff**: Both plugins share the same day boundary so late-night sessions stay grouped under the right day.
+
+---
+
+## Community
+
+Two groups — join whichever you like:
+
+- **Discord** (permanent invite; never expires, unlimited uses): https://discord.gg/hVPpAnChv7
+- **Xiaohongshu (小红书) group "agent deck 螺旋日程用户群"**: copy the whole block below and open the Xiaohongshu app (valid until December 17; the group is in Chinese):
+
+  ```
+  0【全部复制—打开🍠APP】 12月17日截止，"agent deck螺旋日程用户群"欢迎有缘人 CZ3798 :/#s🐂🥭😊😘😏🥒🥭🍟🍟😗🐱🍌
+  ```
+
+You can also ask in [GitHub Issues](https://github.com/MatsuriMW/nautilus-spiral/issues).
 
 ---
 

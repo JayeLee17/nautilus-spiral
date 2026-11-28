@@ -1,4 +1,4 @@
-/* Nautilus Spiral 2.7.0 (public) — built from src/ by `npm run build` */
+/* Nautilus Spiral 2.7.1 (public) — built from src/ by `npm run build` */
 var __create = Object.create;
 var __defProp = Object.defineProperty;
 var __getOwnPropDesc = Object.getOwnPropertyDescriptor;
@@ -260,6 +260,9 @@ var ZH_MESSAGES = {
   "plugin.b_up_next_b": "⏭ <b>接下来</b>",
   "plugin.b_won_t_fit_b_tpl": "🚫 <b>排不下</b>（{v0} 件）",
   "plugin.can_t_open_the_claude": "打不开 Claude 会话：",
+  "plugin.already_latest_version_tpl": "螺旋日程已是最新版本 v{v0}",
+  "plugin.check_for_updates": "检查螺旋日程更新",
+  "plugin.community_plugins": "社区插件页",
   "plugin.check_the_timer": "⚠ 检查计时 · ",
   "plugin.click_open_nautilus_spiral_click": "单击：打开螺旋日程 · ⌥ 单击：到日记里正在做的那一行 · ⇧ 单击：在旁边分栏打开今天的日记",
   "plugin.compared_estimated_actual_off_by_tpl": "📋 已对比 {v0} 件：预计 {v1} · 实际 {v2} · 偏差 {v3}",
@@ -273,6 +276,7 @@ var ZH_MESSAGES = {
   "plugin.done_unfinished_tpl": "✅ 做完 {v0} 件 · 还有 {v1} 件没做完",
   "plugin.estimate_vs_actual_review": "预估 vs 实际（复盘）",
   "plugin.goal_tpl": "{v0}	- 🎯 目标：{v1}",
+  "plugin.go_update": "去更新",
   "plugin.i_send_now_anytime_to": "<i>💬 回「?」随时看 · 「睡了」「起了」记作息</i>",
   "plugin.insert_spiral_chart_into_daily": "在日记里插入螺旋图",
   "plugin.just_finished_tpl": "🎉 刚做完：{v0}",
@@ -287,6 +291,7 @@ var ZH_MESSAGES = {
   "plugin.more_than_tasks_in_progress_tpl": "⏸ 同时在做超过 {v0} 件",
   "plugin.msg": "；",
   "plugin.msg_tpl": "{v0}  {v1}（{v2}）",
+  "plugin.new_version_available_tpl": "螺旋日程发布新版本 v{v0}（当前 v{v1}），要不要更新？",
   "plugin.next_tpl": "{v0} 下一件：{v1}",
   "plugin.no_daily_note_for_today": "今天还没有日记",
   "plugin.no_daily_note_for_today_tpl": "{v0}\n\n📭 今天还没有日记",
@@ -311,6 +316,7 @@ var ZH_MESSAGES = {
   "plugin.schedulable_events_tpl": "可安排 {v0} / {v1} · 事件 {v2} / {v3}",
   "plugin.schedule_switched_tpl": "作息已切换：{v0}",
   "plugin.sessions_running_now_that_match": "🟢 现在还在跑、没对上哪件的会话",
+  "plugin.skip_this_version": "跳过此版",
   "plugin.set_today_s_start_end": "设置今天的起床 / 收工时间",
   "plugin.slept_up_of_sleep_tpl": "😴 {v0} 睡 → {v1} 起，睡了 {v2}{v3}\n",
   "plugin.start_pomodoro_on_task_at": "用番茄钟开始光标所在任务",
@@ -326,6 +332,7 @@ var ZH_MESSAGES = {
   "plugin.total_tpl": "{v0}- ⏱ {v1}{v2} · 共 {v3}",
   "plugin.untitled": "（无标题）",
   "plugin.untouched_for_over_hours_tpl": "⏸ 超过 {v0} 小时没动",
+  "plugin.update_check_failed_tpl": "检查更新失败：{v0}",
   "plugin.up_next": "接下来：",
   "plugin.use_this_on_a_task": "请在今天的日记任务行上使用",
   "plugin.use_this_spiral_chart_in": "请在日记中使用螺旋图。",
@@ -507,7 +514,13 @@ var ZH_MESSAGES = {
   "settings.a_permanent_item_at_the": "右下角常驻一格：在做事时显示最近开始的那件做了多久，没在做时显示今天的容量。单击打开螺旋日程，⌥ 单击到日记里那一行，⇧ 单击在旁边分栏打开今天的日记",
   "settings.a_system_sound_name_pop": "系统声音的名字（Pop、Glass、Ping、Tink、Submarine…）或者一个声音文件的路径；空着不响",
   "settings.a_very_soft_synthesized_sound": "开始做、做完、停下、回放起止各一声很轻的合成音。Obsidian 不在最前面时不响；提醒用的提示音在「日历与提醒」页单独设",
+  "settings.about": "关于",
+  "settings.about_support_desc": "欢迎在 GitHub Issues 反馈 bug，或在 Roadmap 提交建议并为你期待的方向投票。",
+  "settings.about_tagline": "把今天画成一条螺旋：固定事件钉在时刻上，待办从现在起填入空档，串联番茄钟、AI 协作与周期复盘。",
   "settings.active_data_source_agent_deck": "当前数据源：Agent Deck",
+  "settings.add_item_placeholder": "输入后按回车或逗号添加…",
+  "settings.add_marker_placeholder": "添加标记，回车或逗号确认…",
+  "settings.add_time_placeholder": "添加时刻，如 15:00…",
   "settings.advanced_reminder_options": "提醒的高级选项",
   "settings.after_a_timer_has_run": "计时开了这么久，状态栏提醒「检查计时」。不会替你停。0 = 不提醒",
   "settings.after_working_on_one_thing": "一件事连着做了这么久，状态栏的计时变红。只是提示，不会打断。0 = 不提示",
@@ -519,14 +532,17 @@ var ZH_MESSAGES = {
   "settings.apps_that_count_only_in": "在最前面才算的 App",
   "settings.at_template_ai_placeholder": "模板里的 {{ai}} 位置",
   "settings.at_the_bottom_of_the": "列表底部显示近一段时间预估准不准（按标签 / 链接分），容量条上按这个比例给一个「按以往约多久」",
-  "settings.at_these_times_if_the": "到这几个时刻主线还没做完、手上也没在做主线，发一条提醒（和别的提醒一样：配了 Discord 发 Discord，没配在本机弹）。24 小时制，逗号分隔，空着 = 不提醒",
+  "settings.at_these_times_if_the": "到这几个时刻主线还没做完、手上也没在做主线，发一条提醒（和别的提醒一样：配了 Discord 发 Discord，没配在本机弹）。24 小时制（如 15:00），空着 = 不提醒",
   "settings.auto_create": "自动新建",
+  "settings.auto_check_updates": "启动时自动检查新版本",
+  "settings.auto_check_updates_desc": "每天最多检查一次 GitHub Releases，有新版时提示并提供一键跳转更新",
   "settings.automatically_reusing_agent_deck_s_tpl": "已自动复用 Agent Deck 的统一会话与 Token 统计（当前启用 {v0} 个客户端）；螺旋日程自身扫盘与 ai-usage.json 写入已暂停。",
   "settings.before_this_time_it_still": "这个时刻之前还算前一天的日记。按 24 小时制写：00:00、04:00、23:30 都行，只写一个数也行（4 = 04:00）。Agent Deck 等配套插件算「今天是哪一篇日记」时都跟着这一项",
   "settings.blank_default_frontmatter": "空白 / 默认属性头",
   "settings.bottom_of_note_default": "日记末尾（默认）",
   "settings.calendar_filters": "日历筛选",
-  "settings.calendar_names_comma_separated_e": "日历名称，逗号分隔，比如：中国大陆节假日, 生日",
+  "settings.calendar_names_comma_separated_e": "要跳过的日历名称，例如：中国大陆节假日、生日",
+  "settings.check_for_updates": "检查更新",
   "settings.calendars_on_this_mac": "本机的日历",
   "settings.calendars_reminders": "日历与提醒",
   "settings.choose_a_markdown_file_in": "选择库内 Markdown 文件作为新建日记模板",
@@ -541,6 +557,9 @@ var ZH_MESSAGES = {
   "settings.colors_of_each_kind_of": "螺旋、列表和进度条上各类条目的颜色。Agent 会话的颜色跟着各家自己的界面走（Claude 橙、Codex 黑……），不在这里改",
   "settings.connect": "连接",
   "settings.connected": "已连接",
+  "settings.copy_debug_info": "复制调试信息",
+  "settings.debug_info_copied": "调试信息已复制",
+  "settings.debug_info_copy_failed": "无法复制到剪贴板",
   "settings.create_manually": "手动新建",
   "settings.custom": "+ 自定义…",
   "settings.custom_schedule_manage_presets": "自定义作息 / 管理预设",
@@ -612,6 +631,8 @@ var ZH_MESSAGES = {
   "settings.on_this_page": "本页目录",
   "settings.once_entered_it_is_stored": "填了以后存进系统钥匙串，这里不再显示",
   "settings.open_agent_deck_settings": "前往 Agent Deck 设置",
+  "settings.open_github_repo": "打开 GitHub 仓库",
+  "settings.open_guide_example": "打开示例与使用指南",
   "settings.open_setup_wizard": "打开引导弹窗",
   "settings.open_today_s_note_on": "启动时打开今天的日记",
   "settings.optional_macos_only_checks_running": "可选（macOS / Windows 桌面端）：每分钟按进程关键词检测是否在玩，并在螺旋最里圈画细线；记在插件目录的 game-log.json",
@@ -622,7 +643,7 @@ var ZH_MESSAGES = {
   "settings.place_events_from_google_calendar": "把 Google 日历里的事件当固定事件排进螺旋（只读，不改日历），和 macOS 日历可以同时开，同一件事只留一份。要用你自己在 Google Cloud 里建的 OAuth 客户端：新建项目 → 启用 Google Calendar API → 「凭据」里新建 OAuth 客户端 ID，应用类型选「桌面应用」→ 把客户端 ID 和密钥填到下面 → 点「连接」。申请的权限只有读日历；密钥和令牌存在系统钥匙串里，不写进插件的 data.json。",
   "settings.place_events_from_the_calendar": "把「日历」App 里的事件当固定事件排进螺旋（只读，不改日历）。第一次打开会在本机编译一个读日历的小助手（要有 Xcode 命令行工具），并弹出日历权限请求，选「允许」",
   "settings.plan_note": "计划笔记",
-  "settings.playing_counts_when_a_process": "进程路径里含这些词就算在玩，逗号分隔；steamapps/common 会按游戏文件夹名分开记",
+  "settings.playing_counts_when_a_process": "进程路径里含以下任一关键词就算在玩；steamapps/common 会按游戏文件夹名分开记",
   "settings.port_found_automatically_the_plugin_tpl": "{v0}（端口自动找；插件要在 DSH 里启用）",
   "settings.presets_only_set_your_default": "作息预设只是每天的默认起点、终点与换日分界；若当天实际起床/收工、事件、任务、番茄钟或 Agent / 游戏记录超出预设范围，螺旋圆盘会自动向外扩展整点以完整容纳，无需先改预设。点「+ 自定义…」可保存和管理个人预设，已有老配置不会被覆盖",
   "settings.primary_agent": "主力 Agent",
@@ -635,6 +656,8 @@ var ZH_MESSAGES = {
   "settings.reminder_sound_on_this_mac": "本机提醒的提示音",
   "settings.reminder_sound_windows": "本机提醒的提示音（Windows）",
   "settings.reminder_sound_windows_desc": "留空仅弹窗不发声；填入任意非空名称使用 Windows 默认系统通知声；也可填写 .wav 音频文件路径（不支持 macOS 的 .aiff 名称）",
+  "settings.remove_item_tpl": "移除 {v0}",
+  "settings.report_issue": "反馈 Issue",
   "settings.reminders_notifications": "🔔 提醒与通知",
   "settings.requires_obsidian_1_11_4": "需要 Obsidian 1.11.4+ 的系统钥匙串（SecretStorage）才能安全保存 Webhook，当前版本不会写入 data.json。",
   "settings.respect_journal_event_order": "按日记事件顺序排程",
@@ -662,7 +685,7 @@ var ZH_MESSAGES = {
   "settings.status_sound_startup": "状态栏、音效与启动",
   "settings.target_heading": "目标标题名称",
   "settings.task_scheduling": "任务排程",
-  "settings.tasks_containing_any_of_these": "任务里含有这些文字就标成红色，用逗号分隔",
+  "settings.tasks_containing_any_of_these": "任务含以下任一文字时，按上方「重要 / 超出」颜色高亮；建议用 emoji、#标签或 [[双链]]，避免过短的普通词误匹配正文",
   "settings.tasks_whose_block_carries_a": "块里带 [#A] 的任务，还有编辑器里主线块下面的进度条",
   "settings.tasks_whose_block_carries_a_1": "块里带 [#A]（简写 todo a）的任务是这一天的主线，一天最多 3 块，按日记里的先后取（超出部分不计入主线）。面板最上面列出来，排程时排在 DOING 后面、别的待办前面，螺旋上单独上色（默认大红，在上面「🎨 颜色」里改）；状态栏没在计时时显示下一件主线；过了日期分界，把前一天的完成率写进那篇日记的属性 mainline / mainline-rate",
   "settings.tasks_with_an_important_marker": "带重要标记的任务，也用在排不下、超时的提示上",
@@ -684,6 +707,10 @@ var ZH_MESSAGES = {
   "settings.track_gaming_time": "记录游戏时间",
   "settings.ui_sounds": "界面音效",
   "settings.under_a_heading": "指定标题下方",
+  "settings.update_available_banner_tpl": "发现新版本 v{v0}",
+  "settings.version_and_support": "版本与支持",
+  "settings.version_license_tpl": "版本 {v0} · MIT License",
+  "settings.view_roadmap": "查看 Roadmap",
   "settings.used_for_tasks_without_a": "没写时长的任务按这个算",
   "settings.vault_root": "库根目录",
   "settings.vault_template_file": "指定库内文件",
@@ -1101,7 +1128,10 @@ var EN_MESSAGES = {
   "plugin.b_fixed_events_b": "📅 <b>Fixed events</b>",
   "plugin.b_up_next_b": "⏭ <b>Up next</b>",
   "plugin.b_won_t_fit_b_tpl": "🚫 <b>Won't fit</b> ({v0})",
+  "plugin.already_latest_version_tpl": "Nautilus Spiral is up to date (v{v0})",
   "plugin.can_t_open_the_claude": "Can't open the Claude session: ",
+  "plugin.check_for_updates": "Check Nautilus Spiral for updates",
+  "plugin.community_plugins": "Community plugins",
   "plugin.check_the_timer": "⚠ Check the timer · ",
   "plugin.click_open_nautilus_spiral_click": "Click: open Nautilus Spiral · ⌥-click: go to the task in progress in the daily note · ⇧-click: open today's daily note in a split",
   "plugin.compared_estimated_actual_off_by_tpl": "📋 Compared {v0}: estimated {v1} · actual {v2} · off by {v3}",
@@ -1115,6 +1145,7 @@ var EN_MESSAGES = {
   "plugin.done_unfinished_tpl": "✅ {v0} done · {v1} unfinished",
   "plugin.estimate_vs_actual_review": "Estimate vs actual (review)",
   "plugin.goal_tpl": "{v0}	- 🎯 Goal: {v1}",
+  "plugin.go_update": "Update",
   "plugin.i_send_now_anytime_to": "<i>💬 Send /now anytime to check</i>",
   "plugin.insert_spiral_chart_into_daily": "Insert spiral chart into daily note",
   "plugin.just_finished_tpl": "🎉 Just finished: {v0}",
@@ -1129,6 +1160,7 @@ var EN_MESSAGES = {
   "plugin.more_than_tasks_in_progress_tpl": "⏸ More than {v0} tasks in progress",
   "plugin.msg": "; ",
   "plugin.msg_tpl": "{v0}  {v1} ({v2})",
+  "plugin.new_version_available_tpl": "Nautilus Spiral v{v0} is available (current: v{v1}). Update now?",
   "plugin.next_tpl": "{v0} Next: {v1}",
   "plugin.no_daily_note_for_today": "No daily note for today yet",
   "plugin.no_daily_note_for_today_tpl": "{v0}\n\n📭 No daily note for today yet",
@@ -1153,6 +1185,7 @@ var EN_MESSAGES = {
   "plugin.schedulable_events_tpl": "Schedulable {v0} / {v1} · Events {v2} / {v3}",
   "plugin.schedule_switched_tpl": "Schedule switched: {v0}",
   "plugin.sessions_running_now_that_match": "🟢 Sessions running now that match no task",
+  "plugin.skip_this_version": "Skip this version",
   "plugin.set_today_s_start_end": "Set today's start / end of day",
   "plugin.slept_up_of_sleep_tpl": "😴 Slept {v0} → up {v1}, {v2} of sleep{v3}\n",
   "plugin.start_pomodoro_on_task_at": "Start Pomodoro on task at cursor",
@@ -1168,6 +1201,7 @@ var EN_MESSAGES = {
   "plugin.total_tpl": "{v0}- ⏱ {v1}{v2} · total {v3}",
   "plugin.untitled": "(untitled)",
   "plugin.untouched_for_over_hours_tpl": "⏸ Untouched for over {v0} hours",
+  "plugin.update_check_failed_tpl": "Update check failed: {v0}",
   "plugin.up_next": "Up next:",
   "plugin.use_this_on_a_task": "Use this on a task line in today's daily note",
   "plugin.use_this_spiral_chart_in": "Use this spiral chart in a daily note.",
@@ -1349,7 +1383,13 @@ var EN_MESSAGES = {
   "settings.a_permanent_item_at_the": "A permanent item at the bottom right: while you're working it shows how long the most recently started task has run; otherwise today's capacity. Click to open Nautilus Spiral, ⌥-click to go to that line in the note, ⇧-click to open today's note in a split",
   "settings.a_system_sound_name_pop": "A system sound name (Pop, Glass, Ping, Tink, Submarine…) or the path to a sound file; empty = silent",
   "settings.a_very_soft_synthesized_sound": "A very soft synthesized sound for start, done, stop, and the start and end of playback. Silent when Obsidian isn't in front; the reminder sound is set separately under Calendars & reminders",
+  "settings.about": "About",
+  "settings.about_support_desc": "Report bugs on GitHub Issues, or suggest and vote on upcoming features on the Roadmap.",
+  "settings.about_tagline": "See your day as a spiral: fixed events stay pinned while to-dos flow from now into free gaps, with Pomodoro, AI collaboration, and period reviews.",
   "settings.active_data_source_agent_deck": "Active data source: Agent Deck",
+  "settings.add_item_placeholder": "Type and press Enter or comma…",
+  "settings.add_marker_placeholder": "Add marker, Enter or comma…",
+  "settings.add_time_placeholder": "Add time, e.g. 15:00…",
   "settings.advanced_reminder_options": "Advanced reminder options",
   "settings.after_a_timer_has_run": `After a timer has run this long, the status bar says "Check the timer". It won't stop it for you. 0 = off`,
   "settings.after_working_on_one_thing": "After working on one thing this long without a break, the status bar timer turns red. Just a hint, no interruption. 0 = off",
@@ -1361,14 +1401,17 @@ var EN_MESSAGES = {
   "settings.apps_that_count_only_in": "Apps that count only in front",
   "settings.at_template_ai_placeholder": "At template {{ai}} placeholder",
   "settings.at_the_bottom_of_the": 'At the bottom of the list, shows how accurate your recent estimates were (by tag / link); the capacity bar adds an "about … going by your history" based on that ratio',
-  "settings.at_these_times_if_the": "At these times, if the mainline isn't finished and you're not working on it, send a reminder (like other reminders: to Discord if configured, otherwise locally). 24-hour time, comma-separated; empty = no reminders",
+  "settings.at_these_times_if_the": "At these times, if the mainline isn't finished and you're not working on it, send a reminder (like other reminders: to Discord if configured, otherwise locally). 24-hour time (e.g. 15:00); empty = no reminders",
   "settings.auto_create": "Auto-create",
+  "settings.auto_check_updates": "Check for updates on startup",
+  "settings.auto_check_updates_desc": "Checks GitHub Releases at most once a day and prompts with a one-click update link when a new version is available",
   "settings.automatically_reusing_agent_deck_s_tpl": "Automatically reusing Agent Deck's unified session & token store ({v0} active clients); Nautilus Spiral's own disk scanner and ai-usage.json writes are paused.",
   "settings.before_this_time_it_still": "Before this time it still counts as the previous day's note. Use 24-hour time: 00:00, 04:00 and 23:30 all work, or just a number (4 = 04:00). Companion plugins such as Agent Deck follow this setting when working out which note is today's",
   "settings.blank_default_frontmatter": "Blank / default frontmatter",
   "settings.bottom_of_note_default": "Bottom of note (default)",
   "settings.calendar_filters": "Calendar filters",
-  "settings.calendar_names_comma_separated_e": "Calendar names, comma-separated, e.g. US Holidays, Birthdays",
+  "settings.calendar_names_comma_separated_e": "Calendar names to skip, e.g. US Holidays, Birthdays",
+  "settings.check_for_updates": "Check for updates",
   "settings.calendars_on_this_mac": "Calendars on this Mac",
   "settings.calendars_reminders": "Calendars & reminders",
   "settings.choose_a_markdown_file_in": "Choose a Markdown file in this vault as your template",
@@ -1383,6 +1426,9 @@ var EN_MESSAGES = {
   "settings.colors_of_each_kind_of": "Colors of each kind of item on the spiral, the list and the progress bars. Agent sessions use each tool's own colors (Claude orange, Codex black…) and can't be changed here",
   "settings.connect": "Connect",
   "settings.connected": "Connected",
+  "settings.copy_debug_info": "Copy debug info",
+  "settings.debug_info_copied": "Debug info copied",
+  "settings.debug_info_copy_failed": "Could not copy to clipboard",
   "settings.create_manually": "Create manually",
   "settings.custom": "+ Custom…",
   "settings.custom_schedule_manage_presets": "Custom schedule / manage presets",
@@ -1454,6 +1500,8 @@ var EN_MESSAGES = {
   "settings.on_this_page": "On this page",
   "settings.once_entered_it_is_stored": "Once entered, it is stored in the system keychain and not shown here again",
   "settings.open_agent_deck_settings": "Open Agent Deck settings",
+  "settings.open_github_repo": "Open GitHub repo",
+  "settings.open_guide_example": "Open guide & example note",
   "settings.open_setup_wizard": "Open setup wizard",
   "settings.open_today_s_note_on": "Open today's note on startup",
   "settings.optional_macos_only_checks_running": "Optional (macOS / Windows desktop): checks running processes once a minute against your keywords and draws a thin line on the innermost ring; saved to game-log.json in the plugin folder",
@@ -1464,7 +1512,7 @@ var EN_MESSAGES = {
   "settings.place_events_from_google_calendar": "Place events from Google Calendar on the spiral as fixed events (read-only; your calendars are not changed). It can be on together with macOS Calendar; the same event is kept once. It uses an OAuth client you create yourself in Google Cloud: create a project → enable the Google Calendar API → under Credentials, create an OAuth client ID with application type Desktop app → enter the client ID and secret below → click Connect. The only permission requested is reading calendars; the secret and tokens are kept in the system keychain, not in the plugin's data.json.",
   "settings.place_events_from_the_calendar": "Place events from the Calendar app on the spiral as fixed events (read-only; your calendars are not changed). The first time, a small calendar helper is compiled on this Mac (needs the Xcode command line tools) and macOS asks for calendar access; choose Allow",
   "settings.plan_note": "Plan note",
-  "settings.playing_counts_when_a_process": "Playing counts when a process path contains one of these, comma-separated; steamapps/common is recorded per game folder",
+  "settings.playing_counts_when_a_process": "Playing counts when a process path contains any of these keywords; steamapps/common is recorded per game folder",
   "settings.port_found_automatically_the_plugin_tpl": "{v0} (port found automatically; the plugin must be enabled in DSH)",
   "settings.presets_only_set_your_default": `Presets only set your default start, end, and day cutoff. If a day's actual start/end, events, tasks, Pomodoros, or Agent/gaming logs go beyond the preset range, the spiral automatically expands to full hours to fit them without needing to change your preset first. Click "+ Custom…" to save or manage your own presets (existing configs are never overwritten).`,
   "settings.primary_agent": "Primary agent",
@@ -1477,6 +1525,8 @@ var EN_MESSAGES = {
   "settings.reminder_sound_on_this_mac": "Reminder sound on this Mac",
   "settings.reminder_sound_windows": "Reminder sound on Windows",
   "settings.reminder_sound_windows_desc": "Empty = silent; any non-empty name plays the Windows notification chime; or enter a path to a .wav file",
+  "settings.remove_item_tpl": "Remove {v0}",
+  "settings.report_issue": "Report Issue",
   "settings.reminders_notifications": "🔔 Reminders & notifications",
   "settings.requires_obsidian_1_11_4": "Requires Obsidian 1.11.4+ SecretStorage so the webhook URL is never stored in data.json.",
   "settings.respect_journal_event_order": "Respect journal event order",
@@ -1504,7 +1554,7 @@ var EN_MESSAGES = {
   "settings.status_sound_startup": "Status, sound & startup",
   "settings.target_heading": "Target heading",
   "settings.task_scheduling": "Task scheduling",
-  "settings.tasks_containing_any_of_these": "Tasks containing any of these are shown in red; separate with commas",
+  "settings.tasks_containing_any_of_these": "Tasks containing any of these use the Important / overflow color above; prefer emoji, #tags, or [[links]] so short words don't match normal text",
   "settings.tasks_whose_block_carries_a": "Tasks whose block carries [#A], and the progress bar under mainline blocks in the editor",
   "settings.tasks_whose_block_carries_a_1": "Tasks whose block carries [#A] (short form: todo a) are the day's mainline: at most 3 blocks a day, taken in note order (extras beyond 3 do not count as mainline). They're listed at the top of the panel, scheduled after DOING and before other to-dos, and get their own color on the spiral (red by default; change it under 🎨 Colors above). When no timer is running, the status bar shows the next mainline task. After the day cutoff, the previous day's completion rate is written into that note's properties mainline / mainline-rate",
   "settings.tasks_with_an_important_marker": "Tasks with an important marker; also used for won't-fit and overtime warnings",
@@ -1526,6 +1576,10 @@ var EN_MESSAGES = {
   "settings.track_gaming_time": "Track gaming time",
   "settings.ui_sounds": "UI sounds",
   "settings.under_a_heading": "Under a heading",
+  "settings.update_available_banner_tpl": "New version v{v0} available",
+  "settings.version_and_support": "Version & support",
+  "settings.version_license_tpl": "Version {v0} · MIT License",
+  "settings.view_roadmap": "View Roadmap",
   "settings.used_for_tasks_without_a": "Used for tasks without a duration",
   "settings.vault_root": "vault root",
   "settings.vault_template_file": "Vault template file",
@@ -1926,6 +1980,9 @@ function createDefaults() {
     respectEventOrder: false,
     customSchedulePresets: [],
     welcomeGuideVersion: "",
+    updateCheck: true,
+    updateCheckLastAt: 0,
+    updateSkippedVersion: "",
     ...getHooks().extraDefaults || {}
   };
 }
@@ -2164,6 +2221,27 @@ var normPath = (p) => String(p || "").replace(/\\/g, "/");
 var pathBase = (p) => normPath(p).replace(/\/+$/, "").split("/").pop() || "";
 var isAbsPath = (p) => /^(?:\/|[a-zA-Z]:[\\/]|\\\\)/.test(String(p || ""));
 var splitList = (s) => (s || "").split(/[,，]/).map((x) => x.trim()).filter(Boolean);
+var parseChipTokens = (raw) => String(raw || "").split(/[,，\r\n]+/).map((x) => x.trim()).filter(Boolean);
+function mergeChipValues(existing, incoming) {
+  const next = [];
+  const seen = /* @__PURE__ */ new Set();
+  for (const item of existing || []) {
+    const t2 = String(item || "").trim();
+    if (!t2 || seen.has(t2)) continue;
+    seen.add(t2);
+    next.push(t2);
+  }
+  let changed = false;
+  for (const item of incoming || []) {
+    const t2 = String(item || "").trim();
+    if (!t2 || seen.has(t2)) continue;
+    seen.add(t2);
+    next.push(t2);
+    changed = true;
+  }
+  return { items: next, changed };
+}
+var formatChipList = (items) => (items || []).map((x) => String(x || "").trim()).filter(Boolean).join(", ");
 
 // src/core/time.js
 var pad = (n) => String(n).padStart(2, "0");
@@ -3286,7 +3364,7 @@ function detectJournal(app, cfg) {
   return _jdet;
 }
 function parseJournal(content, cfg) {
-  const prio = cfg.priorityMarkers.split(/[,，]/).map((s) => s.trim()).filter(Boolean);
+  const prio = splitList(cfg.priorityMarkers);
   const items = [];
   const lines = withTodos(splitLines(content));
   const anc = [];
@@ -4522,6 +4600,137 @@ function forEachSpiralSegment(items, plan, orphans, { hideDone, playing, now, da
 var DISCORD_WEBHOOK_RE = /^https:\/\/(?:(?:ptb|canary)\.)?discord(?:app)?\.com\/api\/webhooks\/\d+\/[A-Za-z0-9._-]+(?:\?.*)?$/i;
 function isValidDiscordWebhook(url) {
   return DISCORD_WEBHOOK_RE.test(String(url || "").trim());
+}
+
+// src/core/update-check.js
+var GITHUB_REPO_URL = "https://github.com/MatsuriMW/nautilus-spiral";
+var GITHUB_ISSUES_URL = "https://github.com/MatsuriMW/nautilus-spiral/issues";
+var ROADMAP_URL = "https://matsuri.site/portfolio/journal-workflow/#wishlist";
+var RELEASES_API_URL = "https://api.github.com/repos/MatsuriMW/nautilus-spiral/releases/latest";
+var RELEASES_PAGE_URL = "https://github.com/MatsuriMW/nautilus-spiral/releases/latest";
+var UPDATE_CHECK_INTERVAL_MS = 24 * 60 * 60 * 1e3;
+function normalizeVersion(raw) {
+  const clean = String(raw || "").trim().replace(/^v/i, "").split(/[-+]/)[0];
+  return clean || "";
+}
+function compareVersions(a, b) {
+  const pa = normalizeVersion(a).split(".").map((n) => Number.parseInt(n, 10) || 0);
+  const pb = normalizeVersion(b).split(".").map((n) => Number.parseInt(n, 10) || 0);
+  const len = Math.max(pa.length, pb.length);
+  for (let i = 0; i < len; i++) {
+    const da = pa[i] || 0;
+    const db = pb[i] || 0;
+    if (da > db) return 1;
+    if (da < db) return -1;
+  }
+  return 0;
+}
+function isNewerVersion(latest, current) {
+  if (!normalizeVersion(latest) || !normalizeVersion(current)) return false;
+  return compareVersions(latest, current) > 0;
+}
+function shouldAutoCheckUpdate(settings, now = Date.now()) {
+  if (settings?.updateCheck === false) return false;
+  const last = Number(settings?.updateCheckLastAt || 0);
+  return !last || now - last >= UPDATE_CHECK_INTERVAL_MS;
+}
+function shouldPromptUpdate(latest, current, settings, { manual = false } = {}) {
+  if (!isNewerVersion(latest, current)) return false;
+  if (!manual && settings?.updateSkippedVersion && compareVersions(latest, settings.updateSkippedVersion) === 0) {
+    return false;
+  }
+  return true;
+}
+async function checkLatestRelease({ currentVersion, fetchJson, url = RELEASES_API_URL } = {}) {
+  if (typeof fetchJson !== "function") {
+    throw new Error("fetchJson is required");
+  }
+  const data = await fetchJson(url);
+  if (!data || typeof data !== "object") {
+    throw new Error("Invalid release payload");
+  }
+  const latestVersion = normalizeVersion(data.tag_name || data.name || "");
+  if (!latestVersion) {
+    throw new Error("Missing release version");
+  }
+  const releaseUrl = String(data.html_url || "").trim() || RELEASES_PAGE_URL;
+  const notes = String(data.body || "").trim().slice(0, 600);
+  return {
+    currentVersion: normalizeVersion(currentVersion),
+    latestVersion,
+    hasUpdate: isNewerVersion(latestVersion, currentVersion),
+    url: releaseUrl,
+    notes,
+    publishedAt: String(data.published_at || "")
+  };
+}
+var SAFE_CONFIG_KEYS = [
+  "dayStart",
+  "dayEnd",
+  "dayCutoff",
+  "defaultDur",
+  "minChunk",
+  "parallelDoing",
+  "respectEventOrder",
+  "journalAuto",
+  "format",
+  "calendar",
+  "googleCal",
+  "showAi",
+  "showMain",
+  "showReview",
+  "showDayReview",
+  "clockToNote",
+  "statusBar",
+  "uiSound",
+  "widgets",
+  "trackGames",
+  "hideDoneOnSpiral",
+  "spiralCollapsed",
+  "showSpiralLabels",
+  "progressStep",
+  "updateCheck",
+  "updateCheckLastAt",
+  "updateSkippedVersion"
+];
+function buildSanitizedDebugInfo({
+  version = "",
+  schemaVersion = 2,
+  platform = "",
+  locale = "",
+  obsidianVersion = "",
+  hasAgentDeck = false,
+  capabilities = null,
+  config = null,
+  stats = null
+} = {}) {
+  const safeCaps = capabilities && typeof capabilities === "object" ? Object.fromEntries(Object.entries(capabilities).filter(([k]) => k !== "homedir")) : null;
+  const safeConfig = {};
+  if (config && typeof config === "object") {
+    for (const k of SAFE_CONFIG_KEYS) {
+      if (k in config && config[k] !== void 0) safeConfig[k] = config[k];
+    }
+    if (config.journalPolicy && typeof config.journalPolicy === "object") {
+      safeConfig.journalPolicy = {
+        configured: Boolean(config.journalPolicy.configured),
+        mode: config.journalPolicy.mode || "auto",
+        templateSource: config.journalPolicy.templateSource || "obsidian",
+        aiPlacement: config.journalPolicy.aiPlacement || "bottom"
+      };
+    }
+  }
+  return {
+    plugin: "nautilus-spiral",
+    version: String(version || ""),
+    schemaVersion,
+    platform: String(platform || ""),
+    locale: String(locale || ""),
+    obsidianVersion: String(obsidianVersion || ""),
+    hasAgentDeck: Boolean(hasAgentDeck),
+    capabilities: safeCaps,
+    config: safeConfig,
+    stats: stats && typeof stats === "object" ? { ...stats } : {}
+  };
 }
 
 // src/core/welcome-guide.js
@@ -5778,7 +5987,9 @@ var STATE_KEYS = Object.freeze([
   "pomodoroHistory",
   "pomodoroInterrupted",
   "reviewReasons",
-  "welcomeGuideVersion"
+  "welcomeGuideVersion",
+  "updateCheckLastAt",
+  "updateSkippedVersion"
 ]);
 var STATE_KEY_SET = new Set(STATE_KEYS);
 var DISK_COMPAT_CONFIG_KEYS = Object.freeze([
@@ -6423,6 +6634,25 @@ var HostAdapter = class {
       onError?.(e);
     }
   }
+  async writeClipboard(text) {
+    const value = String(text ?? "");
+    try {
+      const clipboard = this.safeNode("electron")?.clipboard;
+      if (clipboard && typeof clipboard.writeText === "function") {
+        clipboard.writeText(value);
+        return true;
+      }
+    } catch {
+    }
+    try {
+      if (typeof navigator !== "undefined" && navigator?.clipboard?.writeText) {
+        await navigator.clipboard.writeText(value);
+        return true;
+      }
+    } catch {
+    }
+    return false;
+  }
   openInMacTerminal(cmd) {
     if (!this.isMacDesktop()) return false;
     this.run("/usr/bin/osascript", ["-e", `tell application "Terminal"
@@ -6626,6 +6856,7 @@ end tell`]);
   }
 };
 var defaultHost = new HostAdapter();
+var writeClipboard = (text) => defaultHost.writeClipboard(text);
 
 // src/host/calendar-google.js
 var GOOGLE_SCOPE = "https://www.googleapis.com/auth/calendar.readonly";
@@ -11152,11 +11383,15 @@ var SpiralSettings = class extends OB16.PluginSettingTab {
     const scrollTop = containerEl.scrollTop;
     containerEl.empty();
     containerEl.addClass("naut-settings");
+    if (containerEl.ownerDocument && containerEl.ownerDocument !== document) {
+      this.plugin.applyColors?.(containerEl.ownerDocument);
+    }
     const pages = [
       [t("settings.schedule_daily_notes"), this.renderSchedule],
       [t("settings.calendars_reminders"), this.renderCalendars],
       [t("settings.display_timing"), this.renderDisplay],
-      [t("settings.agents_activity"), this.renderActivity]
+      [t("settings.agents_activity"), this.renderActivity],
+      [t("settings.about"), this.renderAbout]
     ];
     const header = containerEl.createDiv({ cls: "naut-settings-header" });
     const tabs = header.createEl("nav", { cls: "naut-settings-tabs", attr: { "aria-label": t("settings.settings_pages") } });
@@ -11180,6 +11415,13 @@ var SpiralSettings = class extends OB16.PluginSettingTab {
   }
   renderToc(toc, header, headings, scrollTop) {
     const { containerEl } = this;
+    if (!headings.length) {
+      toc.style.display = "none";
+      containerEl.scrollTop = scrollTop;
+      this.removeTocScroll = null;
+      return;
+    }
+    toc.style.display = "";
     let active = -1;
     let lastJumpTop = null;
     const setActive = (index) => {
@@ -11228,6 +11470,148 @@ var SpiralSettings = class extends OB16.PluginSettingTab {
       await this.plugin.saveData(s);
       this.plugin.refresh();
     }));
+  }
+  chipListSetting(containerEl, name, desc, key, {
+    tone = "",
+    placeholder = "",
+    defaultValue,
+    validate = null,
+    normalize: normalize2 = null
+  } = {}) {
+    const s = this.plugin.settings;
+    const setting = new OB16.Setting(containerEl).setName(name).setDesc(desc);
+    const settingEl = setting.settingEl || setting.el;
+    const controlEl = setting.controlEl || settingEl;
+    settingEl.addClass?.("naut-setting-chips");
+    const box = controlEl.createDiv({ cls: "naut-chips-box" });
+    const listEl = box.createSpan({ cls: "naut-chips-list" });
+    const inputEl = box.createEl("input", {
+      cls: "naut-chips-input",
+      attr: { type: "text", placeholder: placeholder || t("settings.add_item_placeholder") }
+    });
+    const hasDefault = defaultValue !== void 0;
+    const defaultNorm = hasDefault ? formatChipList(splitList(defaultValue)) : "";
+    let resetBtn = null;
+    if (hasDefault) {
+      resetBtn = controlEl.createEl("button", {
+        cls: "naut-chips-reset clickable-icon",
+        attr: { type: "button", "aria-label": t("settings.restore_default"), title: t("settings.restore_default") }
+      });
+      if (typeof OB16.setIcon === "function") OB16.setIcon(resetBtn, "rotate-ccw");
+      else resetBtn.textContent = "↺";
+    }
+    let items = splitList(s[key]);
+    let composing = false;
+    const setBad = (bad) => {
+      if (typeof box.toggleClass === "function") box.toggleClass("naut-bad-input", bad);
+      else box.classList?.toggle?.("naut-bad-input", bad);
+    };
+    const syncResetBtn = () => {
+      if (!resetBtn) return;
+      resetBtn.style.display = formatChipList(items) === defaultNorm ? "none" : "";
+    };
+    const persist = async (nextItems) => {
+      items = nextItems;
+      s[key] = formatChipList(items);
+      renderChips();
+      await this.plugin.saveData(s);
+      this.plugin.refresh();
+    };
+    const renderChips = () => {
+      listEl.empty();
+      items.forEach((token, idx) => {
+        const chip = listEl.createSpan({ cls: `naut-chip${tone ? ` is-${tone}` : ""}` });
+        if (tone === "prio") chip.createSpan({ cls: "naut-chip-dot", attr: { "aria-hidden": "true" } });
+        chip.createSpan({ cls: "naut-chip-text", text: token });
+        const rm = chip.createEl("button", {
+          cls: "naut-chip-x",
+          text: "×",
+          attr: { type: "button", "aria-label": t("settings.remove_item_tpl", { v0: token }) }
+        });
+        rm.onclick = (e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          persist(items.filter((_, j) => j !== idx));
+        };
+      });
+      syncResetBtn();
+    };
+    const commitTokens = (raw) => {
+      const tokens = parseChipTokens(raw);
+      if (!tokens.length) {
+        setBad(false);
+        return true;
+      }
+      if (validate && tokens.some((tok) => !validate(tok))) {
+        setBad(true);
+        return false;
+      }
+      const normalized = normalize2 ? tokens.map((tok) => normalize2(tok)) : tokens;
+      setBad(false);
+      const merged = mergeChipValues(items, normalized);
+      inputEl.value = "";
+      if (merged.changed) persist(merged.items);
+      return true;
+    };
+    inputEl.addEventListener("compositionstart", () => {
+      composing = true;
+    });
+    inputEl.addEventListener("compositionend", () => {
+      composing = false;
+    });
+    inputEl.addEventListener("keydown", (e) => {
+      if (composing) return;
+      if (e.key === "Enter") {
+        e.preventDefault();
+        commitTokens(inputEl.value);
+      } else if (e.key === "Backspace" && !inputEl.value && items.length) {
+        e.preventDefault();
+        persist(items.slice(0, -1));
+      }
+    });
+    inputEl.addEventListener("input", () => {
+      if (composing) return;
+      const val = inputEl.value;
+      setBad(false);
+      const sepMatch = /^(.*)([,，\r\n])([^,，\r\n]*)$/.exec(val);
+      if (!sepMatch) return;
+      const head = sepMatch[1];
+      const tail = sepMatch[3];
+      const tokens = parseChipTokens(head);
+      if (validate && tokens.some((tok) => !validate(tok))) {
+        setBad(true);
+        return;
+      }
+      const normalized = normalize2 ? tokens.map((tok) => normalize2(tok)) : tokens;
+      const merged = mergeChipValues(items, normalized);
+      inputEl.value = tail;
+      if (merged.changed) persist(merged.items);
+    });
+    inputEl.addEventListener("blur", () => {
+      if (!inputEl.value.trim()) {
+        inputEl.value = "";
+        setBad(false);
+        return;
+      }
+      if (!commitTokens(inputEl.value)) {
+        inputEl.value = "";
+        setBad(false);
+      }
+    });
+    box.addEventListener?.("click", (e) => {
+      if (e.target?.tagName !== "BUTTON") inputEl.focus?.();
+    });
+    if (resetBtn) {
+      resetBtn.onclick = (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        inputEl.value = "";
+        setBad(false);
+        persist(splitList(defaultValue));
+      };
+    }
+    renderChips();
+    return setting;
   }
   numberSetting(containerEl, name, desc, key, min, max) {
     const s = this.plugin.settings;
@@ -11504,7 +11888,9 @@ var SpiralSettings = class extends OB16.PluginSettingTab {
     }
     if (macOS && s.calendar || s.googleCal) {
       containerEl.createEl("h3", { text: t("settings.calendar_filters") });
-      this.textSetting(containerEl, t("settings.skip_these_calendars"), t("settings.calendar_names_comma_separated_e"), "calendarSkip");
+      this.chipListSetting(containerEl, t("settings.skip_these_calendars"), t("settings.calendar_names_comma_separated_e"), "calendarSkip", {
+        placeholder: t("settings.add_item_placeholder")
+      });
     }
     containerEl.createEl("h3", { text: t("settings.reminders_notifications") });
     if (host.capabilities.localAudioFile) {
@@ -11586,7 +11972,6 @@ var SpiralSettings = class extends OB16.PluginSettingTab {
       }));
     }
     containerEl.createEl("h3", { text: t("settings.colors") });
-    this.textSetting(containerEl, t("settings.important_markers"), t("settings.tasks_containing_any_of_these"), "priorityMarkers");
     containerEl.createEl("p", { cls: "setting-item-description", text: t("settings.colors_of_each_kind_of") });
     const colorDesc = {
       main: t("settings.tasks_whose_block_carries_a"),
@@ -11604,11 +11989,27 @@ var SpiralSettings = class extends OB16.PluginSettingTab {
         else delete s.colors[k];
         await this.plugin.saveData(s);
         this.plugin.applyColors();
+        if (containerEl.ownerDocument && containerEl.ownerDocument !== document) {
+          this.plugin.applyColors(containerEl.ownerDocument);
+        }
       };
       new OB16.Setting(containerEl).setName(name).setDesc(colorDesc[k]).addColorPicker((c) => c.setValue((s.colors || {})[k] || d).onChange(set)).addExtraButton((b) => b.setIcon("rotate-ccw").setTooltip(t("settings.restore_default")).onClick(async () => {
         await set("");
         this.display();
       }));
+      if (k === "prio") {
+        this.chipListSetting(
+          containerEl,
+          t("settings.important_markers"),
+          t("settings.tasks_containing_any_of_these"),
+          "priorityMarkers",
+          {
+            tone: "prio",
+            defaultValue: DEFAULTS.priorityMarkers,
+            placeholder: t("settings.add_marker_placeholder")
+          }
+        );
+      }
     }
     containerEl.createEl("h3", { text: t("settings.mainline") });
     this.toggleSetting(containerEl, t("config.mainline"), t("settings.tasks_whose_block_carries_a_1"), "showMain", {
@@ -11617,7 +12018,12 @@ var SpiralSettings = class extends OB16.PluginSettingTab {
       after: () => this.plugin.refreshCapacity()
     });
     if (s.showMain !== false) {
-      this.textSetting(containerEl, t("settings.mainline_reminder_times"), t("settings.at_these_times_if_the"), "mainNudge");
+      this.chipListSetting(containerEl, t("settings.mainline_reminder_times"), t("settings.at_these_times_if_the"), "mainNudge", {
+        defaultValue: DEFAULTS.mainNudge,
+        placeholder: t("settings.add_time_placeholder"),
+        validate: (v) => parseHourClock(v) != null,
+        normalize: (v) => fmtHourClock(parseHourClock(v))
+      });
     }
     containerEl.createEl("h3", { text: t("settings.timing_review") });
     this.toggleSetting(containerEl, t("settings.estimate_vs_actual"), t("settings.at_the_bottom_of_the"), "showReview", { defaultOn: true });
@@ -11744,12 +12150,68 @@ var SpiralSettings = class extends OB16.PluginSettingTab {
       this.toggleSetting(containerEl, t("settings.track_gaming_time"), t("settings.optional_macos_only_checks_running"), "trackGames", { redraw: true });
       if (s.trackGames) {
         const options = this.advancedSettings(containerEl, t("settings.customize_game_detection"));
-        this.textSetting(options, t("settings.game_process_keywords"), t("settings.playing_counts_when_a_process"), "gameProcs").components?.[0]?.setPlaceholder?.("steamapps/common, Minecraft");
+        this.chipListSetting(options, t("settings.game_process_keywords"), t("settings.playing_counts_when_a_process"), "gameProcs", {
+          defaultValue: DEFAULTS.gameProcs,
+          placeholder: "steamapps/common, Minecraft"
+        });
         if (macOS) {
-          this.textSetting(options, t("settings.apps_that_count_only_in"), t("settings.these_apps_stay_running_in"), "gameFrontApps").components?.[0]?.setPlaceholder?.("Steam");
+          this.chipListSetting(options, t("settings.apps_that_count_only_in"), t("settings.these_apps_stay_running_in"), "gameFrontApps", {
+            placeholder: "Steam"
+          });
         }
       }
     }
+  }
+  renderAbout(containerEl) {
+    const s = this.plugin.settings;
+    const host = this.plugin.host || defaultHost;
+    const version = this.plugin.manifest?.version || "0.0.0";
+    const stack = containerEl.createDiv({ cls: "naut-about-stack" });
+    const intro = stack.createDiv({ cls: "naut-about-card naut-about-intro" });
+    const introHead = intro.createDiv({ cls: "naut-about-card-head" });
+    introHead.createDiv({ cls: "naut-about-card-title", text: "Nautilus Spiral" });
+    introHead.createSpan({ cls: "naut-about-version-pill", text: `v${version}` });
+    intro.createDiv({ cls: "naut-about-sub", text: t("settings.about_tagline") });
+    const introBtns = intro.createDiv({ cls: "naut-about-actions" });
+    const guideBtn = introBtns.createEl("button", { text: t("settings.open_guide_example"), attr: { type: "button" } });
+    guideBtn.onclick = () => this.plugin.openWelcomeGuide?.();
+    const support = stack.createDiv({ cls: "naut-about-card" });
+    support.createDiv({ cls: "naut-about-card-title", text: t("settings.version_and_support") });
+    const meta = support.createDiv({ cls: "naut-about-meta" });
+    meta.createDiv({ text: t("settings.version_license_tpl", { v0: version }) });
+    meta.createDiv({ text: t("settings.about_support_desc") });
+    const latestInfo = this.plugin._latestReleaseInfo;
+    if (latestInfo && isNewerVersion(latestInfo.latestVersion, version)) {
+      const banner = support.createDiv({ cls: "naut-about-update-banner" });
+      banner.createSpan({ text: t("settings.update_available_banner_tpl", { v0: latestInfo.latestVersion }) });
+      const updBtn = banner.createEl("button", { cls: "mod-cta", text: t("plugin.go_update"), attr: { type: "button" } });
+      updBtn.onclick = () => host.openExternalUrl(latestInfo.url);
+    }
+    new OB16.Setting(support).setName(t("settings.auto_check_updates")).setDesc(t("settings.auto_check_updates_desc")).addToggle((tgl) => tgl.setValue(s.updateCheck !== false).onChange(async (v) => {
+      s.updateCheck = v;
+      await this.plugin.saveData(s);
+    }));
+    support.createDiv({ cls: "naut-about-divider" });
+    const btns = support.createDiv({ cls: "naut-about-actions" });
+    const checkBtn = btns.createEl("button", { text: t("settings.check_for_updates"), attr: { type: "button" } });
+    checkBtn.onclick = async () => {
+      if (checkBtn.disabled) return;
+      checkBtn.disabled = true;
+      try {
+        const res = await this.plugin.checkForUpdates?.({ manual: true });
+        if (res && isNewerVersion(res.latestVersion, version)) this.display();
+      } finally {
+        checkBtn.disabled = false;
+      }
+    };
+    const repoBtn = btns.createEl("button", { text: t("settings.open_github_repo"), attr: { type: "button" } });
+    repoBtn.onclick = () => host.openExternalUrl(GITHUB_REPO_URL);
+    const issueBtn = btns.createEl("button", { text: t("settings.report_issue"), attr: { type: "button" } });
+    issueBtn.onclick = () => host.openExternalUrl(GITHUB_ISSUES_URL);
+    const roadmapBtn = btns.createEl("button", { text: t("settings.view_roadmap"), attr: { type: "button" } });
+    roadmapBtn.onclick = () => host.openExternalUrl(ROADMAP_URL);
+    const copyBtn = btns.createEl("button", { text: t("settings.copy_debug_info"), attr: { type: "button" } });
+    copyBtn.onclick = () => this.plugin.copyDebugInfo?.();
   }
 };
 
@@ -15537,6 +15999,11 @@ var NautilusSpiral = class extends OB27.Plugin {
           console.error("[螺旋日程] 启动页失败", e);
         }
       }, 600);
+      this._updateCheckTimer = window.setTimeout(() => {
+        this._updateCheckTimer = null;
+        if (!this._unloaded) this.checkForUpdates({ manual: false }).catch(() => {
+        });
+      }, 12e3);
     });
   }
   // ---- Companion Client Summaries ----
@@ -15892,6 +16359,7 @@ Content-Type: image/png\r
       { id: "review", name: t("plugin.estimate_vs_actual_review"), run: () => this.showReview() },
       { id: "open", name: t("plugin.open_nautilus_spiral"), run: () => this.activate() },
       { id: "open-guide", name: t("plugin.open_nautilus_spiral_guide_example"), run: () => this.openWelcomeGuide() },
+      { id: "check-update", name: t("plugin.check_for_updates"), run: () => this.checkForUpdates({ manual: true }) },
       {
         id: "insert-spiral-embed",
         name: t("plugin.insert_spiral_chart_into_daily"),
@@ -17270,6 +17738,119 @@ date: ${d.format("YYYY-MM-DD")}
       this._openingGuide = null;
     }
   }
+  async checkForUpdates({ manual = false } = {}) {
+    if (this._unloaded) return null;
+    if (!manual && !shouldAutoCheckUpdate(this.settings)) return null;
+    if (this._updateCheckPromise) return this._updateCheckPromise;
+    const run2 = (async () => {
+      const fetchJson = async (url) => {
+        if (typeof OB27.requestUrl === "function") {
+          const res2 = await OB27.requestUrl({
+            url,
+            headers: { Accept: "application/vnd.github+json", "User-Agent": "nautilus-spiral" }
+          });
+          return res2.json ?? JSON.parse(res2.text || "{}");
+        }
+        const res = await fetch(url, { headers: { Accept: "application/vnd.github+json" } });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        return await res.json();
+      };
+      try {
+        const info = await checkLatestRelease({
+          currentVersion: this.manifest?.version || "0.0.0",
+          fetchJson
+        });
+        if (this._unloaded) return null;
+        this._latestReleaseInfo = info;
+        this.settings.updateCheckLastAt = Date.now();
+        this.saveData(this.settings).catch(() => {
+        });
+        if (shouldPromptUpdate(info.latestVersion, info.currentVersion, this.settings, { manual })) {
+          this.promptUpdate(info);
+        } else if (manual) {
+          new OB27.Notice(t("plugin.already_latest_version_tpl", { v0: info.currentVersion || this.manifest?.version || "" }), 4e3);
+        }
+        return info;
+      } catch (e) {
+        if (manual && !this._unloaded) {
+          new OB27.Notice(t("plugin.update_check_failed_tpl", { v0: String(e?.message || e) }), 6e3);
+        }
+        return null;
+      }
+    })();
+    this._updateCheckPromise = run2;
+    try {
+      return await run2;
+    } finally {
+      if (this._updateCheckPromise === run2) this._updateCheckPromise = null;
+    }
+  }
+  promptUpdate(info) {
+    if (typeof document === "undefined") return;
+    const frag = document.createDocumentFragment();
+    const wrap = document.createElement("div");
+    wrap.className = "naut-update-notice";
+    const msg = document.createElement("div");
+    msg.textContent = t("plugin.new_version_available_tpl", {
+      v0: info.latestVersion,
+      v1: info.currentVersion
+    });
+    wrap.appendChild(msg);
+    const bar = document.createElement("div");
+    bar.className = "naut-update-notice-actions";
+    let noticeEl = null;
+    const mkBtn = (label, primary, onClick) => {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.textContent = label;
+      if (primary) btn.className = "mod-cta";
+      btn.onclick = (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        onClick();
+        noticeEl?.hide?.();
+      };
+      bar.appendChild(btn);
+    };
+    mkBtn(t("plugin.go_update"), true, () => this.host.openExternalUrl(info.url));
+    if (!this.app?.isDesktopHost && typeof this.app?.setting?.open === "function" && typeof this.app?.setting?.openTabById === "function") {
+      mkBtn(t("plugin.community_plugins"), false, () => {
+        this.app.setting.open();
+        this.app.setting.openTabById("community-plugins");
+      });
+    }
+    mkBtn(t("plugin.skip_this_version"), false, () => {
+      this.settings.updateSkippedVersion = info.latestVersion;
+      this.saveData(this.settings).catch(() => {
+      });
+    });
+    wrap.appendChild(bar);
+    frag.appendChild(wrap);
+    noticeEl = new OB27.Notice(frag, 2e4);
+  }
+  getDebugInfo() {
+    return buildSanitizedDebugInfo({
+      version: this.manifest?.version || "",
+      schemaVersion: SETTINGS_SCHEMA_VERSION,
+      platform: this.host.platform(),
+      locale: getLocale(),
+      obsidianVersion: OB27.apiVersion || "",
+      hasAgentDeck: Boolean(this.agentDeck?.()),
+      capabilities: this.host.capabilities,
+      config: this.store.config,
+      stats: {
+        pastDayCacheSize: this.pastDayCache?.size || 0,
+        openViews: this.views?.().length || 0,
+        hasActivePomodoro: Boolean(this.settings?.pomodoro?.active)
+      }
+    });
+  }
+  async copyDebugInfo() {
+    const text = JSON.stringify(this.getDebugInfo(), null, 2);
+    const ok = await this.host.writeClipboard(text);
+    new OB27.Notice(t(ok ? "settings.debug_info_copied" : "settings.debug_info_copy_failed"));
+    return ok;
+  }
   // ---- File Observation & Editor Extensions ----
   async onFileChange(f) {
     if (!isVaultFile(f)) return;
@@ -17583,6 +18164,7 @@ date: ${d.format("YYYY-MM-DD")}
     window.clearTimeout(this._reloadT);
     window.clearTimeout(this._widgetBootT);
     window.clearTimeout(this._startupTimer);
+    window.clearTimeout(this._updateCheckTimer);
     window.clearTimeout(this._inboxRefreshT);
     window.clearTimeout(this._nqTimer);
     window.clearTimeout(this._clockTimer);
@@ -17743,14 +18325,31 @@ var core = {
   shouldAutoOpenWelcomeGuide,
   buildWelcomeGuideMarkdown,
   isValidDiscordWebhook,
+  GITHUB_REPO_URL,
+  GITHUB_ISSUES_URL,
+  ROADMAP_URL,
+  RELEASES_API_URL,
+  RELEASES_PAGE_URL,
+  UPDATE_CHECK_INTERVAL_MS,
+  normalizeVersion,
+  compareVersions,
+  isNewerVersion,
+  shouldAutoCheckUpdate,
+  shouldPromptUpdate,
+  checkLatestRelease,
+  buildSanitizedDebugInfo,
   isDesktop,
   isMacDesktop,
   normPath,
   pathBase,
   isAbsPath,
   quoteShellPath,
+  writeClipboard,
   splitLines,
   stripCr,
+  parseChipTokens,
+  mergeChipValues,
+  formatChipList,
   appCacheDir,
   appDataDir,
   openExternalUrl,

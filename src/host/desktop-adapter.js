@@ -322,6 +322,24 @@ export class HostAdapter {
     try { window.open?.(target); } catch (e) { onError?.(e); }
   }
 
+  async writeClipboard(text) {
+    const value = String(text ?? "");
+    try {
+      const clipboard = this.safeNode("electron")?.clipboard;
+      if (clipboard && typeof clipboard.writeText === "function") {
+        clipboard.writeText(value);
+        return true;
+      }
+    } catch { /* fallback to browser clipboard */ }
+    try {
+      if (typeof navigator !== "undefined" && navigator?.clipboard?.writeText) {
+        await navigator.clipboard.writeText(value);
+        return true;
+      }
+    } catch { /* unavailable */ }
+    return false;
+  }
+
   openInMacTerminal(cmd) {
     if (!this.isMacDesktop()) return false;
     this.run("/usr/bin/osascript", ["-e", `tell application "Terminal"\nactivate\ndo script ${asAppleScriptStr(cmd)}\nend tell`]);
@@ -522,3 +540,4 @@ export class HostAdapter {
 }
 
 export const defaultHost = new HostAdapter();
+export const writeClipboard = (text) => defaultHost.writeClipboard(text);

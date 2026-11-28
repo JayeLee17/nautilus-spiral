@@ -39,6 +39,8 @@ function walkJsFiles(dir) {
     spiralScene,
     review,
     pomodoro,
+    updateCheck,
+    pathUtils,
   ] = await Promise.all([
     import(pathToFileURL(path.join(ROOT_DIR, "src/i18n/index.js")).href),
     import(pathToFileURL(path.join(ROOT_DIR, "src/core/constants.js")).href),
@@ -49,6 +51,8 @@ function walkJsFiles(dir) {
     import(pathToFileURL(path.join(ROOT_DIR, "src/core/spiral-scene.js")).href),
     import(pathToFileURL(path.join(ROOT_DIR, "src/core/review.js")).href),
     import(pathToFileURL(path.join(ROOT_DIR, "src/core/pomodoro.js")).href),
+    import(pathToFileURL(path.join(ROOT_DIR, "src/core/update-check.js")).href),
+    import(pathToFileURL(path.join(ROOT_DIR, "src/core/path-utils.js")).href),
   ]);
 
   setLocale("zh");
@@ -159,7 +163,69 @@ function walkJsFiles(dir) {
   assert.equal(crlfMirrored.mirrorMap.size, 1);
   assert.equal(crlfMirrored.content, "- TODO 镜像 ^b1\r\n");
 
-  console.log("PASS unit-core: pure core isolation, buildSpiralScene ViewModel, label policy/scale, pomodoro, journal, CRLF, and review passed");
+  // 6. Pure update-check & sanitized debug info helpers
+  assert.equal(updateCheck.normalizeVersion("v2.7.1-beta.1"), "2.7.1");
+  assert.equal(updateCheck.compareVersions("2.7.1", "2.7.0"), 1);
+  assert.equal(updateCheck.compareVersions("v2.7.0", "2.7.0"), 0);
+  assert.equal(updateCheck.compareVersions("2.6.9", "2.7.0"), -1);
+  assert.equal(updateCheck.isNewerVersion("v2.7.1", "2.7.0"), true);
+  assert.equal(updateCheck.isNewerVersion("2.7.0", "2.7.0"), false);
+
+  const checkNow = 1_700_000_000_000;
+  assert.equal(updateCheck.shouldAutoCheckUpdate({ updateCheck: false, updateCheckLastAt: 0 }, checkNow), false);
+  assert.equal(updateCheck.shouldAutoCheckUpdate({ updateCheck: true, updateCheckLastAt: 0 }, checkNow), true);
+  assert.equal(updateCheck.shouldAutoCheckUpdate({ updateCheck: true, updateCheckLastAt: checkNow - 1000 }, checkNow), false);
+  assert.equal(updateCheck.shouldAutoCheckUpdate({ updateCheck: true, updateCheckLastAt: checkNow - updateCheck.UPDATE_CHECK_INTERVAL_MS }, checkNow), true);
+  assert.equal(updateCheck.shouldPromptUpdate("2.7.1", "2.7.0", { updateSkippedVersion: "2.7.1" }), false);
+  assert.equal(updateCheck.shouldPromptUpdate("2.7.1", "2.7.0", { updateSkippedVersion: "2.7.1" }, { manual: true }), true);
+  assert.equal(updateCheck.shouldPromptUpdate("2.7.2", "2.7.0", { updateSkippedVersion: "2.7.1" }), true);
+
+  const rel = await updateCheck.checkLatestRelease({
+    currentVersion: "2.7.0",
+    fetchJson: async () => ({
+      tag_name: "v2.7.1",
+      html_url: "https://github.com/MatsuriMW/nautilus-spiral/releases/tag/v2.7.1",
+      body: "Added About tab and startup update check.",
+      published_at: "2026-11-28T16:00:00Z",
+    }),
+  });
+  assert.equal(rel.latestVersion, "2.7.1");
+  assert.equal(rel.hasUpdate, true);
+  assert.equal(rel.url, "https://github.com/MatsuriMW/nautilus-spiral/releases/tag/v2.7.1");
+
+  const dbg = updateCheck.buildSanitizedDebugInfo({
+    version: "2.7.0",
+    platform: "darwin",
+    locale: "zh",
+    capabilities: { desktop: true, homedir: "/Users/secret-user" },
+    config: {
+      dayStart: 7,
+      folder: "PrivateVaultFolder",
+      googleClientId: "secret-id",
+      priorityMarkers: "[[secret]]",
+      gameProcs: "SecretGame",
+      journalPolicy: { configured: true, mode: "auto", templateSource: "custom", templateText: "SECRET", aiPlacement: "bottom" },
+      updateCheck: true,
+    },
+  });
+  assert.equal("homedir" in dbg.capabilities, false);
+  assert.equal("folder" in dbg.config, false);
+  assert.equal("googleClientId" in dbg.config, false);
+  assert.equal("priorityMarkers" in dbg.config, false);
+  assert.equal("gameProcs" in dbg.config, false);
+  assert.equal("templateText" in dbg.config.journalPolicy, false);
+  assert.equal(dbg.config.dayStart, 7);
+  assert.equal(dbg.config.updateCheck, true);
+
+  // 7. Pure chip-list helpers & empty priorityMarkers safety
+  assert.deepEqual(pathUtils.parseChipTokens("⭐， #urgent\n[[important]], "), ["⭐", "#urgent", "[[important]]"]);
+  assert.deepEqual(pathUtils.mergeChipValues(["⭐", "‼️"], ["⭐", "#P0"]), { items: ["⭐", "‼️", "#P0"], changed: true });
+  assert.deepEqual(pathUtils.mergeChipValues(["⭐"], ["⭐"]), { items: ["⭐"], changed: false });
+  assert.equal(pathUtils.formatChipList([" ⭐ ", "", "‼️"]), "⭐, ‼️");
+  assert.equal(journal.parseJournal("- TODO 无标记任务", { ...cfg, priorityMarkers: "" })[0].prio, false);
+  assert.equal(journal.parseJournal("- TODO 未定义标记", { ...cfg, priorityMarkers: undefined })[0].prio, false);
+
+  console.log("PASS unit-core: pure core isolation, buildSpiralScene ViewModel, label policy/scale, pomodoro, journal, CRLF, update-check, chip-list, and review passed");
 })().catch((err) => {
   console.error(err);
   process.exit(1);

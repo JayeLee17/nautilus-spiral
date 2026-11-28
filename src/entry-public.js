@@ -174,7 +174,27 @@ import {
   unionMin,
   workKey,
 } from "./core/time.js";
+import {
+  formatChipList,
+  mergeChipValues,
+  parseChipTokens,
+} from "./core/path-utils.js";
 import { isValidDiscordWebhook } from "./core/validation.js";
+import {
+  GITHUB_ISSUES_URL,
+  GITHUB_REPO_URL,
+  RELEASES_API_URL,
+  RELEASES_PAGE_URL,
+  ROADMAP_URL,
+  UPDATE_CHECK_INTERVAL_MS,
+  buildSanitizedDebugInfo,
+  checkLatestRelease,
+  compareVersions,
+  isNewerVersion,
+  normalizeVersion,
+  shouldAutoCheckUpdate,
+  shouldPromptUpdate,
+} from "./core/update-check.js";
 import {
   WELCOME_GUIDE_FLOOR,
   WELCOME_GUIDE_PATH,
@@ -247,6 +267,7 @@ import {
   openInTerminal,
   pathBase,
   quoteShellPath,
+  writeClipboard,
 } from "./host/desktop-adapter.js";
 import { AiSessionsModal } from "./ui/modals/ai-sessions-modal.js";
 import { BoundsModal } from "./ui/modals/bounds-modal.js";
@@ -410,14 +431,31 @@ export const core = {
   shouldAutoOpenWelcomeGuide,
   buildWelcomeGuideMarkdown,
   isValidDiscordWebhook,
+  GITHUB_REPO_URL,
+  GITHUB_ISSUES_URL,
+  ROADMAP_URL,
+  RELEASES_API_URL,
+  RELEASES_PAGE_URL,
+  UPDATE_CHECK_INTERVAL_MS,
+  normalizeVersion,
+  compareVersions,
+  isNewerVersion,
+  shouldAutoCheckUpdate,
+  shouldPromptUpdate,
+  checkLatestRelease,
+  buildSanitizedDebugInfo,
   isDesktop,
   isMacDesktop,
   normPath,
   pathBase,
   isAbsPath,
   quoteShellPath,
+  writeClipboard,
   splitLines,
   stripCr,
+  parseChipTokens,
+  mergeChipValues,
+  formatChipList,
   appCacheDir,
   appDataDir,
   openExternalUrl,

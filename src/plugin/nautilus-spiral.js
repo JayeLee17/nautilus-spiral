@@ -1,5 +1,5 @@
 import * as OB from "obsidian";
-import { isZh, t } from "../i18n/index.js";
+import { getLocale, isZh, t } from "../i18n/index.js";
 import {
   AUTO_MARK,
   COLORS,
@@ -71,6 +71,12 @@ import {
 import { inJournalDir, joinFolder } from "../core/tokens.js";
 import { splitList } from "../core/path-utils.js";
 import { isValidDiscordWebhook } from "../core/validation.js";
+import {
+  buildSanitizedDebugInfo,
+  checkLatestRelease,
+  shouldAutoCheckUpdate,
+  shouldPromptUpdate,
+} from "../core/update-check.js";
 import {
   WELCOME_GUIDE_FLOOR,
   WELCOME_GUIDE_PATH,
@@ -385,6 +391,10 @@ export default class NautilusSpiral extends OB.Plugin {
           if (firstOpen || this.settings.revealOnStartup) await this.activate(false, true);
         } catch (e) { console.error("[螺旋日程] 启动页失败", e); }
       }, 600);
+      this._updateCheckTimer = window.setTimeout(() => {
+        this._updateCheckTimer = null;
+        if (!this._unloaded) this.checkForUpdates({ manual: false }).catch(() => {});
+      }, 12000);
     });
   }
 
@@ -746,6 +756,7 @@ export default class NautilusSpiral extends OB.Plugin {
       { id: "review", name: t("plugin.estimate_vs_actual_review"), run: () => this.showReview() },
       { id: "open", name: t("plugin.open_nautilus_spiral"), run: () => this.activate() },
       { id: "open-guide", name: t("plugin.open_nautilus_spiral_guide_example"), run: () => this.openWelcomeGuide() },
+      { id: "check-update", name: t("plugin.check_for_updates"), run: () => this.checkForUpdates({ manual: true }) },
       {
         id: "insert-spiral-embed",
         name: t("plugin.insert_spiral_chart_into_daily"),
@@ -2052,6 +2063,124 @@ export default class NautilusSpiral extends OB.Plugin {
     }
   }
 
+  async checkForUpdates({ manual = false } = {}) {
+    if (this._unloaded) return null;
+    if (!manual && !shouldAutoCheckUpdate(this.settings)) return null;
+    if (this._updateCheckPromise) return this._updateCheckPromise;
+
+    const run = (async () => {
+      const fetchJson = async (url) => {
+        if (typeof OB.requestUrl === "function") {
+          const res = await OB.requestUrl({
+            url,
+            headers: { Accept: "application/vnd.github+json", "User-Agent": "nautilus-spiral" },
+          });
+          return res.json ?? JSON.parse(res.text || "{}");
+        }
+        const res = await fetch(url, { headers: { Accept: "application/vnd.github+json" } });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        return await res.json();
+      };
+
+      try {
+        const info = await checkLatestRelease({
+          currentVersion: this.manifest?.version || "0.0.0",
+          fetchJson,
+        });
+        if (this._unloaded) return null;
+        this._latestReleaseInfo = info;
+        this.settings.updateCheckLastAt = Date.now();
+        this.saveData(this.settings).catch(() => {});
+        if (shouldPromptUpdate(info.latestVersion, info.currentVersion, this.settings, { manual })) {
+          this.promptUpdate(info);
+        } else if (manual) {
+          new OB.Notice(t("plugin.already_latest_version_tpl", { v0: info.currentVersion || this.manifest?.version || "" }), 4000);
+        }
+        return info;
+      } catch (e) {
+        if (manual && !this._unloaded) {
+          new OB.Notice(t("plugin.update_check_failed_tpl", { v0: String(e?.message || e) }), 6000);
+        }
+        return null;
+      }
+    })();
+
+    this._updateCheckPromise = run;
+    try {
+      return await run;
+    } finally {
+      if (this._updateCheckPromise === run) this._updateCheckPromise = null;
+    }
+  }
+
+  promptUpdate(info) {
+    if (typeof document === "undefined") return;
+    const frag = document.createDocumentFragment();
+    const wrap = document.createElement("div");
+    wrap.className = "naut-update-notice";
+    const msg = document.createElement("div");
+    msg.textContent = t("plugin.new_version_available_tpl", {
+      v0: info.latestVersion,
+      v1: info.currentVersion,
+    });
+    wrap.appendChild(msg);
+    const bar = document.createElement("div");
+    bar.className = "naut-update-notice-actions";
+    let noticeEl = null;
+    const mkBtn = (label, primary, onClick) => {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.textContent = label;
+      if (primary) btn.className = "mod-cta";
+      btn.onclick = (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        onClick();
+        noticeEl?.hide?.();
+      };
+      bar.appendChild(btn);
+    };
+    mkBtn(t("plugin.go_update"), true, () => this.host.openExternalUrl(info.url));
+    if (!this.app?.isDesktopHost && typeof this.app?.setting?.open === "function" && typeof this.app?.setting?.openTabById === "function") {
+      mkBtn(t("plugin.community_plugins"), false, () => {
+        this.app.setting.open();
+        this.app.setting.openTabById("community-plugins");
+      });
+    }
+    mkBtn(t("plugin.skip_this_version"), false, () => {
+      this.settings.updateSkippedVersion = info.latestVersion;
+      this.saveData(this.settings).catch(() => {});
+    });
+    wrap.appendChild(bar);
+    frag.appendChild(wrap);
+    noticeEl = new OB.Notice(frag, 20000);
+  }
+
+  getDebugInfo() {
+    return buildSanitizedDebugInfo({
+      version: this.manifest?.version || "",
+      schemaVersion: SETTINGS_SCHEMA_VERSION,
+      platform: this.host.platform(),
+      locale: getLocale(),
+      obsidianVersion: OB.apiVersion || "",
+      hasAgentDeck: Boolean(this.agentDeck?.()),
+      capabilities: this.host.capabilities,
+      config: this.store.config,
+      stats: {
+        pastDayCacheSize: this.pastDayCache?.size || 0,
+        openViews: this.views?.().length || 0,
+        hasActivePomodoro: Boolean(this.settings?.pomodoro?.active),
+      },
+    });
+  }
+
+  async copyDebugInfo() {
+    const text = JSON.stringify(this.getDebugInfo(), null, 2);
+    const ok = await this.host.writeClipboard(text);
+    new OB.Notice(t(ok ? "settings.debug_info_copied" : "settings.debug_info_copy_failed"));
+    return ok;
+  }
+
   // ---- File Observation & Editor Extensions ----
 
   async onFileChange(f) {
@@ -2332,6 +2461,7 @@ export default class NautilusSpiral extends OB.Plugin {
     window.clearTimeout(this._reloadT);
     window.clearTimeout(this._widgetBootT);
     window.clearTimeout(this._startupTimer);
+    window.clearTimeout(this._updateCheckTimer);
     window.clearTimeout(this._inboxRefreshT);
     window.clearTimeout(this._nqTimer);
     window.clearTimeout(this._clockTimer);

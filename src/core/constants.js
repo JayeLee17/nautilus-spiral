@@ -135,6 +135,9 @@ export function createDefaults() {
     respectEventOrder: false,
     customSchedulePresets: [],
     welcomeGuideVersion: "",
+    updateCheck: true,
+    updateCheckLastAt: 0,
+    updateSkippedVersion: "",
     ...(getHooks().extraDefaults || {}),
   };
 }

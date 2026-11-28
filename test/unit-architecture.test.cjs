@@ -80,6 +80,7 @@ function extractVars(str) {
   assert.equal((await mobileHost.pollMacGames("steamapps", "Steam")).size, 0);
   assert.equal(await mobileHost.readGzipJson("x.gz"), null);
   assert.equal(await mobileHost.writeGzipJsonAtomic("x.gz", "{}"), false);
+  assert.equal(await mobileHost.writeClipboard("hello"), false);
   assert.deepEqual(caps.createHostCapabilities({ platform: { isDesktopApp: true, isMacOS: false }, nodeRequire: () => null }).desktop, true);
   console.log("PASS HostAdapter capabilities & mobile degradation (zero bare require crashes)");
 
@@ -142,6 +143,9 @@ function extractVars(str) {
     workLog: { "2026_11_28": { Task: [[600, 630]] } },
     pomodoroHistory: { "2026_11_28": [{ start: 1, end: 2, minutes: 25 }] },
     welcomeGuideVersion: "2.6.20",
+    updateCheck: false,
+    updateCheckLastAt: 1700000000000,
+    updateSkippedVersion: "2.7.1",
   };
   const mig = store.load(legacyV1, defaults);
   assert.equal(mig.meta.migratedFromSchema, 1);
@@ -150,6 +154,9 @@ function extractVars(str) {
   assert.equal(store.config.dayStart, 8);
   assert.equal(store.config.dayCutoff, 3, "dayCutoff backfilled from dayEnd > 24 when omitted in v1");
   assert.equal(store.config.agentStatus, false, "preserves agentStatus for Agent Deck");
+  assert.equal(store.config.updateCheck, false, "updateCheck preference stays in config");
+  assert.equal(store.state.updateCheckLastAt, 1700000000000, "updateCheckLastAt lives in state");
+  assert.equal(store.state.updateSkippedVersion, "2.7.1", "updateSkippedVersion lives in state");
   assert.deepEqual(store.state.reviewReasons, { "2026_11_28|Task": "scope" });
   assert.equal("autoLogState" in store.settings, false);
   assert.equal("focusMinutes" in store.settings, false);

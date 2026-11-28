@@ -452,7 +452,7 @@ These modules can all be turned off in settings:
 
 ## Settings
 
-Use the tabs at the top to switch between Schedule & daily notes, Calendars & reminders, Display & timing, and Agents & activity. Select an item in On this page to jump to that section. The current section is highlighted as you scroll.
+Use the tabs at the top to switch between Schedule & daily notes, Calendars & reminders, Display & timing, Agents & activity, and About. Select an item in On this page to jump to that section. The current section is highlighted as you scroll. The About tab provides automatic startup update checks against GitHub Releases (at most once a day), manual update checking, quick links to GitHub / Issues / Roadmap, and sanitized debug info export.
 
 Use the header `🏷` button to cycle outer spiral labels between Auto (all on wide panes, active-only on narrow sidebars), Active & events only, All (including done), and Off (right-click for the menu); label placement and font size automatically adapt to pane width. Expand the corresponding group to adjust options such as progress increments, the estimate calibration range, timer alerts, or game detection.
 

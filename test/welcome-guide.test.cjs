@@ -487,6 +487,8 @@ function makeFakeApp({ TFile, initialFiles = {} } = {}) {
   // 7. SpiralSettings.renderActivity collapses standalone fallback when Agent Deck provides store
   {
     const makeEl = (tag = 'div', cls = '') => {
+      const classSet = new Set(String(cls || '').split(/\s+/).filter(Boolean));
+      const listeners = new Map();
       const el = {
         tagName: tag.toUpperCase(),
         className: cls,
@@ -494,30 +496,45 @@ function makeFakeApp({ TFile, initialFiles = {} } = {}) {
         style: {},
         attrs: {},
         textContent: '',
+        value: '',
         createEl(t, o = {}) {
           const c = makeEl(t, o.cls || '');
           if (o.text != null) c.textContent = o.text;
+          if (o.attr) Object.assign(c.attrs, o.attr);
           el.children.push(c);
           return c;
         },
         createDiv(o = {}) { return el.createEl('div', o); },
         createSpan(o = {}) { return el.createEl('span', o); },
         setAttribute(k, v) { el.attrs[k] = v; },
-        addClass(c) { el.className = `${el.className} ${c}`.trim(); },
-        toggleClass() {},
-        removeClass() {},
+        addClass(c) { for (const x of String(c || '').split(/\s+/).filter(Boolean)) classSet.add(x); el.className = [...classSet].join(' '); },
+        toggleClass(c, force) {
+          const on = force === undefined ? !classSet.has(c) : Boolean(force);
+          if (on) classSet.add(c); else classSet.delete(c);
+          el.className = [...classSet].join(' ');
+        },
+        removeClass(c) { classSet.delete(c); el.className = [...classSet].join(' '); },
+        hasClass(c) { return classSet.has(c); },
         empty() { el.children = []; },
         appendChild(c) { el.children.push(c); return c; },
+        addEventListener(ev, fn) { if (!listeners.has(ev)) listeners.set(ev, []); listeners.get(ev).push(fn); },
+        dispatch(ev, payload = {}) {
+          const eventObj = { preventDefault() {}, stopPropagation() {}, ...payload };
+          for (const fn of listeners.get(ev) || []) fn(eventObj);
+        },
+        focus() {},
       };
       return el;
     };
     class FakeSetting {
-      constructor(parent) { this.parent = parent; this.el = parent.createDiv({ cls: 'setting-item' }); this.buttons = []; this.texts = []; }
+      constructor(parent) { this.parent = parent; this.el = parent.createDiv({ cls: 'setting-item' }); this.settingEl = this.el; this.controlEl = this.el; this.buttons = []; this.texts = []; }
       setName(n) { this.name = n; this.el.createDiv({ cls: 'setting-item-name', text: n }); return this; }
       setDesc(d) { this.desc = d; this.el.createDiv({ cls: 'setting-item-description', text: d }); return this; }
       addToggle(fn) { const t = { setValue: () => t, setDisabled: () => t, onChange: () => t }; fn(t); return this; }
       addDropdown(fn) { const d = { addOption: () => d, setValue: () => d, onChange: () => d }; fn(d); return this; }
       addText(fn) { const i = makeEl('input'); const t = { inputEl: i, setPlaceholder: () => t, setValue: () => t, setDisabled: () => t, onChange: () => t }; fn(t); this.texts.push(t); return this; }
+      addColorPicker(fn) { const cp = { setValue: () => cp, onChange: () => cp }; fn(cp); return this; }
+      addExtraButton(fn) { const b = { setIcon: () => b, setTooltip: () => b, onClick: () => b }; fn(b); return this; }
       addButton(fn) { const b = { buttonEl: makeEl('button'), setButtonText: (txt) => { b.text = txt; return b; }, onClick: (cb) => { b.cb = cb; return b; }, setDisabled: () => b }; fn(b); this.buttons.push(b); this.el.appendChild(b.buttonEl); return this; }
     }
     const { TFile } = loadPluginHarness({ lang: 'zh' });
@@ -563,6 +580,160 @@ function makeFakeApp({ TFile, initialFiles = {} } = {}) {
     const mobRoot = makeEl('div');
     mobTab.renderActivity(mobRoot);
     assert.ok(mobRoot.children.some((c) => c.tagName === 'P' && c.textContent.includes('仅支持桌面端')), 'mobile shows desktop-only log note safely');
+
+    // About page renders cards, buttons, and hides empty TOC
+    const aboutTab = new SpiralSettings({}, {
+      ...fakePlugin,
+      manifest: { version: '2.7.0' },
+      _latestReleaseInfo: { latestVersion: '2.8.0', currentVersion: '2.7.0', url: 'https://github.com/MatsuriMW/nautilus-spiral/releases/tag/v2.8.0' },
+      checkForUpdates: async () => null,
+      copyDebugInfo: async () => true,
+      openWelcomeGuide: async () => null,
+    });
+    const aboutRoot = makeEl('div');
+    aboutTab.renderAbout(aboutRoot);
+    const aboutButtons = [];
+    const walkBtns = (node) => {
+      if (node.tagName === 'BUTTON') aboutButtons.push(node.textContent);
+      for (const ch of node.children || []) walkBtns(ch);
+    };
+    walkBtns(aboutRoot);
+    assert.ok(aboutButtons.includes('检查更新'));
+    assert.ok(aboutButtons.includes('打开 GitHub 仓库'));
+    assert.ok(aboutButtons.includes('反馈 Issue'));
+    assert.ok(aboutButtons.includes('查看 Roadmap'));
+    assert.ok(aboutButtons.includes('复制调试信息'));
+    assert.ok(aboutButtons.includes('去更新'));
+    const tocMock = makeEl('nav');
+    aboutTab.containerEl = makeEl('div');
+    aboutTab.containerEl.scrollTop = 0;
+    aboutTab.renderToc(tocMock, makeEl('div'), [], 0);
+    assert.equal(tocMock.style.display, 'none', 'About page hides empty TOC bar');
+
+    // Display page fuses 重要标记 directly under 重要 / 溢出 color and renders chip-tag controls
+    const dispPlugin = {
+      settings: { ...DEFAULTS, priorityMarkers: '[[important]], [[重要]], ⭐, ‼️', mainNudge: '15:00, 20:00' },
+      saveData: async () => {},
+      refresh: () => {},
+      applyColors: () => {},
+      refreshCapacity: () => {},
+    };
+    const dispTab = new SpiralSettings({}, dispPlugin);
+    dispTab.display = () => {};
+    const dispRoot = makeEl('div');
+    dispTab.renderDisplay(dispRoot);
+
+    const findByCls = (node, cls) => {
+      const out = [];
+      if (node.hasClass?.(cls)) out.push(node);
+      for (const ch of node.children || []) out.push(...findByCls(ch, cls));
+      return out;
+    };
+    const colorH3Idx = dispRoot.children.findIndex((c) => c.tagName === 'H3' && c.textContent.includes('颜色'));
+    assert.ok(colorH3Idx >= 0);
+    assert.equal(dispRoot.children[colorH3Idx + 1].tagName, 'P', 'colors description sits directly under 颜色 heading');
+    const colorGroupEnd = dispRoot.children.findIndex((c, idx) => idx > colorH3Idx && c.tagName === 'H3');
+    const colorSlice = dispRoot.children.slice(colorH3Idx + 2, colorGroupEnd);
+    const prioColorIdx = colorSlice.findIndex((c) => c.children.some((n) => n.textContent === '重要 / 超出'));
+    const markersIdx = colorSlice.findIndex((c) => c.children.some((n) => n.textContent === '重要标记'));
+    assert.equal(markersIdx, prioColorIdx + 1, '重要标记 sits immediately after 重要 / 超出 color without a breaking <p>');
+
+    const markerRow = colorSlice[markersIdx];
+    assert.equal(markerRow.hasClass('naut-setting-chips'), true);
+    assert.deepEqual(findByCls(markerRow, 'naut-chip-text').map((n) => n.textContent), ['[[important]]', '[[重要]]', '⭐', '‼️']);
+    assert.equal(findByCls(markerRow, 'naut-chip-dot').length, 4, 'priority marker chips carry live color dots');
+
+    const markerInput = findByCls(markerRow, 'naut-chips-input')[0];
+    markerInput.value = '#urgent';
+    markerInput.dispatch('keydown', { key: 'Enter' });
+    assert.equal(dispPlugin.settings.priorityMarkers, '[[important]], [[重要]], ⭐, ‼️, #urgent');
+
+    const firstRm = findByCls(markerRow, 'naut-chip-x')[0];
+    firstRm.onclick({ preventDefault() {}, stopPropagation() {} });
+    assert.equal(dispPlugin.settings.priorityMarkers, '[[重要]], ⭐, ‼️, #urgent');
+
+    const resetBtn = findByCls(markerRow, 'naut-chips-reset')[0];
+    resetBtn.onclick({ preventDefault() {}, stopPropagation() {} });
+    assert.equal(dispPlugin.settings.priorityMarkers, '⭐, ‼️');
+
+    const nudgeRow = dispRoot.children.find((c) => c.children.some((n) => n.textContent === '主线提醒时刻'));
+    const nudgeBox = findByCls(nudgeRow, 'naut-chips-box')[0];
+    const nudgeInput = findByCls(nudgeRow, 'naut-chips-input')[0];
+    nudgeInput.value = '99:99';
+    nudgeInput.dispatch('keydown', { key: 'Enter' });
+    assert.equal(nudgeBox.hasClass('naut-bad-input'), true, 'mainNudge rejects invalid clock time');
+    assert.equal(dispPlugin.settings.mainNudge, '15:00, 20:00');
+    nudgeInput.value = '18.5';
+    nudgeInput.dispatch('keydown', { key: 'Enter' });
+    assert.equal(nudgeBox.hasClass('naut-bad-input'), false);
+    assert.equal(dispPlugin.settings.mainNudge, '15:00, 20:00, 18:30');
+
+    // Update checker runtime lifecycle (throttle, manual check, prompt, unloaded guard, command)
+    const notices = [];
+    const openedUrls = [];
+    const origFetch = global.fetch;
+    global.fetch = async () => ({
+      ok: true,
+      json: async () => ({
+        tag_name: 'v2.8.0',
+        html_url: 'https://github.com/MatsuriMW/nautilus-spiral/releases/tag/v2.8.0',
+        body: 'Release notes',
+      }),
+    });
+    try {
+      class NoticeMock {
+        constructor(msg, ms) { this.msg = msg; this.ms = ms; notices.push(this); }
+        hide() { this.hidden = true; }
+      }
+      const obUpdate = {
+        ...obSettings,
+        Notice: NoticeMock,
+        requestUrl: async () => ({
+          json: {
+            tag_name: 'v2.8.0',
+            html_url: 'https://github.com/MatsuriMW/nautilus-spiral/releases/tag/v2.8.0',
+            body: 'Release notes',
+          },
+        }),
+      };
+      const ctxU = { require: (id) => (id === 'obsidian' ? obUpdate : require(id)), module: { exports: {} }, console, process, Buffer, Date, setTimeout, clearTimeout };
+      vm.runInNewContext(code, ctxU, { filename: source });
+      const PU = ctxU.module.exports;
+      const up = Object.create(PU.prototype);
+      up.manifest = { id: 'nautilus-spiral', version: '2.7.0' };
+      up.settings = { ...PU.core.DEFAULTS, updateCheck: true, updateCheckLastAt: 0, updateSkippedVersion: '' };
+      up.app = { isDesktopHost: false, setting: { open() {}, openTabById() {} } };
+      up._host = { openExternalUrl: (u) => openedUrls.push(u), platform: () => 'darwin', capabilities: { desktop: true, homedir: '/Users/secret' }, writeClipboard: async () => true };
+      up.saveData = async () => {};
+      up.promptUpdate = (info) => { notices.push({ prompted: info.latestVersion }); };
+
+      // Auto check runs when stale, updates timestamp, and prompts on newer version
+      const autoRes = await up.checkForUpdates({ manual: false });
+      assert.equal(autoRes.latestVersion, '2.8.0');
+      assert.ok(up.settings.updateCheckLastAt > 0);
+      assert.equal(notices.some((n) => n.prompted === '2.8.0'), true);
+
+      // Throttled auto check skips within 24h
+      notices.length = 0;
+      const throttled = await up.checkForUpdates({ manual: false });
+      assert.equal(throttled, null);
+      assert.equal(notices.length, 0);
+
+      // Manual check when already latest shows up-to-date Notice
+      up.manifest.version = '2.8.0';
+      const upToDate = await up.checkForUpdates({ manual: true });
+      assert.equal(upToDate.hasUpdate, false);
+      assert.ok(notices.some((n) => String(n.msg).includes('已是最新版本')));
+
+      // Command list includes check-update
+      assert.equal(up.actions().some((a) => a.id === 'check-update'), true);
+
+      // _unloaded prevents check
+      up._unloaded = true;
+      assert.equal(await up.checkForUpdates({ manual: true }), null);
+    } finally {
+      global.fetch = origFetch;
+    }
   }
 
   // 8. Cross-platform runtime helpers (Windows/Linux/macOS paths) & clientBridge snapshot isolation

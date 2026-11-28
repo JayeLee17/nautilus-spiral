@@ -1,4 +1,5 @@
 import { getHooks } from "./hooks.js";
+import { splitList } from "./path-utils.js";
 import { t } from "../i18n/index.js";
 import {
   AGENT_KW_RE,
@@ -304,7 +305,7 @@ export function detectJournal(app, cfg) {
 export { inJournalDir };
 
 export function parseJournal(content, cfg) {
-  const prio = cfg.priorityMarkers.split(/[,，]/).map((s) => s.trim()).filter(Boolean);
+  const prio = splitList(cfg.priorityMarkers);
   const items = [];
   const lines = withTodos(splitLines(content));
   const anc = [];

@@ -17,6 +17,8 @@ export const STATE_KEYS = Object.freeze([
   "pomodoroInterrupted",
   "reviewReasons",
   "welcomeGuideVersion",
+  "updateCheckLastAt",
+  "updateSkippedVersion",
 ]);
 
 const STATE_KEY_SET = new Set(STATE_KEYS);

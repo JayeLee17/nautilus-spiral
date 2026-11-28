@@ -1,3 +1,5 @@
+> **目前此项目还比较早期，正在快速迭代中，可能 bug 较多或体验上略粗糙。欢迎提 [Issue](https://github.com/MatsuriMW/nautilus-spiral/issues)、[PR](https://github.com/MatsuriMW/nautilus-spiral/pulls)，去[用户群](#用户群)反馈，或者给我发邮件（[matsuriismywaifu@gmail.com](mailto:matsuriismywaifu@gmail.com)）。**
+
 <div align="center">
 
 <img src="assets/hero-banner.svg" width="100%" alt="螺旋日程 Nautilus Spiral — 由日记驱动的 Obsidian 螺旋日计划" />
@@ -9,7 +11,7 @@
 [![License: MIT](https://img.shields.io/badge/license-MIT-3b82f6.svg)](LICENSE)
 [![Release](https://img.shields.io/github/v/release/MatsuriMW/nautilus-spiral?color=ef5b5b&label=release)](https://github.com/MatsuriMW/nautilus-spiral/releases)
 
-[**安装插件**](#快速开始安装与使用) · [What's New](#whats-new) · [使用指南](./docs/guide.zh-CN.md) · [与 Agent Deck 联动](#与-agent-deck-联动) · [Roadmap](https://matsuri.site/portfolio/journal-workflow/#wishlist) · [X (@Matsurimywaifu)](https://x.com/Matsurimywaifu)
+[**安装插件**](#快速开始安装与使用) · [What's New](#whats-new) · [使用指南](./docs/guide.zh-CN.md) · [与 Agent Deck 联动](#与-agent-deck-联动) · [Roadmap](https://matsuri.site/portfolio/journal-workflow/#wishlist) · [用户群](#用户群) · [X (@Matsurimywaifu)](https://x.com/Matsurimywaifu)
 
 </div>
 
@@ -31,6 +33,7 @@ https://github.com/user-attachments/assets/1e0967bc-d498-456a-9d82-46750d761c08
 - [它有什么功能](#它有什么功能)
 - [快速开始：安装与使用](#快速开始安装与使用)
 - [与 Agent Deck 联动](#与-agent-deck-联动)
+- [用户群](#用户群)
 - [反馈与后续](#反馈与后续)
 
 ---
@@ -151,6 +154,21 @@ https://github.com/user-attachments/assets/5d0b1f2a-335b-49c9-8504-fa37d5e4a60c
 - **螺旋内圈可视化呈现**：螺旋日程把各个 Agent 的活跃时段按不同颜色画在螺旋内圈，在容量区汇总人机协作时长与 token 消耗。
 - **状态色实时同步**：螺旋块与「接下来」列表会自动同步 Agent 的实时状态（运行中、待检视、等你允许、排队、限额、出错），点开任务旁的 AI 徽章可直接查看关联会话并跳转回去。
 - **同一套日界标准**：两者共用螺旋日程的每日分界时间，深夜加班的会话也能准确归入当天。
+
+---
+
+## 用户群
+
+两个群，喜欢哪个加哪个：
+
+- **Discord**（永久邀请，不过期、不限次数）：https://discord.gg/hVPpAnChv7
+- **小红书「agent deck 螺旋日程用户群」**：复制下面整段，打开小红书 App 就能加入（12 月 17 日截止）：
+
+  ```
+  0【全部复制—打开🍠APP】 12月17日截止，"agent deck螺旋日程用户群"欢迎有缘人 CZ3798 :/#s🐂🥭😊😘😏🥒🥭🍟🍟😗🐱🍌
+  ```
+
+也可以继续在 [GitHub Issues](https://github.com/MatsuriMW/nautilus-spiral/issues) 提问。
 
 ---
 

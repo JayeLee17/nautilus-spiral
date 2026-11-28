@@ -1,8 +1,9 @@
 import * as OB from "obsidian";
 import { t } from "../../i18n/index.js";
-import { AI_AGENTS, COLORS } from "../../core/constants.js";
+import { AI_AGENTS, COLORS, DEFAULTS } from "../../core/constants.js";
 import { aiOn, aiPrimary } from "../../core/ai-core.js";
 import { getHooks } from "../../core/hooks.js";
+import { formatChipList, mergeChipValues, parseChipTokens, splitList } from "../../core/path-utils.js";
 import {
   allSchedulePresets,
   fmtHourClock,
@@ -14,6 +15,12 @@ import {
   scheduleConflictHint,
 } from "../../core/time.js";
 import { isValidDiscordWebhook } from "../../core/validation.js";
+import {
+  GITHUB_ISSUES_URL,
+  GITHUB_REPO_URL,
+  ROADMAP_URL,
+  isNewerVersion,
+} from "../../core/update-check.js";
 import { detectObsidianDailyTemplatePath } from "../../core/welcome-guide.js";
 import { codexHome } from "../../host/ai-usage.js";
 import { defaultHost } from "../../host/desktop-adapter.js";
@@ -47,12 +54,16 @@ export class SpiralSettings extends OB.PluginSettingTab {
     const scrollTop = containerEl.scrollTop;
     containerEl.empty();
     containerEl.addClass("naut-settings");
+    if (containerEl.ownerDocument && containerEl.ownerDocument !== document) {
+      this.plugin.applyColors?.(containerEl.ownerDocument);
+    }
 
     const pages = [
       [t("settings.schedule_daily_notes"), this.renderSchedule],
       [t("settings.calendars_reminders"), this.renderCalendars],
       [t("settings.display_timing"), this.renderDisplay],
       [t("settings.agents_activity"), this.renderActivity],
+      [t("settings.about"), this.renderAbout],
     ];
     const header = containerEl.createDiv({ cls: "naut-settings-header" });
     const tabs = header.createEl("nav", { cls: "naut-settings-tabs", attr: { "aria-label": t("settings.settings_pages") } });
@@ -78,6 +89,13 @@ export class SpiralSettings extends OB.PluginSettingTab {
 
   renderToc(toc, header, headings, scrollTop) {
     const { containerEl } = this;
+    if (!headings.length) {
+      toc.style.display = "none";
+      containerEl.scrollTop = scrollTop;
+      this.removeTocScroll = null;
+      return;
+    }
+    toc.style.display = "";
     let active = -1;
     let lastJumpTop = null;
     const setActive = (index) => {
@@ -130,6 +148,156 @@ export class SpiralSettings extends OB.PluginSettingTab {
         await this.plugin.saveData(s);
         this.plugin.refresh();
       }));
+  }
+
+  chipListSetting(containerEl, name, desc, key, {
+    tone = "",
+    placeholder = "",
+    defaultValue,
+    validate = null,
+    normalize = null,
+  } = {}) {
+    const s = this.plugin.settings;
+    const setting = new OB.Setting(containerEl).setName(name).setDesc(desc);
+    const settingEl = setting.settingEl || setting.el;
+    const controlEl = setting.controlEl || settingEl;
+    settingEl.addClass?.("naut-setting-chips");
+
+    const box = controlEl.createDiv({ cls: "naut-chips-box" });
+    const listEl = box.createSpan({ cls: "naut-chips-list" });
+    const inputEl = box.createEl("input", {
+      cls: "naut-chips-input",
+      attr: { type: "text", placeholder: placeholder || t("settings.add_item_placeholder") },
+    });
+
+    const hasDefault = defaultValue !== undefined;
+    const defaultNorm = hasDefault ? formatChipList(splitList(defaultValue)) : "";
+    let resetBtn = null;
+    if (hasDefault) {
+      resetBtn = controlEl.createEl("button", {
+        cls: "naut-chips-reset clickable-icon",
+        attr: { type: "button", "aria-label": t("settings.restore_default"), title: t("settings.restore_default") },
+      });
+      if (typeof OB.setIcon === "function") OB.setIcon(resetBtn, "rotate-ccw");
+      else resetBtn.textContent = "↺";
+    }
+
+    let items = splitList(s[key]);
+    let composing = false;
+
+    const setBad = (bad) => {
+      if (typeof box.toggleClass === "function") box.toggleClass("naut-bad-input", bad);
+      else box.classList?.toggle?.("naut-bad-input", bad);
+    };
+
+    const syncResetBtn = () => {
+      if (!resetBtn) return;
+      resetBtn.style.display = formatChipList(items) === defaultNorm ? "none" : "";
+    };
+
+    const persist = async (nextItems) => {
+      items = nextItems;
+      s[key] = formatChipList(items);
+      renderChips();
+      await this.plugin.saveData(s);
+      this.plugin.refresh();
+    };
+
+    const renderChips = () => {
+      listEl.empty();
+      items.forEach((token, idx) => {
+        const chip = listEl.createSpan({ cls: `naut-chip${tone ? ` is-${tone}` : ""}` });
+        if (tone === "prio") chip.createSpan({ cls: "naut-chip-dot", attr: { "aria-hidden": "true" } });
+        chip.createSpan({ cls: "naut-chip-text", text: token });
+        const rm = chip.createEl("button", {
+          cls: "naut-chip-x",
+          text: "×",
+          attr: { type: "button", "aria-label": t("settings.remove_item_tpl", { v0: token }) },
+        });
+        rm.onclick = (e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          persist(items.filter((_, j) => j !== idx));
+        };
+      });
+      syncResetBtn();
+    };
+
+    const commitTokens = (raw) => {
+      const tokens = parseChipTokens(raw);
+      if (!tokens.length) {
+        setBad(false);
+        return true;
+      }
+      if (validate && tokens.some((tok) => !validate(tok))) {
+        setBad(true);
+        return false;
+      }
+      const normalized = normalize ? tokens.map((tok) => normalize(tok)) : tokens;
+      setBad(false);
+      const merged = mergeChipValues(items, normalized);
+      inputEl.value = "";
+      if (merged.changed) persist(merged.items);
+      return true;
+    };
+
+    inputEl.addEventListener("compositionstart", () => { composing = true; });
+    inputEl.addEventListener("compositionend", () => { composing = false; });
+    inputEl.addEventListener("keydown", (e) => {
+      if (composing) return;
+      if (e.key === "Enter") {
+        e.preventDefault();
+        commitTokens(inputEl.value);
+      } else if (e.key === "Backspace" && !inputEl.value && items.length) {
+        e.preventDefault();
+        persist(items.slice(0, -1));
+      }
+    });
+    inputEl.addEventListener("input", () => {
+      if (composing) return;
+      const val = inputEl.value;
+      setBad(false);
+      const sepMatch = /^(.*)([,，\r\n])([^,，\r\n]*)$/.exec(val);
+      if (!sepMatch) return;
+      const head = sepMatch[1];
+      const tail = sepMatch[3];
+      const tokens = parseChipTokens(head);
+      if (validate && tokens.some((tok) => !validate(tok))) {
+        setBad(true);
+        return;
+      }
+      const normalized = normalize ? tokens.map((tok) => normalize(tok)) : tokens;
+      const merged = mergeChipValues(items, normalized);
+      inputEl.value = tail;
+      if (merged.changed) persist(merged.items);
+    });
+    inputEl.addEventListener("blur", () => {
+      if (!inputEl.value.trim()) {
+        inputEl.value = "";
+        setBad(false);
+        return;
+      }
+      if (!commitTokens(inputEl.value)) {
+        inputEl.value = "";
+        setBad(false);
+      }
+    });
+
+    box.addEventListener?.("click", (e) => {
+      if (e.target?.tagName !== "BUTTON") inputEl.focus?.();
+    });
+    if (resetBtn) {
+      resetBtn.onclick = (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        inputEl.value = "";
+        setBad(false);
+        persist(splitList(defaultValue));
+      };
+    }
+
+    renderChips();
+    return setting;
   }
 
   numberSetting(containerEl, name, desc, key, min, max) {
@@ -484,7 +652,9 @@ export class SpiralSettings extends OB.PluginSettingTab {
 
     if ((macOS && s.calendar) || s.googleCal) {
       containerEl.createEl("h3", { text: t("settings.calendar_filters") });
-      this.textSetting(containerEl, t("settings.skip_these_calendars"), t("settings.calendar_names_comma_separated_e"), "calendarSkip");
+      this.chipListSetting(containerEl, t("settings.skip_these_calendars"), t("settings.calendar_names_comma_separated_e"), "calendarSkip", {
+        placeholder: t("settings.add_item_placeholder"),
+      });
     }
 
     containerEl.createEl("h3", { text: t("settings.reminders_notifications") });
@@ -585,7 +755,6 @@ export class SpiralSettings extends OB.PluginSettingTab {
     }
 
     containerEl.createEl("h3", { text: t("settings.colors") });
-    this.textSetting(containerEl, t("settings.important_markers"), t("settings.tasks_containing_any_of_these"), "priorityMarkers");
     containerEl.createEl("p", { cls: "setting-item-description", text: t("settings.colors_of_each_kind_of") });
     const colorDesc = {
       main: t("settings.tasks_whose_block_carries_a"),
@@ -603,6 +772,9 @@ export class SpiralSettings extends OB.PluginSettingTab {
         else delete s.colors[k];
         await this.plugin.saveData(s);
         this.plugin.applyColors();
+        if (containerEl.ownerDocument && containerEl.ownerDocument !== document) {
+          this.plugin.applyColors(containerEl.ownerDocument);
+        }
       };
       new OB.Setting(containerEl)
         .setName(name)
@@ -612,6 +784,19 @@ export class SpiralSettings extends OB.PluginSettingTab {
           await set("");
           this.display();
         }));
+      if (k === "prio") {
+        this.chipListSetting(
+          containerEl,
+          t("settings.important_markers"),
+          t("settings.tasks_containing_any_of_these"),
+          "priorityMarkers",
+          {
+            tone: "prio",
+            defaultValue: DEFAULTS.priorityMarkers,
+            placeholder: t("settings.add_marker_placeholder"),
+          },
+        );
+      }
     }
 
     containerEl.createEl("h3", { text: t("settings.mainline") });
@@ -621,7 +806,12 @@ export class SpiralSettings extends OB.PluginSettingTab {
       after: () => this.plugin.refreshCapacity(),
     });
     if (s.showMain !== false) {
-      this.textSetting(containerEl, t("settings.mainline_reminder_times"), t("settings.at_these_times_if_the"), "mainNudge");
+      this.chipListSetting(containerEl, t("settings.mainline_reminder_times"), t("settings.at_these_times_if_the"), "mainNudge", {
+        defaultValue: DEFAULTS.mainNudge,
+        placeholder: t("settings.add_time_placeholder"),
+        validate: (v) => parseHourClock(v) != null,
+        normalize: (v) => fmtHourClock(parseHourClock(v)),
+      });
     }
 
     containerEl.createEl("h3", { text: t("settings.timing_review") });
@@ -776,13 +966,78 @@ export class SpiralSettings extends OB.PluginSettingTab {
       this.toggleSetting(containerEl, t("settings.track_gaming_time"), t("settings.optional_macos_only_checks_running"), "trackGames", { redraw: true });
       if (s.trackGames) {
         const options = this.advancedSettings(containerEl, t("settings.customize_game_detection"));
-        this.textSetting(options, t("settings.game_process_keywords"), t("settings.playing_counts_when_a_process"), "gameProcs")
-          .components?.[0]?.setPlaceholder?.("steamapps/common, Minecraft");
+        this.chipListSetting(options, t("settings.game_process_keywords"), t("settings.playing_counts_when_a_process"), "gameProcs", {
+          defaultValue: DEFAULTS.gameProcs,
+          placeholder: "steamapps/common, Minecraft",
+        });
         if (macOS) {
-          this.textSetting(options, t("settings.apps_that_count_only_in"), t("settings.these_apps_stay_running_in"), "gameFrontApps")
-            .components?.[0]?.setPlaceholder?.("Steam");
+          this.chipListSetting(options, t("settings.apps_that_count_only_in"), t("settings.these_apps_stay_running_in"), "gameFrontApps", {
+            placeholder: "Steam",
+          });
         }
       }
     }
+  }
+
+  renderAbout(containerEl) {
+    const s = this.plugin.settings;
+    const host = this.plugin.host || defaultHost;
+    const version = this.plugin.manifest?.version || "0.0.0";
+    const stack = containerEl.createDiv({ cls: "naut-about-stack" });
+
+    const intro = stack.createDiv({ cls: "naut-about-card naut-about-intro" });
+    const introHead = intro.createDiv({ cls: "naut-about-card-head" });
+    introHead.createDiv({ cls: "naut-about-card-title", text: "Nautilus Spiral" });
+    introHead.createSpan({ cls: "naut-about-version-pill", text: `v${version}` });
+    intro.createDiv({ cls: "naut-about-sub", text: t("settings.about_tagline") });
+    const introBtns = intro.createDiv({ cls: "naut-about-actions" });
+    const guideBtn = introBtns.createEl("button", { text: t("settings.open_guide_example"), attr: { type: "button" } });
+    guideBtn.onclick = () => this.plugin.openWelcomeGuide?.();
+
+    const support = stack.createDiv({ cls: "naut-about-card" });
+    support.createDiv({ cls: "naut-about-card-title", text: t("settings.version_and_support") });
+    const meta = support.createDiv({ cls: "naut-about-meta" });
+    meta.createDiv({ text: t("settings.version_license_tpl", { v0: version }) });
+    meta.createDiv({ text: t("settings.about_support_desc") });
+
+    const latestInfo = this.plugin._latestReleaseInfo;
+    if (latestInfo && isNewerVersion(latestInfo.latestVersion, version)) {
+      const banner = support.createDiv({ cls: "naut-about-update-banner" });
+      banner.createSpan({ text: t("settings.update_available_banner_tpl", { v0: latestInfo.latestVersion }) });
+      const updBtn = banner.createEl("button", { cls: "mod-cta", text: t("plugin.go_update"), attr: { type: "button" } });
+      updBtn.onclick = () => host.openExternalUrl(latestInfo.url);
+    }
+
+    new OB.Setting(support)
+      .setName(t("settings.auto_check_updates"))
+      .setDesc(t("settings.auto_check_updates_desc"))
+      .addToggle((tgl) => tgl
+        .setValue(s.updateCheck !== false)
+        .onChange(async (v) => {
+          s.updateCheck = v;
+          await this.plugin.saveData(s);
+        }));
+
+    support.createDiv({ cls: "naut-about-divider" });
+    const btns = support.createDiv({ cls: "naut-about-actions" });
+    const checkBtn = btns.createEl("button", { text: t("settings.check_for_updates"), attr: { type: "button" } });
+    checkBtn.onclick = async () => {
+      if (checkBtn.disabled) return;
+      checkBtn.disabled = true;
+      try {
+        const res = await this.plugin.checkForUpdates?.({ manual: true });
+        if (res && isNewerVersion(res.latestVersion, version)) this.display();
+      } finally {
+        checkBtn.disabled = false;
+      }
+    };
+    const repoBtn = btns.createEl("button", { text: t("settings.open_github_repo"), attr: { type: "button" } });
+    repoBtn.onclick = () => host.openExternalUrl(GITHUB_REPO_URL);
+    const issueBtn = btns.createEl("button", { text: t("settings.report_issue"), attr: { type: "button" } });
+    issueBtn.onclick = () => host.openExternalUrl(GITHUB_ISSUES_URL);
+    const roadmapBtn = btns.createEl("button", { text: t("settings.view_roadmap"), attr: { type: "button" } });
+    roadmapBtn.onclick = () => host.openExternalUrl(ROADMAP_URL);
+    const copyBtn = btns.createEl("button", { text: t("settings.copy_debug_info"), attr: { type: "button" } });
+    copyBtn.onclick = () => this.plugin.copyDebugInfo?.();
   }
 }
