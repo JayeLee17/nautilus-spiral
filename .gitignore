@@ -9,3 +9,10 @@ widgets/*.xcodeproj/
 widgets/App/Info.plist
 widgets/Widget/Info.plist
 widgets/Widget/Widget.entitlements
+assets/CleanShot*
+assets/Screen Shot*
+assets/Screenshot*
+assets/截屏*
+assets/*.mp4
+assets/*.mov
+assets/*.webm

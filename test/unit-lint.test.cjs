@@ -202,6 +202,25 @@ async function lintText(eslint, code, relPath) {
   });
   assert.equal(specErrs.length, 3);
 
+  // Asset hygiene & size bloat guardrails (unused asset, oversized new asset, broken link, CDN ignore, grandfathered demo.gif)
+  const assetErrs = arch.checkAssetsHygiene(
+    {
+      "orphan.png": 50 * 1024,
+      "too-big.png": 1500 * 1024,
+      "demo.gif": 3.3 * 1024 * 1024,
+    },
+    [
+      '<img src="./assets/too-big.png" />',
+      '<img src="./assets/demo.gif" />',
+      '<img src="assets/missing.png" />',
+      'https://github.com/user-attachments/assets/abc-123-def',
+    ],
+  );
+  assert.equal(assetErrs.length, 3, `expected unused + oversized + broken asset errors, got: ${assetErrs.join("; ")}`);
+  assert.ok(assetErrs.some((e) => e.includes("Unused asset: assets/orphan.png")));
+  assert.ok(assetErrs.some((e) => e.includes("Asset bloat guard: assets/too-big.png")));
+  assert.ok(assetErrs.some((e) => e.includes("Broken asset link: docs reference assets/missing.png")));
+
   // Real repo pass
   const realRes = await arch.runArchLint(ROOT_DIR);
   assert.equal(realRes.ok, true, `real arch lint must pass: ${realRes.errors.join("; ")}`);

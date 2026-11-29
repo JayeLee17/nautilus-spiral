@@ -38,6 +38,44 @@ export const FILE_SIZE_CAPS = {
 
 export const LEGACY_COMPAT_CONFIG_EXCEPTIONS = new Set(["agentStatus"]);
 
+export const ASSET_MAX_BYTES = 1024 * 1024;
+export const LEGACY_ASSET_SIZE_CAPS = {
+  "demo.gif": 3.5 * 1024 * 1024,
+};
+export const IGNORED_ASSET_RE = /^(?:\.DS_Store|CleanShot.*|Screen Shot.*|Screenshot.*|截屏.*|.*\.(?:mp4|mov|webm))$/i;
+
+export function checkAssetsHygiene(assetSizesByName, docTexts) {
+  const errors = [];
+  const referenced = new Set();
+  const re = /assets\/([A-Za-z0-9._-]+)/g;
+  for (const doc of docTexts || []) {
+    const s = String(doc || "");
+    for (const m of s.matchAll(re)) {
+      const before = s.slice(Math.max(0, m.index - 32), m.index);
+      if (/user-attachments\/$/i.test(before) || /https?:\/\/\S*$/i.test(before)) continue;
+      referenced.add(m[1]);
+    }
+  }
+  const assets = assetSizesByName || {};
+  for (const name of Object.keys(assets).sort()) {
+    if (IGNORED_ASSET_RE.test(name)) continue;
+    if (!referenced.has(name)) {
+      errors.push(`Unused asset: assets/${name} is not referenced in README*.md or docs/*.md (remove or move to GitHub user-attachments)`);
+    }
+    const size = Number(assets[name]) || 0;
+    const cap = LEGACY_ASSET_SIZE_CAPS[name] ?? ASSET_MAX_BYTES;
+    if (size > cap) {
+      errors.push(`Asset bloat guard: assets/${name} is ${(size / 1024).toFixed(0)} KB (limit ${(cap / 1024).toFixed(0)} KB). Host large GIFs/videos via GitHub user-attachments CDN instead of committing to git.`);
+    }
+  }
+  for (const name of [...referenced].sort()) {
+    if (!(name in assets)) {
+      errors.push(`Broken asset link: docs reference assets/${name} which does not exist`);
+    }
+  }
+  return errors;
+}
+
 function walkJsFiles(dir, out = []) {
   for (const ent of fs.readdirSync(dir, { withFileTypes: true })) {
     const abs = path.join(dir, ent.name);
@@ -593,6 +631,26 @@ export async function runArchLint(root = DEFAULT_ROOT) {
   if (fs.existsSync(testDir) && fs.existsSync(runnerPath)) {
     const testFiles = fs.readdirSync(testDir).filter((f) => f.endsWith(".test.cjs"));
     errors.push(...checkTestRegistry(testFiles, fs.readFileSync(runnerPath, "utf8")));
+  }
+
+  const assetsDir = path.join(root, "assets");
+  if (fs.existsSync(assetsDir)) {
+    const assetSizes = {};
+    for (const ent of fs.readdirSync(assetsDir, { withFileTypes: true })) {
+      if (!ent.isFile() || IGNORED_ASSET_RE.test(ent.name)) continue;
+      assetSizes[ent.name] = fs.statSync(path.join(assetsDir, ent.name)).size;
+    }
+    const docTexts = [];
+    for (const name of fs.readdirSync(root)) {
+      if (/^README.*\.md$/.test(name)) docTexts.push(fs.readFileSync(path.join(root, name), "utf8"));
+    }
+    const docsDir = path.join(root, "docs");
+    if (fs.existsSync(docsDir)) {
+      for (const name of fs.readdirSync(docsDir)) {
+        if (name.endsWith(".md")) docTexts.push(fs.readFileSync(path.join(docsDir, name), "utf8"));
+      }
+    }
+    errors.push(...checkAssetsHygiene(assetSizes, docTexts));
   }
 
   const specPath = path.join(root, "specs/SPEC.md");
