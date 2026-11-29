@@ -2,36 +2,140 @@ import * as OB from "obsidian";
 import { t } from "../i18n/index.js";
 import { VIEW_TYPE } from "../core/constants.js";
 import { pastDayComputeSig } from "../core/cache-sig.js";
-import { statusCls } from "../core/journal.js";
-import { capacity } from "../core/schedule.js";
-import { SPIRAL_LANES, forEachSpiralSegment, spiralGeometry, spiralSegmentPath, spiralTaskSpans } from "../core/spiral-math.js";
-import { clock, clockRange, computeSpiralBounds, dur, normalize, workKey } from "../core/time.js";
+import { buildSpiralScene } from "../core/spiral-scene.js";
+import { normalize } from "../core/time.js";
 import { svgEl } from "../ui/dom-helpers.js";
 
-export function drawEmbeddedSpiral(host, plugin, file, date, data, { now, dayRel, bounds }) {
+let embedSeq = 0;
+
+function addEmbedIconBtn(parent, icon, fallbackText, label, active, onClick) {
+  const btn = parent.createEl("button", {
+    cls: "naut-embed-btn" + (active ? " is-on" : ""),
+    attr: { type: "button", "aria-label": label, title: label },
+  });
+  if (OB.setIcon) OB.setIcon(btn, icon);
+  else btn.setText(fallbackText);
+  btn.onclick = (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    onClick();
+  };
+  return btn;
+}
+
+export function drawEmbeddedSpiral(host, plugin, file, date, data, {
+  now,
+  dayRel,
+  bounds,
+  hideDone = plugin.settings.hideDoneOnSpiral,
+  onToggleDone = null,
+  onOpenSidebar = null,
+}) {
   const cfg = plugin.settings;
-  const { items, plan, orphans } = data;
-  const { S, E, S1, E1 } = computeSpiralBounds(cfg, bounds, spiralTaskSpans(items, plan, orphans));
-  const { c, size, arc, pt, rad } = spiralGeometry(S, E);
+  const dayKey = date.format(cfg.format);
+  const scene = buildSpiralScene({
+    dayKey,
+    dateShortLabel: date.format("M/D"),
+    weekdayLabel: date.format("ddd"),
+    items: data.items,
+    orphans: data.orphans,
+    plan: data.plan,
+    cfg: { ...cfg, showSpiralLabels: "off", hideDoneOnSpiral: Boolean(hideDone) },
+    bounds,
+    now,
+    dayRel,
+    playing: false,
+  });
+
   host.empty();
+  const wrap = host.createDiv({ cls: "naut-embed-wrap" });
+  if (onToggleDone || onOpenSidebar) {
+    const controls = wrap.createDiv({ cls: "naut-embed-controls" });
+    if (onToggleDone) {
+      addEmbedIconBtn(
+        controls,
+        hideDone ? "eye-off" : "eye",
+        hideDone ? "🙈" : "👁",
+        hideDone ? t("spiral.show_completed_segments_on_spiral") : t("spiral.hide_completed_segments_on_spiral"),
+        Boolean(hideDone),
+        onToggleDone,
+      );
+    }
+    if (onOpenSidebar) {
+      addEmbedIconBtn(
+        controls,
+        "orbit",
+        "🌀",
+        t("spiral.open_in_sidebar"),
+        false,
+        onOpenSidebar,
+      );
+    }
+  }
+
   const svg = svgEl("svg", {
     class: "naut-svg",
-    viewBox: `0 0 ${size} ${size}`,
+    viewBox: scene.defaultViewBox,
     role: "group",
     "aria-label": t("ai.nautilus_spiral"),
-  }, host);
-  svgEl("path", { d: arc(S1, E1), class: "naut-track" }, svg);
-  if (S1 > S) svgEl("path", { d: arc(S, S1), class: "naut-off" }, svg);
-  if (E1 < E) svgEl("path", { d: arc(E1, E), class: "naut-off" }, svg);
+  }, wrap);
 
-  forEachSpiralSegment(items, plan, orphans, { now, dayRel, hideDone: cfg.hideDoneOnSpiral }, (a, b, cls, item) => {
-    const d = spiralSegmentPath(a, b, SPIRAL_LANES[item.lane] ?? 0, rad, arc);
-    if (!d) return;
-    const label = `${clockRange(a, b)} · ${workKey(item.label)}`;
-    const segment = svgEl("path", { d, class: `naut-seg ${cls}${statusCls(item, "naut-kw-")}` }, svg);
+  if (scene.tracks.mainPath) svgEl("path", { d: scene.tracks.mainPath, class: "naut-track" }, svg);
+  if (scene.tracks.offBeforePath) svgEl("path", { d: scene.tracks.offBeforePath, class: "naut-off" }, svg);
+  if (scene.tracks.offAfterPath) svgEl("path", { d: scene.tracks.offAfterPath, class: "naut-off" }, svg);
+  for (const tk of scene.ticks) {
+    if (tk.notch) {
+      svgEl("line", {
+        x1: tk.notch.x1,
+        y1: tk.notch.y1,
+        x2: tk.notch.x2,
+        y2: tk.notch.y2,
+        class: "naut-hour-tick",
+      }, svg);
+    }
+  }
+
+  let defsEl = null;
+  const ensureDefs = () => defsEl || (defsEl = svgEl("defs", {}, svg));
+  let hatchId = null;
+  if (cfg.showUnrecorded !== false && scene.gaps.length) {
+    hatchId = `naut-embed-hatch-${++embedSeq}`;
+    const pat = svgEl("pattern", { id: hatchId, width: 7, height: 7, patternUnits: "userSpaceOnUse", patternTransform: "rotate(45)" }, ensureDefs());
+    svgEl("line", { x1: 0, y1: 0, x2: 0, y2: 7, class: "naut-hatch-stripe" }, pat);
+  }
+  const hasDots = scene.segments.some((seg) => seg.hasProgressDots);
+  let dotPatId = null;
+  if (hasDots) {
+    dotPatId = `naut-embed-dot-${++embedSeq}`;
+    const dotPat = svgEl("pattern", { id: dotPatId, width: 6, height: 6, patternUnits: "userSpaceOnUse" }, ensureDefs());
+    svgEl("circle", { cx: 3, cy: 3, r: 1.35, class: "naut-prog-dot" }, dotPat);
+  }
+
+  if (hatchId) {
+    for (const g of scene.gaps) {
+      const el = svgEl("path", { d: g.d, class: "naut-gap", stroke: `url(#${hatchId})` }, svg);
+      svgEl("title", {}, el).textContent = `${g.hoverTime} · ${g.hoverText}`;
+    }
+  }
+  for (const sl of scene.slots) {
+    const el = svgEl("path", { d: sl.d, class: "naut-slot" + (sl.isNow ? " is-now" : "") }, svg);
+    svgEl("title", {}, el).textContent = `${sl.hoverTime} · ${sl.hoverText}`;
+  }
+
+  for (const tk of scene.ticks) {
+    svgEl("text", { x: tk.x, y: tk.y, class: "naut-hour" }, svg).textContent = String(tk.displayHour);
+  }
+
+  for (const seg of scene.segments) {
+    const label = `${seg.hoverTime} · ${seg.hoverText}`;
+    const segment = svgEl("path", { d: seg.d, class: seg.fullClass }, svg);
     svgEl("title", {}, segment).textContent = label;
-    if (item.cal?.color) segment.style.stroke = item.cal.color;
-    if (!item.kind || ((item.line == null || item.line < 0) && !item.cal)) return;
+    if (seg.calColor) segment.style.stroke = seg.calColor;
+    if (seg.hasProgressDots && dotPatId) {
+      svgEl("path", { d: seg.d, class: "naut-seg-dots", stroke: `url(#${dotPatId})` }, svg);
+    }
+    const item = seg.item;
+    if (!item?.kind || ((item.line == null || item.line < 0) && !item.cal)) continue;
     segment.setAttribute("role", "link");
     segment.setAttribute("tabindex", "0");
     segment.setAttribute("aria-label", label);
@@ -46,20 +150,39 @@ export function drawEmbeddedSpiral(host, plugin, file, date, data, { now, dayRel
     };
     segment.onclick = open;
     segment.onkeydown = (e) => { if (e.key === "Enter") open(e); };
-  });
+  }
 
-  for (let minute = Math.ceil(S / 60) * 60; minute <= E; minute += 60) {
-    const [x, y] = pt(minute, 12);
-    svgEl("text", { x, y, class: "naut-hour" }, svg).textContent = `${Math.floor(minute / 60) % 24}`;
+  for (const l of scene.logs) {
+    const cir = svgEl("circle", { cx: l.x, cy: l.y, r: 2.6, class: "naut-log" }, svg);
+    svgEl("title", {}, cir).textContent = `${l.hoverTime} · ${l.hoverText}`;
   }
-  if (dayRel === 0 && now >= S && now <= E) {
-    const [x, y] = pt(now);
-    svgEl("circle", { cx: x, cy: y, r: 3.5, class: "naut-now-dot" }, svg);
+
+  for (const ph of scene.pomodoro.history) {
+    const el = svgEl("path", { d: ph.d, class: "naut-pomo-hist" }, svg);
+    svgEl("title", {}, el).textContent = `${ph.hoverTime} · ${ph.hoverText}`;
   }
-  svgEl("text", { x: c, y: c - 5, class: "naut-center" }, svg).textContent = dayRel === 0 ? clock(now) : date.format("M/D");
-  if (dayRel >= 0) {
-    const { status } = capacity(items, plan, cfg, now, dayRel, bounds);
-    svgEl("text", { x: c, y: c + 12, class: "naut-center-sub" }, svg).textContent = `${status.label} ${dur(status.value)}`;
+  const pa = scene.pomodoro.active;
+  if (pa) {
+    if (pa.elapsedD) svgEl("path", { d: pa.elapsedD, class: "naut-pomo-elapsed" }, svg);
+    if (pa.reservedD) svgEl("path", { d: pa.reservedD, class: "naut-pomo-plan" }, svg);
+    if (pa.endDot) svgEl("circle", { cx: pa.endDot.cx, cy: pa.endDot.cy, r: 2.8, class: "naut-pomo-end-dot" }, svg);
+  }
+
+  if (scene.nowHand) {
+    const h = scene.nowHand;
+    svgEl("line", { x1: h.x1, y1: h.y1, x2: h.x2, y2: h.y2, class: "naut-now" }, svg);
+    svgEl("circle", { cx: h.px, cy: h.py, r: 3.5, class: "naut-now-halo" }, svg);
+    svgEl("circle", { cx: h.px, cy: h.py, r: 3.5, class: "naut-now-dot" }, svg);
+  }
+
+  const ct = scene.center;
+  svgEl("text", { x: ct.x, y: ct.y, class: "naut-center" }, svg).textContent = ct.text;
+  if (ct.subText) {
+    svgEl("text", {
+      x: ct.x,
+      y: ct.subY,
+      class: ct.isReview ? "naut-center-rev" : ("naut-center-sub" + (ct.subOver ? " is-over" : "")),
+    }, svg).textContent = ct.subText;
   }
 }
 
@@ -70,6 +193,7 @@ export function registerSpiralEmbedsPlugin(plugin) {
       super(container);
       this.sourcePath = sourcePath;
       this.seq = 0;
+      this.hideDone = null;
     }
     onload() {
       this.containerEl.addClass("naut-embed");
@@ -101,14 +225,34 @@ export function registerSpiralEmbedsPlugin(plugin) {
         const now = normalize(clockNow.hours() * 60 + clockNow.minutes(), cfg);
         const dayKey = date.format(cfg.format);
         const cal = plugin.calendarFor(date);
+        const effectiveHideDone = this.hideDone ?? cfg.hideDoneOnSpiral;
+        const pomoSig = dayRel === 0 && cfg.pomodoro?.active?.dayKey === dayKey
+          ? [cfg.pomodoro.active.id, cfg.pomodoro.active.start]
+          : null;
         const key = JSON.stringify([
           pastDayComputeSig({ dayKey, content, cfg, cal, mirrorSig: sig }),
-          dayRel, dayRel === 0 ? now : null, cfg.parallelDoing, cfg.minChunk, cfg.hideDoneOnSpiral,
+          dayRel, dayRel === 0 ? now : null, cfg.parallelDoing, cfg.minChunk, effectiveHideDone, cfg.showUnrecorded !== false, pomoSig,
         ]);
         if (key === this.key) return;
         const bounds = cfg.dayBounds[dayKey] || {};
         const data = plugin.prepareSpiralDay(file, date, { content, mirrorMap, dayKey, bounds, now, dayRel, realNow: now, realRel: dayRel });
-        drawEmbeddedSpiral(this.containerEl, plugin, file, date, data, { now, dayRel, bounds });
+        drawEmbeddedSpiral(this.containerEl, plugin, file, date, data, {
+          now,
+          dayRel,
+          bounds,
+          hideDone: effectiveHideDone,
+          onToggleDone: () => {
+            this.hideDone = !effectiveHideDone;
+            this.render();
+          },
+          onOpenSidebar: async () => {
+            const leaf = await plugin.activate(true);
+            const offset = Math.round(date.diff(plugin.today().startOf("day"), "days"));
+            if (leaf?.view && typeof leaf.view.go === "function" && leaf.view.offset !== offset) {
+              await leaf.view.go(offset);
+            }
+          },
+        });
         this.key = key;
       } catch (e) {
         if (seq !== this.seq || plugin._unloaded) return;

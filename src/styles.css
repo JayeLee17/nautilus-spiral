@@ -127,12 +127,24 @@
 .naut-hover-sub { flex: 0 20 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--naut-text-faint); font-size: var(--naut-font-xs); }
 
 /* 螺旋 */
-.naut-svg { width: 100%; max-width: 340px; display: block; margin: 0 auto; overflow: visible; }
+.naut-svg { width: 100%; max-width: 340px; display: block; margin: 0 auto; overflow: visible; filter: drop-shadow(0 3px 10px rgba(0, 0, 0, .05)); }
+.theme-dark .naut-svg { filter: drop-shadow(0 4px 12px rgba(0, 0, 0, .28)); }
+@media (prefers-color-scheme: dark) { .naut-svg { filter: drop-shadow(0 4px 12px rgba(0, 0, 0, .28)); } }
+.naut-snap .naut-svg { filter: none; }
 .naut-embed { margin-block: 12px; color: var(--naut-text-muted); text-align: center; }
+.naut-embed-wrap { position: relative; display: inline-block; width: 100%; max-width: 340px; margin: 0 auto; }
+.naut-embed-controls { position: absolute; top: 4px; right: 4px; display: flex; gap: 4px; opacity: 0.22; transition: opacity .2s ease; z-index: 2; }
+.naut-embed-wrap:hover .naut-embed-controls, .naut-embed-wrap:focus-within .naut-embed-controls { opacity: 1; }
+.naut-embed-btn { display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px; padding: 0; border: 0; border-radius: 50%; background: transparent; box-shadow: none; color: var(--naut-text-muted); cursor: pointer; transition: background-color .15s ease, color .15s ease, transform .14s var(--naut-ease); }
+.naut-embed-btn:hover { background: var(--naut-hover-bg); color: var(--naut-text); transform: scale(1.08); }
+.naut-embed-btn:active { transform: scale(.92); }
+.naut-embed-btn.is-on { color: var(--naut-task); }
+.naut-embed-btn svg { width: 14px; height: 14px; }
 .naut-embed .naut-hour { pointer-events: none; }
 .naut-embed .naut-seg:not([role="link"]) { cursor: default; }
 .naut-embed [role="link"]:focus-visible { stroke-width: 21; filter: brightness(1.14); }
 .naut-track { fill: none; stroke: var(--naut-border); stroke-width: 17; stroke-linecap: round; }
+.naut-hour-tick { stroke: var(--naut-bg); stroke-width: 1.1; stroke-linecap: butt; opacity: 0.65; pointer-events: none; }
 /* 没有记录的过去：斜纹（图案在螺旋自己的 <defs> 里，颜色跟着这里的 stripe） */
 .naut-gap { fill: none; stroke-width: 17; stroke-linecap: butt; opacity: .42; transition: opacity .16s ease-out, stroke-width .16s var(--naut-ease); }
 .naut-gap:hover { opacity: .85; stroke-width: 21; }
@@ -196,7 +208,7 @@
 .naut-handle-label { font-size: 10px; font-weight: 600; fill: var(--naut-text); text-anchor: middle; pointer-events: none; font-variant-numeric: tabular-nums; }
 
 /* 鼠标停在螺旋的一段或列表的一行上：仅高亮这一件事本身的线段和列表行，其余背景与色块保持稳定不闪烁 */
-.naut-seg:hover, .naut-seg.is-hot { stroke-width: 21; filter: brightness(1.08); }
+.naut-seg:hover, .naut-seg.is-hot { stroke-width: 21; filter: brightness(1.08) drop-shadow(0 1px 4px rgba(0, 0, 0, .18)); }
 .naut-seg.is-hot { opacity: 1; }
 .naut-row.is-hot { background: var(--naut-hover-bg); }
 
@@ -327,7 +339,7 @@
 .naut-enter .naut-seg { animation: naut-draw-soft .32s var(--naut-ease) var(--naut-d, 0ms) backwards; }
 .naut-enter .naut-seg.naut-live { animation: naut-draw-soft .32s var(--naut-ease) var(--naut-d, 0ms) backwards, naut-breathe 2.8s ease-in-out .8s infinite; }
 .naut-enter .naut-ai, .naut-enter .naut-game, .naut-enter .naut-rev { animation: naut-draw-soft .32s var(--naut-ease) calc(var(--naut-d, 0ms) + 50ms) backwards; }
-.naut-enter .naut-hour, .naut-enter .naut-log { animation: naut-fade .24s ease-out var(--naut-d, 0ms) backwards; }
+.naut-enter .naut-hour, .naut-enter .naut-hour-tick, .naut-enter .naut-log { animation: naut-fade .24s ease-out var(--naut-d, 0ms) backwards; }
 .naut-enter .naut-now-g { transform-origin: 160px 160px; animation: naut-sweep .45s var(--naut-ease) .08s backwards; }
 .naut-enter .naut-handle, .naut-enter .naut-center, .naut-enter .naut-center-rev { animation: naut-fade .25s ease-out .2s backwards; }
 .naut-enter .naut-bar { animation: naut-wipe .36s var(--naut-ease) backwards; }
@@ -345,6 +357,7 @@
 .naut-play-trail { fill: none; stroke: var(--naut-task); stroke-width: 15; stroke-linecap: round; opacity: 0.16; pointer-events: none; }
 .naut-playing .naut-bar > div { transition: none; }
 .naut-playing .naut-center { fill: var(--naut-task); font-weight: 700; }
+.naut-playing .naut-hover-time { color: var(--naut-task); }
 .naut-playing .naut-now { stroke: var(--naut-task); stroke-width: 1.45; opacity: 0.72; }
 .naut-playing .naut-now-dot { fill: var(--naut-task); }
 .naut-playing .naut-now-halo { fill: var(--naut-task); animation-duration: 1.05s; }
@@ -828,7 +841,7 @@ body:not(.is-focused) .naut-enter .naut-seg.naut-live { animation-play-state: ru
 .naut-head .naut-head-btn[data-mode="active"].is-on { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--naut-task) 45%, transparent); }
 .naut-head .naut-head-btn[data-mode="on"].is-on { background: color-mix(in srgb, var(--naut-task) 24%, transparent); font-weight: 600; }
 .naut-svg.has-labels { max-width: 680px; }
-.naut-seg.naut-alt:hover, .naut-seg.naut-alt.is-hot { stroke-width: 21; filter: brightness(1.1); opacity: 1; }
+.naut-seg.naut-alt:hover, .naut-seg.naut-alt.is-hot { stroke-width: 21; filter: brightness(1.1) drop-shadow(0 1px 4px rgba(0, 0, 0, .18)); opacity: 1; }
 .naut-seg-dots { fill: none; stroke-width: 14; stroke-linecap: butt; pointer-events: none; }
 .naut-prog-dot { fill: var(--naut-bg); opacity: 0.72; }
 .naut-label-group { --naut-lbl-c: var(--naut-task); cursor: pointer; }
@@ -856,9 +869,11 @@ body:not(.is-focused) .naut-enter .naut-seg.naut-live { animation-play-state: ru
 .naut-label-text { font-size: var(--naut-lbl-fs, 10.5px); font-weight: 500; fill: color-mix(in srgb, var(--naut-lbl-c) 40%, var(--naut-text)); transition: fill .15s, opacity .15s; user-select: none; }
 .naut-label-dur { font-size: var(--naut-lbl-dur-fs, 9px); font-weight: 400; fill: var(--naut-text-muted); font-variant-numeric: tabular-nums; }
 .naut-label-meta { font-size: var(--naut-lbl-meta-fs, 8.6px); fill: var(--naut-text-muted); font-variant-numeric: tabular-nums; opacity: 0.88; transition: fill .15s, opacity .15s; user-select: none; }
-.naut-label-group.is-done .naut-label-body { opacity: 0.74; }
-.naut-label-group.is-done .naut-label-bar { opacity: 0.52; }
+.naut-label-group.is-done .naut-label-body { opacity: 0.62; }
+.naut-label-group.is-done .naut-label-bar { opacity: 0.45; }
+.naut-label-group.is-done .naut-label-text { text-decoration: line-through; text-decoration-thickness: 1px; }
 .naut-label-group.is-done .naut-link-line, .naut-label-group.is-done .naut-link-dot { opacity: 0.22; }
+.naut-label-group.is-done:hover .naut-label-text, .naut-label-group.is-done.is-hot .naut-label-text { text-decoration: none; }
 .naut-label-group:hover .naut-link-line, .naut-label-group.is-hot .naut-link-line { stroke-dasharray: none; stroke-width: 1.5; opacity: 0.92; }
 .naut-label-group:hover .naut-link-dot, .naut-label-group.is-hot .naut-link-dot { opacity: 1; }
 .naut-label-group:hover .naut-label-bar, .naut-label-group.is-hot .naut-label-bar { opacity: 1; }

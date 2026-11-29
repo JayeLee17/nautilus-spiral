@@ -75,7 +75,7 @@ export function formatSpiralLabel(entry, maxCols = 18, compact = false) {
   const spanMin = hasSpan ? Math.max(1, Math.round(entry.end - entry.start)) : 0;
   const showMin = entry?.totalDur > 0 ? Math.round(entry.totalDur) : spanMin;
   const durText = showMin > 0 ? dur(showMin) : "";
-  const pctText = entry?.progress > 0 && entry.progress < 1 ? `${Math.round(entry.progress * 100)}%` : "";
+  const pctText = !isDone && entry?.progress > 0 && entry.progress < 1 ? `${Math.round(entry.progress * 100)}%` : "";
   let meta = "";
   if (!compact) {
     if (hasSpan) {
@@ -161,14 +161,15 @@ export function layoutSpiralLabels(entries, opts = {}) {
     fmt.meta = truncateSpiralText(fmt.meta, textWidth, (s) => measure(s, "meta"));
     const w = Math.max(Math.round(52 * fs), Math.max(measure(fmt.text, "title") + durWidth, measure(fmt.meta, "meta")) + padInner);
     const rIdeal = Math.max(168, (e.segR ?? 141) + 28);
-    const xForY = (yPos) => {
+    const xForY = (yPos, extraOut = 0, clampToPad = true) => {
       const yc = yPos + h / 2;
       const dyC = yc - cy;
       const ringClearX = Math.abs(dyC) < ringClearR ? Math.sqrt(Math.max(0, ringClearR * ringClearR - dyC * dyC)) : 0;
-      const offX = Math.max(58, ringClearX + ringClearPad);
+      const offX = Math.max(58, ringClearX + ringClearPad) + extraOut;
+      const limitPad = clampToPad ? padX : padX + maxBoxW + 24;
       return onLeft
-        ? Math.max(cx - 160 - padX + 4, cx - offX - w)
-        : Math.min(cx + 160 + padX - 4 - w, cx + offX);
+        ? Math.max(cx - 160 - limitPad + 4, cx - offX - w)
+        : Math.min(cx + 160 + limitPad - 4 - w, cx + offX);
     };
     let chosenY = null, chosenX = null;
     if (atVertex) {
@@ -176,7 +177,7 @@ export function layoutSpiralLabels(entries, opts = {}) {
       const baseX = Math.min(cx + 160 + padX - w - 4, Math.max(cx - 160 - padX + 4, cx + rIdeal * cosA - w / 2));
       const vStep = narrow || fs > 1 ? Math.max(14, Math.round((h + gapY) * 1.05)) : 14;
       const vSteps = sinA < 0 ? [0, -vStep, -vStep * 2] : [0, vStep, vStep * 2];
-      const hSteps = narrow || fs > 1 ? [0, -64, 64, -120, 120] : [0, -34, 34, -68, 68];
+      const hSteps = narrow || fs > 1 ? [0, -64, 64, -120, 120] : [0, -44, 44, -96, 96, -132, 132];
       for (const dy of vSteps) {
         const y = Math.min(maxY - h, Math.max(minY, baseY + dy));
         for (const dx of hSteps) {
@@ -196,6 +197,14 @@ export function layoutSpiralLabels(entries, opts = {}) {
         const x = xForY(y);
         if (!collides({ x, y, w, h }, gapY)) { chosenY = y; chosenX = x; break; }
       }
+      if (chosenY == null && !narrow) {
+        const extraOut = Math.round(maxBoxW * 0.8 + 14);
+        for (const dy of sideOffsets) {
+          const y = Math.min(sideMaxY, Math.max(sideMinY, idealY + dy));
+          const x = xForY(y, extraOut, false);
+          if (!collides({ x, y, w, h }, gapY)) { chosenY = y; chosenX = x; break; }
+        }
+      }
     }
     if (chosenY == null) continue;
     const ax = e.anchorX ?? (cx + (e.segR ?? 141) * cosA);
@@ -204,11 +213,12 @@ export function layoutSpiralLabels(entries, opts = {}) {
     if (atVertex) {
       endX = chosenX + w / 2;
       endY = sinA < 0 ? chosenY + h + 4 : chosenY - 4;
-      const ctrlX = (ax + endX) / 2, ctrlY = (ay + endY) / 2;
+      const ctrlX = ax, ctrlY = (ay + endY) / 2;
       pathD = `M ${ax.toFixed(1)},${ay.toFixed(1)} Q ${ctrlX.toFixed(1)},${ctrlY.toFixed(1)} ${endX.toFixed(1)},${endY.toFixed(1)}`;
     } else {
       endX = onLeft ? chosenX + w + 5 : chosenX - 5;
-      endY = chosenY + h / 2;
+      const dyRel = Math.max(-1, Math.min(1, (ay - (chosenY + h / 2)) / 90));
+      endY = chosenY + h / 2 + dyRel * Math.min(4.5, h * 0.25);
       const kx = onLeft ? Math.min(ax - 6, endX + 12) : Math.max(ax + 6, endX - 12);
       const ky = endY;
       const distA = Math.hypot(kx - ax, ky - ay);

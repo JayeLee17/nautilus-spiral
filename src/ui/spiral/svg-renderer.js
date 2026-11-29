@@ -74,6 +74,16 @@ export function renderSpiralSvg({
   if (scene.tracks.mainPath) svgEl("path", { d: scene.tracks.mainPath, class: "naut-track", pathLength: 1 }, svg);
   if (scene.tracks.offBeforePath) svgEl("path", { d: scene.tracks.offBeforePath, class: "naut-off" }, svg);
   if (scene.tracks.offAfterPath) svgEl("path", { d: scene.tracks.offAfterPath, class: "naut-off" }, svg);
+  for (const tk of scene.ticks) {
+    if (!tk.notch) continue;
+    late(svgEl("line", {
+      x1: tk.notch.x1,
+      y1: tk.notch.y1,
+      x2: tk.notch.x2,
+      y2: tk.notch.y2,
+      class: "naut-hour-tick",
+    }, svg), tk.minute);
+  }
 
   let defsEl = null;
   const ensureDefs = () => defsEl || (defsEl = svgEl("defs", {}, svg));
@@ -354,5 +364,5 @@ export function renderSpiralSvg({
     centerSubEl.textContent = ct.subText;
   }
 
-  return { paintGapsAndSlots, paintSegs, paintTimed, paintNow, centerEl, centerSubEl, bounds };
+  return { paintGapsAndSlots, paintSegs, paintTimed, paintNow, setHoverStatus: hoverController.setStatus, centerEl, centerSubEl, bounds };
 }

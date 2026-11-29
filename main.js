@@ -1,4 +1,4 @@
-/* Nautilus Spiral 2.7.1 (public) — built from src/ by `npm run build` */
+/* Nautilus Spiral 2.7.2 (public) — built from src/ by `npm run build` */
 var __create = Object.create;
 var __defProp = Object.defineProperty;
 var __getOwnPropDesc = Object.getOwnPropertyDescriptor;
@@ -835,6 +835,7 @@ var ZH_MESSAGES = {
   "spiral.open_full_review_day_week": "打开日/周/月完整复盘视图",
   "spiral.open_in_agent_deck": "在 Agent Deck 打开",
   "spiral.open_in_calendar": "打开日历",
+  "spiral.open_in_sidebar": "在侧栏中打开螺旋日程",
   "spiral.outer_labels_active_events_only": "外圈标签：仅未完成与事件\n左键切换 · 右键直选",
   "spiral.outer_labels_active_events_only_1": "外圈标签：仅未完成与事件",
   "spiral.outer_labels_all_including_done": "外圈标签：全部显示（含已完成）\n左键切换 · 右键直选",
@@ -1704,6 +1705,7 @@ var EN_MESSAGES = {
   "spiral.open_full_review_day_week": "Open full review (day/week/month)",
   "spiral.open_in_agent_deck": "Open in Agent Deck",
   "spiral.open_in_calendar": "Open in calendar",
+  "spiral.open_in_sidebar": "Open in Nautilus Spiral sidebar",
   "spiral.outer_labels_active_events_only": "Outer labels: Active & events only\nClick to cycle · right-click to choose",
   "spiral.outer_labels_active_events_only_1": "Outer labels: Active & events only",
   "spiral.outer_labels_all_including_done": "Outer labels: All (including done)\nClick to cycle · right-click to choose",
@@ -3115,6 +3117,47 @@ function toPriority(raw, prio, bareTask = false) {
     return target ? `${head}[#${target}]${rest ? " " + rest : ""}` : `${head}${rest}`;
   });
 }
+var PRIO_MARKER_CACHE = /* @__PURE__ */ new Map();
+var escapeRegex = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+function compilePriorityMarkers(markersInput) {
+  const tokens = Array.isArray(markersInput) ? markersInput.map((x) => String(x || "").trim()).filter(Boolean) : splitList(markersInput);
+  const key = tokens.join("\0");
+  if (PRIO_MARKER_CACHE.has(key)) return PRIO_MARKER_CACHE.get(key);
+  const compiled = tokens.map((token) => {
+    const esc = escapeRegex(token);
+    const needsBoundary = /^[\x21-\x7e]+$/.test(token) || token.startsWith("#");
+    return needsBoundary ? {
+      token,
+      needsBoundary: true,
+      testRe: new RegExp(`(?:^|\\s)${esc}(?=$|\\s)`),
+      stripRe: new RegExp(`(^|\\s)${esc}(?=$|\\s)`, "g")
+    } : {
+      token,
+      needsBoundary: false,
+      testRe: null,
+      stripRe: new RegExp(esc, "g")
+    };
+  });
+  if (PRIO_MARKER_CACHE.size >= 32) {
+    const oldest = PRIO_MARKER_CACHE.keys().next().value;
+    if (oldest !== void 0) PRIO_MARKER_CACHE.delete(oldest);
+  }
+  PRIO_MARKER_CACHE.set(key, compiled);
+  return compiled;
+}
+function hasPriorityMarker(text, compiledMarkers) {
+  const s = String(text || "");
+  if (!s || !compiledMarkers?.length) return false;
+  return compiledMarkers.some((m) => m.testRe ? m.testRe.test(s) : s.includes(m.token));
+}
+function stripPriorityMarkers(text, compiledMarkers) {
+  let out = String(text || "");
+  if (!out || !compiledMarkers?.length) return out;
+  for (const m of compiledMarkers) {
+    out = m.needsBoundary ? out.replace(m.stripRe, "$1") : out.replace(m.stripRe, "");
+  }
+  return out.replace(/\s+/g, " ").trim();
+}
 
 // src/core/journal.js
 var LINK_LINE_RE = /^\s*[-*+]\s+🔗/;
@@ -3364,7 +3407,7 @@ function detectJournal(app, cfg) {
   return _jdet;
 }
 function parseJournal(content, cfg) {
-  const prio = splitList(cfg.priorityMarkers);
+  const prioMatchers = compilePriorityMarkers(cfg.priorityMarkers);
   const items = [];
   const lines = withTodos(splitLines(content));
   const anc = [];
@@ -3411,8 +3454,9 @@ function parseJournal(content, cfg) {
     let paused = !!(kwName && (kwName === "PAUSED" || AGENT_KW_RE.test(kwName)));
     let agentKw = kwName && AGENT_KW_RE.test(kwName) ? kwName : null;
     if (p.kwName) s = s.replace(/^\[#[ABC]\]\s*/i, "");
+    const ps = stripLinkUrls(s);
     let labelPreview = state === "none" ? s : stripProgress(s);
-    for (const pr of prio) labelPreview = labelPreview.split(pr).join("");
+    labelPreview = stripPriorityMarkers(labelPreview, prioMatchers);
     labelPreview = cleanLabel(labelPreview) || s.trim();
     const auto = state !== "none" && /^(?:\[#[ABC]\]\s*)*🤖/i.test(s);
     const selfOverride = state !== "none" && KW_STATUS[kwName] !== "todo" ? { line, label: labelPreview, state, kw: kwName, doing, suspended, paused, agentKw } : null;
@@ -3429,10 +3473,9 @@ function parseJournal(content, cfg) {
       inheritedLabel = inherited.label;
     }
     if (state === "drop") return;
-    const ps = stripLinkUrls(s);
-    const progress = state === "none" ? null : parseProgress(ps);
+    const progress = state === "open" ? parseProgress(ps) : null;
     const label = labelPreview;
-    const base = { line, indent, label, state, kw: kwName, doing: !!doing, suspended, paused, agentKw, progress, prio: prio.some((pr) => s.includes(pr)), ...p.prio ? { priority: p.prio } : {}, stamp, ...auto ? { auto: true } : {}, ...inheritedFrom != null ? { inheritedFrom, inheritedLabel } : {} };
+    const base = { line, indent, label, state, kw: kwName, doing: !!doing, suspended, paused, agentKw, progress, prio: hasPriorityMarker(ps, prioMatchers), ...p.prio ? { priority: p.prio } : {}, stamp, ...auto ? { auto: true } : {}, ...inheritedFrom != null ? { inheritedFrom, inheritedLabel } : {} };
     if (state !== "none") {
       const ts = stripLinkUrls(s.replace(/^(?:🤖\s*|\[#[ABC]\]\s*)+/i, ""));
       const erHead = parseEnglishRange(ts);
@@ -3684,7 +3727,7 @@ function toDoing(raw, nowStr = currentClockHHMM()) {
   return p ? `${p.prefix}DOING ${nowStr} ${p.rest}${p.cr}` : raw;
 }
 function toDone(raw, since, end) {
-  const p = splitTask(raw);
+  const p = splitTask(stripProgressClean(raw));
   return p ? `${p.prefix}DONE ${p.since ?? since}-${end} ${p.rest}${p.cr}` : raw;
 }
 function toTodo(raw) {
@@ -3695,16 +3738,20 @@ function toPaused(raw) {
   const p = splitTask(raw);
   return p ? `${p.prefix}PAUSED ${p.rest}${p.cr}` : raw;
 }
-function toKeyword(raw, kw, nowStr = currentClockHHMM()) {
-  const p = splitTask(raw);
-  if (!p) return raw;
+function toKeyword(raw, kw, nowStr = currentClockHHMM(), { hasClock = false } = {}) {
+  const p0 = splitTask(raw);
+  if (!p0) return raw;
   const target = String(kw || "TODO").toUpperCase();
-  if (p.kw && canonKw(p.kw) === canonKw(target)) return raw;
-  if (target === "DOING") return `${p.prefix}DOING ${nowStr} ${p.rest}${p.cr}`;
-  if (target === "DONE") return `${p.prefix}DONE ${p.since && p.since !== nowStr ? `${p.since}-${nowStr}` : nowStr} ${p.rest}${p.cr}`;
-  return `${p.prefix}${target} ${p.rest}${p.cr}`;
+  if (p0.kw && canonKw(p0.kw) === canonKw(target)) return raw;
+  if (target === "DOING") return `${p0.prefix}DOING ${nowStr} ${p0.rest}${p0.cr}`;
+  if (target === "DONE") {
+    const p = splitTask(stripProgressClean(raw)) || p0;
+    const stamp = !hasClock && p.since && p.since !== nowStr ? `${p.since}-${nowStr}` : nowStr;
+    return `${p.prefix}DONE ${stamp} ${p.rest}${p.cr}`;
+  }
+  return `${p0.prefix}${target} ${p0.rest}${p0.cr}`;
 }
-function cycleUpNextStatus(raw, origRaw = null, nowStr = currentClockHHMM()) {
+function cycleUpNextStatus(raw, origRaw = null, nowStr = currentClockHHMM(), opts = {}) {
   const p = splitTask(raw);
   if (!p) return { nextRaw: raw, nextKw: null, origRaw };
   const cur = canonKw(p.kw || (p.cb === "x" || p.cb === "X" ? "DONE" : p.cb === "/" ? "DOING" : "TODO"));
@@ -3719,7 +3766,7 @@ function cycleUpNextStatus(raw, origRaw = null, nowStr = currentClockHHMM()) {
     }
     return { nextRaw: toKeyword(raw, "TODO", nowStr), nextKw: "TODO", origRaw: null };
   }
-  return { nextRaw: toKeyword(raw, "DONE", nowStr), nextKw: "DONE", origRaw: raw };
+  return { nextRaw: toKeyword(raw, "DONE", nowStr, opts), nextKw: "DONE", origRaw: raw };
 }
 var KW_LINE_RE = new RegExp(`^(${KW_ALT})(?=\\s|$)\\s*`);
 function kwLine(raw) {
@@ -3779,7 +3826,7 @@ function kwChanges(prev, cur) {
   return out;
 }
 var kwCue = (changes) => changes.map((c) => c.to ? KW_SOUND[c.to] || "CLEAR" : "CLEAR").sort((a, b) => KW_RANK.indexOf(a) - KW_RANK.indexOf(b))[0] || "";
-function stepProgressLine(raw, delta = 25, nowStr = void 0) {
+function stepProgressLine(raw, delta = 25, nowStr = void 0, opts = {}) {
   const k = kwLine(raw);
   const p0 = splitTask(raw);
   const kwUp = String(k?.kw || p0?.kw || "").toUpperCase();
@@ -3798,9 +3845,8 @@ function stepProgressLine(raw, delta = 25, nowStr = void 0) {
   }
   const nextPct = Math.min(100, (Math.floor(curPct / s) + 1) * s);
   if (nextPct >= 100) {
-    const cleaned = stripProgressClean(raw);
     const now = nowStr || currentClockHHMM();
-    const nextRaw2 = toKeyword(cleaned, "DONE", now);
+    const nextRaw2 = toKeyword(raw, "DONE", now, opts);
     return { nextRaw: nextRaw2, nextPct: 100, done: true, changed: nextRaw2 !== raw };
   }
   const nextRaw = withProgress(raw, nextPct);
@@ -3853,7 +3899,7 @@ function applyMirrorLines(content, resolvedByLine) {
   return { content: out.join(eol), mirrorMap };
 }
 function markDone(raw, now) {
-  const p = splitTask(raw);
+  const p = splitTask(stripProgressClean(raw));
   return !p ? raw : p.since ? `${p.prefix}DONE ${p.since}-${now} ${p.rest}${p.cr}` : `${p.prefix}DONE ${now} ${p.rest}${p.cr}`;
 }
 function markUndone(raw) {
@@ -4345,7 +4391,7 @@ function formatSpiralLabel(entry, maxCols = 18, compact = false) {
   const spanMin = hasSpan ? Math.max(1, Math.round(entry.end - entry.start)) : 0;
   const showMin = entry?.totalDur > 0 ? Math.round(entry.totalDur) : spanMin;
   const durText = showMin > 0 ? dur(showMin) : "";
-  const pctText = entry?.progress > 0 && entry.progress < 1 ? `${Math.round(entry.progress * 100)}%` : "";
+  const pctText = !isDone && entry?.progress > 0 && entry.progress < 1 ? `${Math.round(entry.progress * 100)}%` : "";
   let meta = "";
   if (!compact) {
     if (hasSpan) {
@@ -4422,12 +4468,13 @@ function layoutSpiralLabels(entries, opts = {}) {
     fmt.meta = truncateSpiralText(fmt.meta, textWidth, (s) => measure(s, "meta"));
     const w = Math.max(Math.round(52 * fs), Math.max(measure(fmt.text, "title") + durWidth, measure(fmt.meta, "meta")) + padInner);
     const rIdeal = Math.max(168, (e.segR ?? 141) + 28);
-    const xForY = (yPos) => {
+    const xForY = (yPos, extraOut = 0, clampToPad = true) => {
       const yc = yPos + h / 2;
       const dyC = yc - cy;
       const ringClearX = Math.abs(dyC) < ringClearR ? Math.sqrt(Math.max(0, ringClearR * ringClearR - dyC * dyC)) : 0;
-      const offX = Math.max(58, ringClearX + ringClearPad);
-      return onLeft ? Math.max(cx - 160 - padX + 4, cx - offX - w) : Math.min(cx + 160 + padX - 4 - w, cx + offX);
+      const offX = Math.max(58, ringClearX + ringClearPad) + extraOut;
+      const limitPad = clampToPad ? padX : padX + maxBoxW + 24;
+      return onLeft ? Math.max(cx - 160 - limitPad + 4, cx - offX - w) : Math.min(cx + 160 + limitPad - 4 - w, cx + offX);
     };
     let chosenY = null, chosenX = null;
     if (atVertex) {
@@ -4435,7 +4482,7 @@ function layoutSpiralLabels(entries, opts = {}) {
       const baseX = Math.min(cx + 160 + padX - w - 4, Math.max(cx - 160 - padX + 4, cx + rIdeal * cosA - w / 2));
       const vStep = narrow || fs > 1 ? Math.max(14, Math.round((h + gapY) * 1.05)) : 14;
       const vSteps = sinA < 0 ? [0, -vStep, -vStep * 2] : [0, vStep, vStep * 2];
-      const hSteps = narrow || fs > 1 ? [0, -64, 64, -120, 120] : [0, -34, 34, -68, 68];
+      const hSteps = narrow || fs > 1 ? [0, -64, 64, -120, 120] : [0, -44, 44, -96, 96, -132, 132];
       for (const dy of vSteps) {
         const y = Math.min(maxY - h, Math.max(minY, baseY + dy));
         for (const dx of hSteps) {
@@ -4463,6 +4510,18 @@ function layoutSpiralLabels(entries, opts = {}) {
           break;
         }
       }
+      if (chosenY == null && !narrow) {
+        const extraOut = Math.round(maxBoxW * 0.8 + 14);
+        for (const dy of sideOffsets) {
+          const y = Math.min(sideMaxY, Math.max(sideMinY, idealY + dy));
+          const x = xForY(y, extraOut, false);
+          if (!collides({ x, y, w, h }, gapY)) {
+            chosenY = y;
+            chosenX = x;
+            break;
+          }
+        }
+      }
     }
     if (chosenY == null) continue;
     const ax = e.anchorX ?? cx + (e.segR ?? 141) * cosA;
@@ -4471,11 +4530,12 @@ function layoutSpiralLabels(entries, opts = {}) {
     if (atVertex) {
       endX = chosenX + w / 2;
       endY = sinA < 0 ? chosenY + h + 4 : chosenY - 4;
-      const ctrlX = (ax + endX) / 2, ctrlY = (ay + endY) / 2;
+      const ctrlX = ax, ctrlY = (ay + endY) / 2;
       pathD = `M ${ax.toFixed(1)},${ay.toFixed(1)} Q ${ctrlX.toFixed(1)},${ctrlY.toFixed(1)} ${endX.toFixed(1)},${endY.toFixed(1)}`;
     } else {
       endX = onLeft ? chosenX + w + 5 : chosenX - 5;
-      endY = chosenY + h / 2;
+      const dyRel = Math.max(-1, Math.min(1, (ay - (chosenY + h / 2)) / 90));
+      endY = chosenY + h / 2 + dyRel * Math.min(4.5, h * 0.25);
       const kx = onLeft ? Math.min(ax - 6, endX + 12) : Math.max(ax + 6, endX - 12);
       const ky = endY;
       const distA = Math.hypot(kx - ax, ky - ay);
@@ -5321,6 +5381,64 @@ function resolveToneClass(item, deckState = null) {
   const st = taskStatus(item, deckState);
   return st ? `is-kw-${st}` : "is-task";
 }
+function describePlaybackMoment(simNow, { items = [], plan = null, orphans = [], hideDone = false } = {}) {
+  if (!Number.isFinite(simNow)) return null;
+  const byShallow = (a, b) => (a.indent || 0) - (b.indent || 0);
+  const hitSeg = (segs) => (segs || []).find(([a, b]) => a <= simNow && simNow < b) || null;
+  const evs = items.filter((i) => i.kind === "event" && (!hideDone || i.state !== "done")).sort(byShallow);
+  for (const e of evs) {
+    if (e.start <= simNow && simNow < e.end) {
+      return {
+        time: clockRange(e.start, e.end),
+        text: workKey(e.label),
+        sub: e.cal ? `📅 ${e.cal.calendar}` : dur(e.end - e.start)
+      };
+    }
+  }
+  if (!hideDone) {
+    const dones = items.filter((i) => i.kind === "task" && i.state === "done").sort(byShallow);
+    for (const tk of dones) {
+      const seg = hitSeg(tk._fullSegments || tk.segments || (tk.actual ? [tk.actual] : tk.worked));
+      if (seg) {
+        return {
+          time: clockRange(seg[0], seg[1]),
+          text: `✓ ${workKey(tk.label)}`,
+          sub: dur(seg[1] - seg[0])
+        };
+      }
+    }
+  }
+  const q = [...plan?.queue || []].sort(
+    (a, b) => (a.doing ? 0 : 1) - (b.doing ? 0 : 1) || (a.main ? 0 : 1) - (b.main ? 0 : 1) || byShallow(a, b)
+  );
+  for (const tk of q) {
+    const seg = hitSeg(tk.segments);
+    if (seg) {
+      return {
+        time: clockRange(seg[0], seg[1]),
+        text: workKey(tk.label),
+        sub: dur(seg[1] - seg[0])
+      };
+    }
+  }
+  for (const o of orphans) {
+    const seg = hitSeg(o.segs);
+    if (seg) return { time: clockRange(seg[0], seg[1]), text: workKey(o.label), sub: dur(seg[1] - seg[0]) };
+  }
+  for (const tk of [...plan?.suspended || []].sort(byShallow)) {
+    const seg = hitSeg(tk.worked);
+    if (seg) return { time: clockRange(seg[0], seg[1]), text: workKey(tk.label), sub: dur(seg[1] - seg[0]) };
+  }
+  const freeSeg = hitSeg(plan?.free);
+  if (freeSeg) {
+    return {
+      time: clockRange(freeSeg[0], freeSeg[1]),
+      text: t("spiral.free_slot"),
+      sub: dur(freeSeg[1] - freeSeg[0])
+    };
+  }
+  return null;
+}
 function buildSpiralScene({
   dayKey,
   dateShortLabel = "",
@@ -5375,8 +5493,15 @@ function buildSpiralScene({
   };
   const ticks = [];
   for (let h = Math.ceil(S / 60); h <= E / 60; h++) {
-    const [x, y] = pt(h * 60, 16);
-    ticks.push({ hour: h, displayHour: h % 24, minute: h * 60, x, y, delayMs: delayMs(h * 60) });
+    const minute = h * 60;
+    const [x, y] = pt(minute, 16);
+    let notch = null;
+    if (minute > S1 && minute < E1) {
+      const [x1, y1] = pt(minute, -8.5);
+      const [x2, y2] = pt(minute, 8.5);
+      notch = { x1: +x1.toFixed(2), y1: +y1.toFixed(2), x2: +x2.toFixed(2), y2: +y2.toFixed(2) };
+    }
+    ticks.push({ hour: h, displayHour: h % 24, minute, x, y, notch, delayMs: delayMs(minute) });
   }
   const computeGapsAndSlots = (curPlan, simNow, precomputedGaps = null) => {
     const upto = dayRel === 0 ? Math.min(Math.max(simNow, S1), E1) : dayRel < 0 ? E1 : S1;
@@ -5763,6 +5888,12 @@ function buildSpiralScene({
     computeGapsAndSlots,
     computeSegments,
     computeNowHand,
+    describeMoment: (simNow, curPlan = plan) => describePlaybackMoment(simNow, {
+      items,
+      plan: curPlan,
+      orphans,
+      hideDone: cfg.hideDoneOnSpiral
+    }),
     fmtCenterCap
   };
 }
@@ -6168,6 +6299,9 @@ var SettingsStore = class {
 var OB2 = __toESM(require("obsidian"), 1);
 
 // src/host/capabilities.js
+function hostManagesPluginUpdates(app) {
+  return app?.hostBridge?.managesPluginUpdates === true;
+}
 function resolvePlatformName(platform = null, fallback = typeof process !== "undefined" ? process.platform : "web") {
   if (platform?.isWin) return "win32";
   if (platform?.isMacOS) return "darwin";
@@ -7308,29 +7442,127 @@ function lucideWatch(plugin, win) {
 }
 
 // src/editor/embed-spiral.js
-function drawEmbeddedSpiral(host, plugin, file, date, data, { now, dayRel, bounds }) {
+var embedSeq = 0;
+function addEmbedIconBtn(parent, icon, fallbackText, label, active, onClick) {
+  const btn = parent.createEl("button", {
+    cls: "naut-embed-btn" + (active ? " is-on" : ""),
+    attr: { type: "button", "aria-label": label, title: label }
+  });
+  if (OB5.setIcon) OB5.setIcon(btn, icon);
+  else btn.setText(fallbackText);
+  btn.onclick = (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    onClick();
+  };
+  return btn;
+}
+function drawEmbeddedSpiral(host, plugin, file, date, data, {
+  now,
+  dayRel,
+  bounds,
+  hideDone = plugin.settings.hideDoneOnSpiral,
+  onToggleDone = null,
+  onOpenSidebar = null
+}) {
   const cfg = plugin.settings;
-  const { items, plan, orphans } = data;
-  const { S, E, S1, E1 } = computeSpiralBounds(cfg, bounds, spiralTaskSpans(items, plan, orphans));
-  const { c, size, arc, pt, rad } = spiralGeometry(S, E);
+  const dayKey = date.format(cfg.format);
+  const scene = buildSpiralScene({
+    dayKey,
+    dateShortLabel: date.format("M/D"),
+    weekdayLabel: date.format("ddd"),
+    items: data.items,
+    orphans: data.orphans,
+    plan: data.plan,
+    cfg: { ...cfg, showSpiralLabels: "off", hideDoneOnSpiral: Boolean(hideDone) },
+    bounds,
+    now,
+    dayRel,
+    playing: false
+  });
   host.empty();
+  const wrap = host.createDiv({ cls: "naut-embed-wrap" });
+  if (onToggleDone || onOpenSidebar) {
+    const controls = wrap.createDiv({ cls: "naut-embed-controls" });
+    if (onToggleDone) {
+      addEmbedIconBtn(
+        controls,
+        hideDone ? "eye-off" : "eye",
+        hideDone ? "🙈" : "👁",
+        hideDone ? t("spiral.show_completed_segments_on_spiral") : t("spiral.hide_completed_segments_on_spiral"),
+        Boolean(hideDone),
+        onToggleDone
+      );
+    }
+    if (onOpenSidebar) {
+      addEmbedIconBtn(
+        controls,
+        "orbit",
+        "🌀",
+        t("spiral.open_in_sidebar"),
+        false,
+        onOpenSidebar
+      );
+    }
+  }
   const svg = svgEl("svg", {
     class: "naut-svg",
-    viewBox: `0 0 ${size} ${size}`,
+    viewBox: scene.defaultViewBox,
     role: "group",
     "aria-label": t("ai.nautilus_spiral")
-  }, host);
-  svgEl("path", { d: arc(S1, E1), class: "naut-track" }, svg);
-  if (S1 > S) svgEl("path", { d: arc(S, S1), class: "naut-off" }, svg);
-  if (E1 < E) svgEl("path", { d: arc(E1, E), class: "naut-off" }, svg);
-  forEachSpiralSegment(items, plan, orphans, { now, dayRel, hideDone: cfg.hideDoneOnSpiral }, (a, b, cls, item) => {
-    const d = spiralSegmentPath(a, b, SPIRAL_LANES[item.lane] ?? 0, rad, arc);
-    if (!d) return;
-    const label = `${clockRange(a, b)} · ${workKey(item.label)}`;
-    const segment = svgEl("path", { d, class: `naut-seg ${cls}${statusCls(item, "naut-kw-")}` }, svg);
+  }, wrap);
+  if (scene.tracks.mainPath) svgEl("path", { d: scene.tracks.mainPath, class: "naut-track" }, svg);
+  if (scene.tracks.offBeforePath) svgEl("path", { d: scene.tracks.offBeforePath, class: "naut-off" }, svg);
+  if (scene.tracks.offAfterPath) svgEl("path", { d: scene.tracks.offAfterPath, class: "naut-off" }, svg);
+  for (const tk of scene.ticks) {
+    if (tk.notch) {
+      svgEl("line", {
+        x1: tk.notch.x1,
+        y1: tk.notch.y1,
+        x2: tk.notch.x2,
+        y2: tk.notch.y2,
+        class: "naut-hour-tick"
+      }, svg);
+    }
+  }
+  let defsEl = null;
+  const ensureDefs = () => defsEl || (defsEl = svgEl("defs", {}, svg));
+  let hatchId = null;
+  if (cfg.showUnrecorded !== false && scene.gaps.length) {
+    hatchId = `naut-embed-hatch-${++embedSeq}`;
+    const pat = svgEl("pattern", { id: hatchId, width: 7, height: 7, patternUnits: "userSpaceOnUse", patternTransform: "rotate(45)" }, ensureDefs());
+    svgEl("line", { x1: 0, y1: 0, x2: 0, y2: 7, class: "naut-hatch-stripe" }, pat);
+  }
+  const hasDots = scene.segments.some((seg) => seg.hasProgressDots);
+  let dotPatId = null;
+  if (hasDots) {
+    dotPatId = `naut-embed-dot-${++embedSeq}`;
+    const dotPat = svgEl("pattern", { id: dotPatId, width: 6, height: 6, patternUnits: "userSpaceOnUse" }, ensureDefs());
+    svgEl("circle", { cx: 3, cy: 3, r: 1.35, class: "naut-prog-dot" }, dotPat);
+  }
+  if (hatchId) {
+    for (const g of scene.gaps) {
+      const el = svgEl("path", { d: g.d, class: "naut-gap", stroke: `url(#${hatchId})` }, svg);
+      svgEl("title", {}, el).textContent = `${g.hoverTime} · ${g.hoverText}`;
+    }
+  }
+  for (const sl of scene.slots) {
+    const el = svgEl("path", { d: sl.d, class: "naut-slot" + (sl.isNow ? " is-now" : "") }, svg);
+    svgEl("title", {}, el).textContent = `${sl.hoverTime} · ${sl.hoverText}`;
+  }
+  for (const tk of scene.ticks) {
+    svgEl("text", { x: tk.x, y: tk.y, class: "naut-hour" }, svg).textContent = String(tk.displayHour);
+  }
+  for (const seg of scene.segments) {
+    const label = `${seg.hoverTime} · ${seg.hoverText}`;
+    const segment = svgEl("path", { d: seg.d, class: seg.fullClass }, svg);
     svgEl("title", {}, segment).textContent = label;
-    if (item.cal?.color) segment.style.stroke = item.cal.color;
-    if (!item.kind || (item.line == null || item.line < 0) && !item.cal) return;
+    if (seg.calColor) segment.style.stroke = seg.calColor;
+    if (seg.hasProgressDots && dotPatId) {
+      svgEl("path", { d: seg.d, class: "naut-seg-dots", stroke: `url(#${dotPatId})` }, svg);
+    }
+    const item = seg.item;
+    if (!item?.kind || (item.line == null || item.line < 0) && !item.cal) continue;
     segment.setAttribute("role", "link");
     segment.setAttribute("tabindex", "0");
     segment.setAttribute("aria-label", label);
@@ -7347,19 +7579,35 @@ function drawEmbeddedSpiral(host, plugin, file, date, data, { now, dayRel, bound
     segment.onkeydown = (e) => {
       if (e.key === "Enter") open(e);
     };
-  });
-  for (let minute = Math.ceil(S / 60) * 60; minute <= E; minute += 60) {
-    const [x, y] = pt(minute, 12);
-    svgEl("text", { x, y, class: "naut-hour" }, svg).textContent = `${Math.floor(minute / 60) % 24}`;
   }
-  if (dayRel === 0 && now >= S && now <= E) {
-    const [x, y] = pt(now);
-    svgEl("circle", { cx: x, cy: y, r: 3.5, class: "naut-now-dot" }, svg);
+  for (const l of scene.logs) {
+    const cir = svgEl("circle", { cx: l.x, cy: l.y, r: 2.6, class: "naut-log" }, svg);
+    svgEl("title", {}, cir).textContent = `${l.hoverTime} · ${l.hoverText}`;
   }
-  svgEl("text", { x: c, y: c - 5, class: "naut-center" }, svg).textContent = dayRel === 0 ? clock(now) : date.format("M/D");
-  if (dayRel >= 0) {
-    const { status } = capacity(items, plan, cfg, now, dayRel, bounds);
-    svgEl("text", { x: c, y: c + 12, class: "naut-center-sub" }, svg).textContent = `${status.label} ${dur(status.value)}`;
+  for (const ph of scene.pomodoro.history) {
+    const el = svgEl("path", { d: ph.d, class: "naut-pomo-hist" }, svg);
+    svgEl("title", {}, el).textContent = `${ph.hoverTime} · ${ph.hoverText}`;
+  }
+  const pa = scene.pomodoro.active;
+  if (pa) {
+    if (pa.elapsedD) svgEl("path", { d: pa.elapsedD, class: "naut-pomo-elapsed" }, svg);
+    if (pa.reservedD) svgEl("path", { d: pa.reservedD, class: "naut-pomo-plan" }, svg);
+    if (pa.endDot) svgEl("circle", { cx: pa.endDot.cx, cy: pa.endDot.cy, r: 2.8, class: "naut-pomo-end-dot" }, svg);
+  }
+  if (scene.nowHand) {
+    const h = scene.nowHand;
+    svgEl("line", { x1: h.x1, y1: h.y1, x2: h.x2, y2: h.y2, class: "naut-now" }, svg);
+    svgEl("circle", { cx: h.px, cy: h.py, r: 3.5, class: "naut-now-halo" }, svg);
+    svgEl("circle", { cx: h.px, cy: h.py, r: 3.5, class: "naut-now-dot" }, svg);
+  }
+  const ct = scene.center;
+  svgEl("text", { x: ct.x, y: ct.y, class: "naut-center" }, svg).textContent = ct.text;
+  if (ct.subText) {
+    svgEl("text", {
+      x: ct.x,
+      y: ct.subY,
+      class: ct.isReview ? "naut-center-rev" : "naut-center-sub" + (ct.subOver ? " is-over" : "")
+    }, svg).textContent = ct.subText;
   }
 }
 function registerSpiralEmbedsPlugin(plugin) {
@@ -7369,6 +7617,7 @@ function registerSpiralEmbedsPlugin(plugin) {
       super(container);
       this.sourcePath = sourcePath;
       this.seq = 0;
+      this.hideDone = null;
     }
     onload() {
       this.containerEl.addClass("naut-embed");
@@ -7400,18 +7649,38 @@ function registerSpiralEmbedsPlugin(plugin) {
         const now = normalize(clockNow.hours() * 60 + clockNow.minutes(), cfg);
         const dayKey = date.format(cfg.format);
         const cal = plugin.calendarFor(date);
+        const effectiveHideDone = this.hideDone ?? cfg.hideDoneOnSpiral;
+        const pomoSig = dayRel === 0 && cfg.pomodoro?.active?.dayKey === dayKey ? [cfg.pomodoro.active.id, cfg.pomodoro.active.start] : null;
         const key = JSON.stringify([
           pastDayComputeSig({ dayKey, content, cfg, cal, mirrorSig: sig }),
           dayRel,
           dayRel === 0 ? now : null,
           cfg.parallelDoing,
           cfg.minChunk,
-          cfg.hideDoneOnSpiral
+          effectiveHideDone,
+          cfg.showUnrecorded !== false,
+          pomoSig
         ]);
         if (key === this.key) return;
         const bounds = cfg.dayBounds[dayKey] || {};
         const data = plugin.prepareSpiralDay(file, date, { content, mirrorMap, dayKey, bounds, now, dayRel, realNow: now, realRel: dayRel });
-        drawEmbeddedSpiral(this.containerEl, plugin, file, date, data, { now, dayRel, bounds });
+        drawEmbeddedSpiral(this.containerEl, plugin, file, date, data, {
+          now,
+          dayRel,
+          bounds,
+          hideDone: effectiveHideDone,
+          onToggleDone: () => {
+            this.hideDone = !effectiveHideDone;
+            this.render();
+          },
+          onOpenSidebar: async () => {
+            const leaf = await plugin.activate(true);
+            const offset = Math.round(date.diff(plugin.today().startOf("day"), "days"));
+            if (leaf?.view && typeof leaf.view.go === "function" && leaf.view.offset !== offset) {
+              await leaf.view.go(offset);
+            }
+          }
+        });
         this.key = key;
       } catch (e) {
         if (seq !== this.seq || plugin._unloaded) return;
@@ -12180,30 +12449,35 @@ var SpiralSettings = class extends OB16.PluginSettingTab {
     const meta = support.createDiv({ cls: "naut-about-meta" });
     meta.createDiv({ text: t("settings.version_license_tpl", { v0: version }) });
     meta.createDiv({ text: t("settings.about_support_desc") });
-    const latestInfo = this.plugin._latestReleaseInfo;
+    const standaloneUpdates = !hostManagesPluginUpdates(this.app);
+    const latestInfo = standaloneUpdates ? this.plugin._latestReleaseInfo : null;
     if (latestInfo && isNewerVersion(latestInfo.latestVersion, version)) {
       const banner = support.createDiv({ cls: "naut-about-update-banner" });
       banner.createSpan({ text: t("settings.update_available_banner_tpl", { v0: latestInfo.latestVersion }) });
       const updBtn = banner.createEl("button", { cls: "mod-cta", text: t("plugin.go_update"), attr: { type: "button" } });
       updBtn.onclick = () => host.openExternalUrl(latestInfo.url);
     }
-    new OB16.Setting(support).setName(t("settings.auto_check_updates")).setDesc(t("settings.auto_check_updates_desc")).addToggle((tgl) => tgl.setValue(s.updateCheck !== false).onChange(async (v) => {
-      s.updateCheck = v;
-      await this.plugin.saveData(s);
-    }));
+    if (standaloneUpdates) {
+      new OB16.Setting(support).setName(t("settings.auto_check_updates")).setDesc(t("settings.auto_check_updates_desc")).addToggle((tgl) => tgl.setValue(s.updateCheck !== false).onChange(async (v) => {
+        s.updateCheck = v;
+        await this.plugin.saveData(s);
+      }));
+    }
     support.createDiv({ cls: "naut-about-divider" });
     const btns = support.createDiv({ cls: "naut-about-actions" });
-    const checkBtn = btns.createEl("button", { text: t("settings.check_for_updates"), attr: { type: "button" } });
-    checkBtn.onclick = async () => {
-      if (checkBtn.disabled) return;
-      checkBtn.disabled = true;
-      try {
-        const res = await this.plugin.checkForUpdates?.({ manual: true });
-        if (res && isNewerVersion(res.latestVersion, version)) this.display();
-      } finally {
-        checkBtn.disabled = false;
-      }
-    };
+    if (standaloneUpdates) {
+      const checkBtn = btns.createEl("button", { text: t("settings.check_for_updates"), attr: { type: "button" } });
+      checkBtn.onclick = async () => {
+        if (checkBtn.disabled) return;
+        checkBtn.disabled = true;
+        try {
+          const res = await this.plugin.checkForUpdates?.({ manual: true });
+          if (res && isNewerVersion(res.latestVersion, version)) this.display();
+        } finally {
+          checkBtn.disabled = false;
+        }
+      };
+    }
     const repoBtn = btns.createEl("button", { text: t("settings.open_github_repo"), attr: { type: "button" } });
     repoBtn.onclick = () => host.openExternalUrl(GITHUB_REPO_URL);
     const issueBtn = btns.createEl("button", { text: t("settings.report_issue"), attr: { type: "button" } });
@@ -12611,15 +12885,10 @@ async function mutateUpNextLine(view, file, dayKey, item, mutate) {
 }
 function advanceUpNextProgress(view, file, dayKey, item, delta = 25) {
   return mutateUpNextLine(view, file, dayKey, item, (cur, targetLine, hit) => {
-    const res = stepProgressLine(cur, delta, OB18.moment().format("HH:mm"));
+    const res = stepProgressLine(cur, delta, OB18.moment().format("HH:mm"), { hasClock: !!hit?.clock });
     if (!res.changed) return { nextRaw: cur, soundKw: null };
-    let nextRaw = res.nextRaw;
-    if (res.done && hit?.clock) {
-      const sp = splitTask(nextRaw);
-      if (sp) nextRaw = `${sp.prefix}DONE ${OB18.moment().format("HH:mm")} ${sp.rest}`;
-    }
     return {
-      nextRaw,
+      nextRaw: res.nextRaw,
       soundKw: res.done ? "DONE" : null,
       after: () => {
         view._upNextHold?.get(dayKey)?.delete(targetLine);
@@ -12639,11 +12908,7 @@ function cycleUpNext(view, file, dayKey, item, rowIdx = 0) {
   return mutateUpNextLine(view, file, dayKey, item, (cur, targetLine, hit) => {
     const rawPrev = hold.get(targetLine);
     const prev = rawPrev && (!rawPrev.lastRaw || rawPrev.lastRaw === cur) ? rawPrev : null;
-    const res = cycleUpNextStatus(cur, prev?.origRaw ?? null, OB18.moment().format("HH:mm"));
-    if (res.nextKw === "DONE" && hit?.clock) {
-      const sp = splitTask(cur);
-      if (sp) res.nextRaw = `${sp.prefix}DONE ${OB18.moment().format("HH:mm")} ${sp.rest}`;
-    }
+    const res = cycleUpNextStatus(cur, prev?.origRaw ?? null, OB18.moment().format("HH:mm"), { hasClock: !!hit?.clock });
     return {
       nextRaw: res.nextRaw,
       soundKw: res.nextKw,
@@ -12656,18 +12921,11 @@ function cycleUpNext(view, file, dayKey, item, rowIdx = 0) {
 }
 function setUpNextKeyword(view, file, dayKey, item, kw) {
   const target = String(kw || "TODO").toUpperCase();
-  return mutateUpNextLine(view, file, dayKey, item, (cur, targetLine, hit) => {
-    let nextRaw = toKeyword(cur, target, OB18.moment().format("HH:mm"));
-    if (target === "DONE" && hit?.clock) {
-      const sp = splitTask(cur);
-      if (sp) nextRaw = `${sp.prefix}DONE ${OB18.moment().format("HH:mm")} ${sp.rest}`;
-    }
-    return {
-      nextRaw,
-      soundKw: target,
-      after: () => view._upNextHold?.get(dayKey)?.delete(targetLine)
-    };
-  });
+  return mutateUpNextLine(view, file, dayKey, item, (cur, targetLine, hit) => ({
+    nextRaw: toKeyword(cur, target, OB18.moment().format("HH:mm"), { hasClock: !!hit?.clock }),
+    soundKw: target,
+    after: () => view._upNextHold?.get(dayKey)?.delete(targetLine)
+  }));
 }
 function setUpNextPriority(view, file, dayKey, item, prio) {
   return mutateUpNextLine(view, file, dayKey, item, (cur, targetLine) => ({
@@ -13114,9 +13372,11 @@ var AiSessionsModal = class extends OB20.Modal {
 // src/ui/spiral/agent-hover-card.js
 var cleanCardTitle = (v) => String(v || "").replace(/\s*\^[a-z0-9-]+\s*$/i, "").replace(/^🤖\s*/, "").trim();
 function createHoverController({ root, hover, getSvg, view }) {
+  let lastStatusKey = "";
   const clearHover = (force = false) => {
     if (!force && (hover.hasClass("is-expanded") || hover.hasClass("is-pinned"))) return;
     clearTimeout(view._hoverClose);
+    lastStatusKey = "";
     hover.empty();
     hover.removeClass("is-agent", "is-expanded", "is-pinned");
     const svg = getSvg();
@@ -13158,7 +13418,18 @@ function createHoverController({ root, hover, getSvg, view }) {
     el.addEventListener("mouseleave", () => clearHover());
     return el;
   };
-  return { clearHover, leaveHover, hov };
+  const setStatus = (time, text, sub = "") => {
+    if (hover.hasClass("is-expanded") || hover.hasClass("is-pinned")) return;
+    const key = `${time || ""}\0${text || ""}\0${sub || ""}`;
+    if (key === lastStatusKey) return;
+    clearHover();
+    lastStatusKey = key;
+    if (!time && !text) return;
+    if (time) hover.createSpan({ cls: "naut-hover-time", text: time });
+    if (text) hover.createSpan({ cls: "naut-hover-text", text });
+    if (sub) hover.createSpan({ cls: "naut-hover-sub", text: sub });
+  };
+  return { clearHover, leaveHover, hov, setStatus };
 }
 function bindAgentArcHover({
   hit,
@@ -13550,6 +13821,16 @@ function renderSpiralSvg({
   if (scene.tracks.mainPath) svgEl("path", { d: scene.tracks.mainPath, class: "naut-track", pathLength: 1 }, svg);
   if (scene.tracks.offBeforePath) svgEl("path", { d: scene.tracks.offBeforePath, class: "naut-off" }, svg);
   if (scene.tracks.offAfterPath) svgEl("path", { d: scene.tracks.offAfterPath, class: "naut-off" }, svg);
+  for (const tk of scene.ticks) {
+    if (!tk.notch) continue;
+    late(svgEl("line", {
+      x1: tk.notch.x1,
+      y1: tk.notch.y1,
+      x2: tk.notch.x2,
+      y2: tk.notch.y2,
+      class: "naut-hour-tick"
+    }, svg), tk.minute);
+  }
   let defsEl = null;
   const ensureDefs = () => defsEl || (defsEl = svgEl("defs", {}, svg));
   let hatchId = null;
@@ -13813,7 +14094,7 @@ function renderSpiralSvg({
     }, svg);
     centerSubEl.textContent = ct.subText;
   }
-  return { paintGapsAndSlots, paintSegs, paintTimed, paintNow, centerEl, centerSubEl, bounds };
+  return { paintGapsAndSlots, paintSegs, paintTimed, paintNow, setHoverStatus: hoverController.setStatus, centerEl, centerSubEl, bounds };
 }
 
 // src/ui/spiral/task-list.js
@@ -14598,6 +14879,10 @@ var SpiralView = class extends OB21.ItemView {
       });
       svgCtl.paintTimed(now);
       svgCtl.paintNow(now);
+      if (playing && svgCtl.setHoverStatus) {
+        const moment12 = scene.describeMoment(now, plan);
+        svgCtl.setHoverStatus(moment12?.time || "", moment12?.text || "", moment12?.sub || "");
+      }
     }
     const list = root.createDiv({ cls: "naut-list" });
     const listArgs = {
@@ -14659,6 +14944,10 @@ var SpiralView = class extends OB21.ItemView {
             const over = k === "overload" || k === "fragmented";
             svgCtl.centerSubEl.setAttribute("class", "naut-center-sub" + (over ? " is-over" : ""));
             svgCtl.centerSubEl.textContent = scene.fmtCenterCap(curC);
+          }
+          if (svgCtl?.setHoverStatus) {
+            const moment12 = scene.describeMoment(curMin, curPlan);
+            svgCtl.setHoverStatus(moment12?.time || "", moment12?.text || "", moment12?.sub || "");
           }
         }
         if (svgCtl) {
@@ -15215,11 +15504,7 @@ async function setPomodoroTaskKeywordState(plugin, taskRef, kw) {
   const n = await plugin.editFile(file, (lines) => {
     const cur = lines[targetLine];
     if (cur == null) return 0;
-    let next = toKeyword(cur, kw, OB24.moment().format("HH:mm"));
-    if (kw === "DONE" && hasClock) {
-      const sp = splitTask(cur);
-      if (sp) next = `${sp.prefix}DONE ${OB24.moment().format("HH:mm")} ${sp.rest}`;
-    }
+    const next = toKeyword(cur, kw, OB24.moment().format("HH:mm"), { hasClock });
     if (next === cur) return 0;
     lines[targetLine] = next;
     nextRaw = next;
@@ -15999,11 +16284,13 @@ var NautilusSpiral = class extends OB27.Plugin {
           console.error("[螺旋日程] 启动页失败", e);
         }
       }, 600);
-      this._updateCheckTimer = window.setTimeout(() => {
-        this._updateCheckTimer = null;
-        if (!this._unloaded) this.checkForUpdates({ manual: false }).catch(() => {
-        });
-      }, 12e3);
+      if (!hostManagesPluginUpdates(this.app)) {
+        this._updateCheckTimer = window.setTimeout(() => {
+          this._updateCheckTimer = null;
+          if (!this._unloaded) this.checkForUpdates({ manual: false }).catch(() => {
+          });
+        }, 12e3);
+      }
     });
   }
   // ---- Companion Client Summaries ----
@@ -16359,7 +16646,9 @@ Content-Type: image/png\r
       { id: "review", name: t("plugin.estimate_vs_actual_review"), run: () => this.showReview() },
       { id: "open", name: t("plugin.open_nautilus_spiral"), run: () => this.activate() },
       { id: "open-guide", name: t("plugin.open_nautilus_spiral_guide_example"), run: () => this.openWelcomeGuide() },
-      { id: "check-update", name: t("plugin.check_for_updates"), run: () => this.checkForUpdates({ manual: true }) },
+      ...!hostManagesPluginUpdates(this.app) ? [
+        { id: "check-update", name: t("plugin.check_for_updates"), run: () => this.checkForUpdates({ manual: true }) }
+      ] : [],
       {
         id: "insert-spiral-embed",
         name: t("plugin.insert_spiral_chart_into_daily"),
@@ -17677,6 +17966,7 @@ date: ${d.format("YYYY-MM-DD")}
     this.app.workspace.setActiveLeaf(target, { focus: true });
   }
   shouldAutoOpenWelcomeGuide() {
+    if (this.app?.isDesktopHost) return false;
     return shouldAutoOpenWelcomeGuide(this.manifest?.version || WELCOME_GUIDE_FLOOR, this.settings?.welcomeGuideVersion);
   }
   async maybeOpenWelcomeGuide() {
@@ -17739,7 +18029,7 @@ date: ${d.format("YYYY-MM-DD")}
     }
   }
   async checkForUpdates({ manual = false } = {}) {
-    if (this._unloaded) return null;
+    if (this._unloaded || hostManagesPluginUpdates(this.app)) return null;
     if (!manual && !shouldAutoCheckUpdate(this.settings)) return null;
     if (this._updateCheckPromise) return this._updateCheckPromise;
     const run2 = (async () => {
@@ -18239,6 +18529,9 @@ var core = {
   toKeyword,
   taskPriority,
   toPriority,
+  compilePriorityMarkers,
+  hasPriorityMarker,
+  stripPriorityMarkers,
   prioShort,
   expandPriorityLine,
   findPriorityTokens,
@@ -18361,6 +18654,7 @@ var core = {
   parseDshPortLines,
   dshApiPorts,
   buildSpiralScene,
+  describePlaybackMoment,
   JournalWriteQueue,
   SettingsStore,
   SETTINGS_SCHEMA_VERSION,

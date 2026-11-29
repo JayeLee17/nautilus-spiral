@@ -1,5 +1,4 @@
 import { getHooks } from "./hooks.js";
-import { splitList } from "./path-utils.js";
 import { t } from "../i18n/index.js";
 import {
   AGENT_KW_RE,
@@ -33,8 +32,11 @@ import {
   withLineCr,
 } from "./tokens.js";
 import {
+  compilePriorityMarkers,
+  hasPriorityMarker,
   prioShort,
   stripFuzzyPrioLead,
+  stripPriorityMarkers,
   withTodos,
 } from "./priority.js";
 import {
@@ -305,7 +307,7 @@ export function detectJournal(app, cfg) {
 export { inJournalDir };
 
 export function parseJournal(content, cfg) {
-  const prio = splitList(cfg.priorityMarkers);
+  const prioMatchers = compilePriorityMarkers(cfg.priorityMarkers);
   const items = [];
   const lines = withTodos(splitLines(content));
   const anc = [];
@@ -344,8 +346,9 @@ export function parseJournal(content, cfg) {
     let paused = !!(kwName && (kwName === "PAUSED" || AGENT_KW_RE.test(kwName)));
     let agentKw = kwName && AGENT_KW_RE.test(kwName) ? kwName : null;
     if (p.kwName) s = s.replace(/^\[#[ABC]\]\s*/i, "");
+    const ps = stripLinkUrls(s);
     let labelPreview = state === "none" ? s : stripProgress(s);
-    for (const pr of prio) labelPreview = labelPreview.split(pr).join("");
+    labelPreview = stripPriorityMarkers(labelPreview, prioMatchers);
     labelPreview = cleanLabel(labelPreview) || s.trim();
     const auto = state !== "none" && /^(?:\[#[ABC]\]\s*)*🤖/i.test(s);
     const selfOverride = state !== "none" && KW_STATUS[kwName] !== "todo"
@@ -364,10 +367,9 @@ export function parseJournal(content, cfg) {
       inheritedLabel = inherited.label;
     }
     if (state === "drop") return;
-    const ps = stripLinkUrls(s);
-    const progress = state === "none" ? null : parseProgress(ps);
+    const progress = state === "open" ? parseProgress(ps) : null;
     const label = labelPreview;
-    const base = { line, indent, label, state, kw: kwName, doing: !!doing, suspended, paused, agentKw, progress, prio: prio.some((pr) => s.includes(pr)), ...(p.prio ? { priority: p.prio } : {}), stamp, ...(auto ? { auto: true } : {}), ...(inheritedFrom != null ? { inheritedFrom, inheritedLabel } : {}) };
+    const base = { line, indent, label, state, kw: kwName, doing: !!doing, suspended, paused, agentKw, progress, prio: hasPriorityMarker(ps, prioMatchers), ...(p.prio ? { priority: p.prio } : {}), stamp, ...(auto ? { auto: true } : {}), ...(inheritedFrom != null ? { inheritedFrom, inheritedLabel } : {}) };
 
     if (state !== "none") {
       const ts = stripLinkUrls(s.replace(/^(?:🤖\s*|\[#[ABC]\]\s*)+/i, ""));
@@ -619,7 +621,7 @@ export function toDoing(raw, nowStr = currentClockHHMM()) {
 }
 
 export function toDone(raw, since, end) {
-  const p = splitTask(raw);
+  const p = splitTask(stripProgressClean(raw));
   return p ? `${p.prefix}DONE ${p.since ?? since}-${end} ${p.rest}${p.cr}` : raw;
 }
 
@@ -633,17 +635,21 @@ export function toPaused(raw) {
   return p ? `${p.prefix}PAUSED ${p.rest}${p.cr}` : raw;
 }
 
-export function toKeyword(raw, kw, nowStr = currentClockHHMM()) {
-  const p = splitTask(raw);
-  if (!p) return raw;
+export function toKeyword(raw, kw, nowStr = currentClockHHMM(), { hasClock = false } = {}) {
+  const p0 = splitTask(raw);
+  if (!p0) return raw;
   const target = String(kw || "TODO").toUpperCase();
-  if (p.kw && canonKw(p.kw) === canonKw(target)) return raw;
-  if (target === "DOING") return `${p.prefix}DOING ${nowStr} ${p.rest}${p.cr}`;
-  if (target === "DONE") return `${p.prefix}DONE ${p.since && p.since !== nowStr ? `${p.since}-${nowStr}` : nowStr} ${p.rest}${p.cr}`;
-  return `${p.prefix}${target} ${p.rest}${p.cr}`;
+  if (p0.kw && canonKw(p0.kw) === canonKw(target)) return raw;
+  if (target === "DOING") return `${p0.prefix}DOING ${nowStr} ${p0.rest}${p0.cr}`;
+  if (target === "DONE") {
+    const p = splitTask(stripProgressClean(raw)) || p0;
+    const stamp = !hasClock && p.since && p.since !== nowStr ? `${p.since}-${nowStr}` : nowStr;
+    return `${p.prefix}DONE ${stamp} ${p.rest}${p.cr}`;
+  }
+  return `${p0.prefix}${target} ${p0.rest}${p0.cr}`;
 }
 
-export function cycleUpNextStatus(raw, origRaw = null, nowStr = currentClockHHMM()) {
+export function cycleUpNextStatus(raw, origRaw = null, nowStr = currentClockHHMM(), opts = {}) {
   const p = splitTask(raw);
   if (!p) return { nextRaw: raw, nextKw: null, origRaw };
   const cur = canonKw(p.kw || (p.cb === "x" || p.cb === "X" ? "DONE" : p.cb === "/" ? "DOING" : "TODO"));
@@ -658,7 +664,7 @@ export function cycleUpNextStatus(raw, origRaw = null, nowStr = currentClockHHMM
     }
     return { nextRaw: toKeyword(raw, "TODO", nowStr), nextKw: "TODO", origRaw: null };
   }
-  return { nextRaw: toKeyword(raw, "DONE", nowStr), nextKw: "DONE", origRaw: raw };
+  return { nextRaw: toKeyword(raw, "DONE", nowStr, opts), nextKw: "DONE", origRaw: raw };
 }
 
 export const KW_LINE_RE = new RegExp(`^(${KW_ALT})(?=\\s|$)\\s*`);
@@ -716,7 +722,7 @@ export function kwChanges(prev, cur) {
 
 export const kwCue = (changes) => changes.map((c) => (c.to ? KW_SOUND[c.to] || "CLEAR" : "CLEAR")).sort((a, b) => KW_RANK.indexOf(a) - KW_RANK.indexOf(b))[0] || "";
 
-export function stepProgressLine(raw, delta = 25, nowStr = undefined) {
+export function stepProgressLine(raw, delta = 25, nowStr = undefined, opts = {}) {
   const k = kwLine(raw);
   const p0 = splitTask(raw);
   const kwUp = String(k?.kw || p0?.kw || "").toUpperCase();
@@ -735,9 +741,8 @@ export function stepProgressLine(raw, delta = 25, nowStr = undefined) {
   }
   const nextPct = Math.min(100, (Math.floor(curPct / s) + 1) * s);
   if (nextPct >= 100) {
-    const cleaned = stripProgressClean(raw);
     const now = nowStr || currentClockHHMM();
-    const nextRaw = toKeyword(cleaned, "DONE", now);
+    const nextRaw = toKeyword(raw, "DONE", now, opts);
     return { nextRaw, nextPct: 100, done: true, changed: nextRaw !== raw };
   }
   const nextRaw = withProgress(raw, nextPct);
@@ -792,7 +797,7 @@ export function applyMirrorLines(content, resolvedByLine) {
 }
 
 export function markDone(raw, now) {
-  const p = splitTask(raw);
+  const p = splitTask(stripProgressClean(raw));
   return !p ? raw : p.since ? `${p.prefix}DONE ${p.since}-${now} ${p.rest}${p.cr}` : `${p.prefix}DONE ${now} ${p.rest}${p.cr}`;
 }
 

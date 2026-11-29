@@ -1,7 +1,7 @@
 import * as OB from "obsidian";
 import { t } from "../../i18n/index.js";
 import { KW_SOUND, UP_NEXT_MENU_GROUPS, UP_NEXT_PRIORITY_ITEMS } from "../../core/constants.js";
-import { canonKw, cycleUpNextStatus, kwLineChange, parseJournal, splitTask, stepProgressLine, toKeyword } from "../../core/journal.js";
+import { canonKw, cycleUpNextStatus, kwLineChange, parseJournal, stepProgressLine, toKeyword } from "../../core/journal.js";
 import { pomoMinutes } from "../../core/pomodoro.js";
 import { taskPriority, toPriority } from "../../core/priority.js";
 import { isAutoTask } from "../../core/schedule.js";
@@ -136,15 +136,10 @@ export async function mutateUpNextLine(view, file, dayKey, item, mutate) {
 
 export function advanceUpNextProgress(view, file, dayKey, item, delta = 25) {
   return mutateUpNextLine(view, file, dayKey, item, (cur, targetLine, hit) => {
-    const res = stepProgressLine(cur, delta, OB.moment().format("HH:mm"));
+    const res = stepProgressLine(cur, delta, OB.moment().format("HH:mm"), { hasClock: !!hit?.clock });
     if (!res.changed) return { nextRaw: cur, soundKw: null };
-    let nextRaw = res.nextRaw;
-    if (res.done && hit?.clock) {
-      const sp = splitTask(nextRaw);
-      if (sp) nextRaw = `${sp.prefix}DONE ${OB.moment().format("HH:mm")} ${sp.rest}`;
-    }
     return {
-      nextRaw,
+      nextRaw: res.nextRaw,
       soundKw: res.done ? "DONE" : null,
       after: () => {
         view._upNextHold?.get(dayKey)?.delete(targetLine);
@@ -162,11 +157,7 @@ export function cycleUpNext(view, file, dayKey, item, rowIdx = 0) {
   return mutateUpNextLine(view, file, dayKey, item, (cur, targetLine, hit) => {
     const rawPrev = hold.get(targetLine);
     const prev = rawPrev && (!rawPrev.lastRaw || rawPrev.lastRaw === cur) ? rawPrev : null;
-    const res = cycleUpNextStatus(cur, prev?.origRaw ?? null, OB.moment().format("HH:mm"));
-    if (res.nextKw === "DONE" && hit?.clock) {
-      const sp = splitTask(cur);
-      if (sp) res.nextRaw = `${sp.prefix}DONE ${OB.moment().format("HH:mm")} ${sp.rest}`;
-    }
+    const res = cycleUpNextStatus(cur, prev?.origRaw ?? null, OB.moment().format("HH:mm"), { hasClock: !!hit?.clock });
     return {
       nextRaw: res.nextRaw,
       soundKw: res.nextKw,
@@ -180,18 +171,11 @@ export function cycleUpNext(view, file, dayKey, item, rowIdx = 0) {
 
 export function setUpNextKeyword(view, file, dayKey, item, kw) {
   const target = String(kw || "TODO").toUpperCase();
-  return mutateUpNextLine(view, file, dayKey, item, (cur, targetLine, hit) => {
-    let nextRaw = toKeyword(cur, target, OB.moment().format("HH:mm"));
-    if (target === "DONE" && hit?.clock) {
-      const sp = splitTask(cur);
-      if (sp) nextRaw = `${sp.prefix}DONE ${OB.moment().format("HH:mm")} ${sp.rest}`;
-    }
-    return {
-      nextRaw,
-      soundKw: target,
-      after: () => view._upNextHold?.get(dayKey)?.delete(targetLine),
-    };
-  });
+  return mutateUpNextLine(view, file, dayKey, item, (cur, targetLine, hit) => ({
+    nextRaw: toKeyword(cur, target, OB.moment().format("HH:mm"), { hasClock: !!hit?.clock }),
+    soundKw: target,
+    after: () => view._upNextHold?.get(dayKey)?.delete(targetLine),
+  }));
 }
 
 export function setUpNextPriority(view, file, dayKey, item, prio) {

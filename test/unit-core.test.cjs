@@ -109,8 +109,17 @@ function walkJsFiles(dir) {
   assert.ok(scene.labelsLayout.placed.length >= 2, "outer labels placed automatically in ViewModel");
   assert.ok(scene.capacity.demand > 0);
   assert.ok(scene.nowHand && scene.nowHand.x2 != null, "now hand geometry generated");
+  assert.ok(scene.ticks.some((tk) => tk.minute > scene.bounds.S1 && tk.minute < scene.bounds.E1 && tk.notch && typeof tk.notch.x1 === "number"), "inner-track hour ticks expose notch geometry");
+  assert.equal(scene.ticks.find((tk) => tk.minute === scene.bounds.S1)?.notch, null, "boundary start tick does not add extra notch");
   assert.equal(typeof scene.computeSegments, "function");
   assert.equal(typeof scene.computeGapsAndSlots, "function");
+  assert.equal(typeof scene.describeMoment, "function");
+
+  assert.equal(scene.describeMoment(9 * 60 + 30)?.text, "架构评审");
+  assert.equal(scene.describeMoment(10 * 60 + 30)?.text, "✓ 梳理螺旋数据层");
+  assert.equal(scene.describeMoment(11 * 60 + 30)?.text, "实现 buildSpiralScene");
+  assert.equal(spiralScene.describePlaybackMoment(10 * 60 + 30, { items, plan, orphans, hideDone: true })?.text, undefined);
+  assert.equal(spiralScene.describePlaybackMoment(15 * 60, { items, plan, orphans })?.text, spiralScene.buildSpiralScene({ dayKey: "2026-11-28", items: [], plan: { free: [[900, 960]], queue: [], suspended: [] }, cfg, bounds: {}, now: 900, dayRel: 0 }).describeMoment(900)?.text);
 
   const sim = scene.computeSegments(plan, 13 * 60);
   assert.ok(Array.isArray(sim.segments) && sim.segments.length >= 3, "playback recomputeSegments works purely headlessly");
@@ -224,6 +233,35 @@ function walkJsFiles(dir) {
   assert.equal(pathUtils.formatChipList([" ⭐ ", "", "‼️"]), "⭐, ‼️");
   assert.equal(journal.parseJournal("- TODO 无标记任务", { ...cfg, priorityMarkers: "" })[0].prio, false);
   assert.equal(journal.parseJournal("- TODO 未定义标记", { ...cfg, priorityMarkers: undefined })[0].prio, false);
+
+  // 8. DONE progress cleanup, unified hasClock, and boundary-aware priorityMarkers
+  assert.equal(journal.parseJournal("- DONE 10:00-11:00 写文档 50%", cfg)[0].progress, null);
+  assert.equal(spiralMath.formatSpiralLabel({ label: "写文档", start: 600, end: 660, totalDur: 60, done: true, progress: 0.5 }, 18, false).meta, "10:00–11:00 · 1h");
+  assert.equal(journal.toDone("- DOING 09:15 写文档 50% ^id1\r", "09:15", "09:45"), "- DONE 09:15-09:45 写文档 ^id1\r");
+  assert.equal(journal.toKeyword("- DOING 09:15 写文档 50%", "DONE", "10:00"), "- DONE 09:15-10:00 写文档");
+  assert.equal(journal.toKeyword("- DOING 09:15 写文档 50%", "DONE", "10:00", { hasClock: true }), "- DONE 10:00 写文档");
+  assert.equal(journal.markDone("- DOING 09:15 写文档 75%", "10:00"), "- DONE 09:15-10:00 写文档");
+  const cyc1 = journal.cycleUpNextStatus("- TODO 写文档 50%", null, "10:00");
+  assert.equal(cyc1.nextRaw, "- DONE 10:00 写文档");
+  const cyc2 = journal.cycleUpNextStatus(cyc1.nextRaw, cyc1.origRaw, "10:05");
+  const cyc3 = journal.cycleUpNextStatus(cyc2.nextRaw, cyc2.origRaw, "10:10");
+  assert.equal(cyc3.nextRaw, "- TODO 写文档 50%", "cycleUpNextStatus still restores original progress losslessly");
+
+  const markerCfg = { ...cfg, priorityMarkers: "⭐, !, P1, #重要" };
+  const pmItems = journal.parseJournal([
+    "- TODO ![[嵌入笔记#^b1]] 10m",
+    "- TODO [文档](https://example.com/P1/!) 10m",
+    "- TODO implement feature 10m",
+    "- TODO P1 修复崩溃 10m",
+    "- TODO ! 紧急发布 10m",
+    "- TODO #重要 处理反馈 10m",
+    "- TODO ⭐ 核心事项 10m",
+  ].join("\n"), markerCfg);
+  assert.deepEqual(pmItems.map((x) => x.prio), [false, false, false, true, true, true, true]);
+  assert.equal(pmItems[3].label, "修复崩溃");
+  assert.equal(pmItems[4].label, "紧急发布");
+  assert.equal(pmItems[5].label, "处理反馈");
+  assert.equal(pmItems[6].label, "核心事项");
 
   console.log("PASS unit-core: pure core isolation, buildSpiralScene ViewModel, label policy/scale, pomodoro, journal, CRLF, update-check, chip-list, and review passed");
 })().catch((err) => {

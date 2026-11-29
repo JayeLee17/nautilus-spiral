@@ -1,3 +1,4 @@
+import { splitList } from "./path-utils.js";
 import {
   ATTACHED_PRIO_RE,
   BLOCK_ID_RE,
@@ -262,4 +263,54 @@ export function toPriority(raw, prio, bareTask = false) {
     const target = ["A", "B", "C"].includes(String(prio || "").toUpperCase()) ? String(prio).toUpperCase() : "";
     return target ? `${head}[#${target}]${rest ? " " + rest : ""}` : `${head}${rest}`;
   });
+}
+
+const PRIO_MARKER_CACHE = new Map();
+const escapeRegex = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+export function compilePriorityMarkers(markersInput) {
+  const tokens = Array.isArray(markersInput)
+    ? markersInput.map((x) => String(x || "").trim()).filter(Boolean)
+    : splitList(markersInput);
+  const key = tokens.join("\0");
+  if (PRIO_MARKER_CACHE.has(key)) return PRIO_MARKER_CACHE.get(key);
+  const compiled = tokens.map((token) => {
+    const esc = escapeRegex(token);
+    // ASCII tokens (e.g. P1, urgent, !) and #tags require whitespace/line boundaries so URLs, ![[embeds]], and substrings don't false-match.
+    const needsBoundary = /^[\x21-\x7e]+$/.test(token) || token.startsWith("#");
+    return needsBoundary
+      ? {
+        token,
+        needsBoundary: true,
+        testRe: new RegExp(`(?:^|\\s)${esc}(?=$|\\s)`),
+        stripRe: new RegExp(`(^|\\s)${esc}(?=$|\\s)`, "g"),
+      }
+      : {
+        token,
+        needsBoundary: false,
+        testRe: null,
+        stripRe: new RegExp(esc, "g"),
+      };
+  });
+  if (PRIO_MARKER_CACHE.size >= 32) {
+    const oldest = PRIO_MARKER_CACHE.keys().next().value;
+    if (oldest !== undefined) PRIO_MARKER_CACHE.delete(oldest);
+  }
+  PRIO_MARKER_CACHE.set(key, compiled);
+  return compiled;
+}
+
+export function hasPriorityMarker(text, compiledMarkers) {
+  const s = String(text || "");
+  if (!s || !compiledMarkers?.length) return false;
+  return compiledMarkers.some((m) => (m.testRe ? m.testRe.test(s) : s.includes(m.token)));
+}
+
+export function stripPriorityMarkers(text, compiledMarkers) {
+  let out = String(text || "");
+  if (!out || !compiledMarkers?.length) return out;
+  for (const m of compiledMarkers) {
+    out = m.needsBoundary ? out.replace(m.stripRe, "$1") : out.replace(m.stripRe, "");
+  }
+  return out.replace(/\s+/g, " ").trim();
 }

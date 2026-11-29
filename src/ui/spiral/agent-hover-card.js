@@ -12,9 +12,11 @@ const cleanCardTitle = (v) => String(v || "").replace(/\s*\^[a-z0-9-]+\s*$/i, ""
  * Create the top hover bar controller managing temporary tooltips and pinned/expanded Agent cards.
  */
 export function createHoverController({ root, hover, getSvg, view }) {
+  let lastStatusKey = "";
   const clearHover = (force = false) => {
     if (!force && (hover.hasClass("is-expanded") || hover.hasClass("is-pinned"))) return;
     clearTimeout(view._hoverClose);
+    lastStatusKey = "";
     hover.empty();
     hover.removeClass("is-agent", "is-expanded", "is-pinned");
     const svg = getSvg();
@@ -59,7 +61,19 @@ export function createHoverController({ root, hover, getSvg, view }) {
     return el;
   };
 
-  return { clearHover, leaveHover, hov };
+  const setStatus = (time, text, sub = "") => {
+    if (hover.hasClass("is-expanded") || hover.hasClass("is-pinned")) return;
+    const key = `${time || ""}\0${text || ""}\0${sub || ""}`;
+    if (key === lastStatusKey) return;
+    clearHover();
+    lastStatusKey = key;
+    if (!time && !text) return;
+    if (time) hover.createSpan({ cls: "naut-hover-time", text: time });
+    if (text) hover.createSpan({ cls: "naut-hover-text", text });
+    if (sub) hover.createSpan({ cls: "naut-hover-sub", text: sub });
+  };
+
+  return { clearHover, leaveHover, hov, setStatus };
 }
 
 /**

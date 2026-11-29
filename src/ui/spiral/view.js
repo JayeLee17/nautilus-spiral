@@ -406,6 +406,10 @@ export class SpiralView extends OB.ItemView {
       });
       svgCtl.paintTimed(now);
       svgCtl.paintNow(now);
+      if (playing && svgCtl.setHoverStatus) {
+        const moment = scene.describeMoment(now, plan);
+        svgCtl.setHoverStatus(moment?.time || "", moment?.text || "", moment?.sub || "");
+      }
     }
 
     const list = root.createDiv({ cls: "naut-list" });
@@ -470,6 +474,10 @@ export class SpiralView extends OB.ItemView {
             const over = k === "overload" || k === "fragmented";
             svgCtl.centerSubEl.setAttribute("class", "naut-center-sub" + (over ? " is-over" : ""));
             svgCtl.centerSubEl.textContent = scene.fmtCenterCap(curC);
+          }
+          if (svgCtl?.setHoverStatus) {
+            const moment = scene.describeMoment(curMin, curPlan);
+            svgCtl.setHoverStatus(moment?.time || "", moment?.text || "", moment?.sub || "");
           }
         }
         if (svgCtl) {

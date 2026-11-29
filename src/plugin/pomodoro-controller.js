@@ -1,7 +1,7 @@
 import * as OB from "obsidian";
 import { t } from "../i18n/index.js";
 import { AUTO_MARK } from "../core/constants.js";
-import { canonKw, kwLine, parseJournal, splitTask, toKeyword } from "../core/journal.js";
+import { canonKw, kwLine, parseJournal, toKeyword } from "../core/journal.js";
 import { pomoMinutes, pomoTimeRange } from "../core/pomodoro.js";
 import { isAutoTask } from "../core/schedule.js";
 import { dur, normalize, unionSegs, workKey } from "../core/time.js";
@@ -253,11 +253,7 @@ export async function setPomodoroTaskKeywordState(plugin, taskRef, kw) {
   const n = await plugin.editFile(file, (lines) => {
     const cur = lines[targetLine];
     if (cur == null) return 0;
-    let next = toKeyword(cur, kw, OB.moment().format("HH:mm"));
-    if (kw === "DONE" && hasClock) {
-      const sp = splitTask(cur);
-      if (sp) next = `${sp.prefix}DONE ${OB.moment().format("HH:mm")} ${sp.rest}`;
-    }
+    const next = toKeyword(cur, kw, OB.moment().format("HH:mm"), { hasClock });
     if (next === cur) return 0;
     lines[targetLine] = next;
     nextRaw = next;

@@ -3,6 +3,10 @@ import { splitLines } from "../core/tokens.js";
 
 export { isAbsPath, normPath, pathBase, splitList };
 
+export function hostManagesPluginUpdates(app) {
+  return app?.hostBridge?.managesPluginUpdates === true;
+}
+
 export function resolvePlatformName(
   platform = null,
   fallback = typeof process !== "undefined" ? process.platform : "web",

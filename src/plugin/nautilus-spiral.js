@@ -98,6 +98,7 @@ import {
 import { GoogleCalendar } from "../host/calendar-google.js";
 import { MacCalendar } from "../host/calendar-mac.js";
 import { defaultHost } from "../host/desktop-adapter.js";
+import { hostManagesPluginUpdates } from "../host/capabilities.js";
 import { isMarkdownView, isVaultFile } from "../host/obsidian-guards.js";
 import { blip } from "../host/sound.js";
 import { registerSpiralEmbedsPlugin } from "../editor/embed-spiral.js";
@@ -391,10 +392,12 @@ export default class NautilusSpiral extends OB.Plugin {
           if (firstOpen || this.settings.revealOnStartup) await this.activate(false, true);
         } catch (e) { console.error("[螺旋日程] 启动页失败", e); }
       }, 600);
-      this._updateCheckTimer = window.setTimeout(() => {
-        this._updateCheckTimer = null;
-        if (!this._unloaded) this.checkForUpdates({ manual: false }).catch(() => {});
-      }, 12000);
+      if (!hostManagesPluginUpdates(this.app)) {
+        this._updateCheckTimer = window.setTimeout(() => {
+          this._updateCheckTimer = null;
+          if (!this._unloaded) this.checkForUpdates({ manual: false }).catch(() => {});
+        }, 12000);
+      }
     });
   }
 
@@ -756,7 +759,9 @@ export default class NautilusSpiral extends OB.Plugin {
       { id: "review", name: t("plugin.estimate_vs_actual_review"), run: () => this.showReview() },
       { id: "open", name: t("plugin.open_nautilus_spiral"), run: () => this.activate() },
       { id: "open-guide", name: t("plugin.open_nautilus_spiral_guide_example"), run: () => this.openWelcomeGuide() },
-      { id: "check-update", name: t("plugin.check_for_updates"), run: () => this.checkForUpdates({ manual: true }) },
+      ...(!hostManagesPluginUpdates(this.app) ? [
+        { id: "check-update", name: t("plugin.check_for_updates"), run: () => this.checkForUpdates({ manual: true }) },
+      ] : []),
       {
         id: "insert-spiral-embed",
         name: t("plugin.insert_spiral_chart_into_daily"),
@@ -1999,6 +2004,7 @@ export default class NautilusSpiral extends OB.Plugin {
   }
 
   shouldAutoOpenWelcomeGuide() {
+    if (this.app?.isDesktopHost) return false;
     return shouldAutoOpenWelcomeGuide(this.manifest?.version || WELCOME_GUIDE_FLOOR, this.settings?.welcomeGuideVersion);
   }
 
@@ -2064,7 +2070,7 @@ export default class NautilusSpiral extends OB.Plugin {
   }
 
   async checkForUpdates({ manual = false } = {}) {
-    if (this._unloaded) return null;
+    if (this._unloaded || hostManagesPluginUpdates(this.app)) return null;
     if (!manual && !shouldAutoCheckUpdate(this.settings)) return null;
     if (this._updateCheckPromise) return this._updateCheckPromise;
 

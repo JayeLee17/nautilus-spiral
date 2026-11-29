@@ -795,6 +795,7 @@ export const ZH_MESSAGES = {
   "spiral.open_full_review_day_week": "打开日/周/月完整复盘视图",
   "spiral.open_in_agent_deck": "在 Agent Deck 打开",
   "spiral.open_in_calendar": "打开日历",
+  "spiral.open_in_sidebar": "在侧栏中打开螺旋日程",
   "spiral.outer_labels_active_events_only": "外圈标签：仅未完成与事件\n左键切换 · 右键直选",
   "spiral.outer_labels_active_events_only_1": "外圈标签：仅未完成与事件",
   "spiral.outer_labels_all_including_done": "外圈标签：全部显示（含已完成）\n左键切换 · 右键直选",

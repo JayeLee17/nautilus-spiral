@@ -100,9 +100,12 @@ import {
   UP_NEXT_PRIORITY_ITEMS,
 } from "./core/constants.js";
 import {
+  compilePriorityMarkers,
   expandPriorityLine,
   findPriorityTokens,
+  hasPriorityMarker,
   prioShort,
+  stripPriorityMarkers,
   taskPriority,
   toPriority,
 } from "./core/priority.js";
@@ -144,7 +147,7 @@ import {
   computeSpiralLabelScale,
   truncDisplay,
 } from "./core/spiral-math.js";
-import { buildSpiralScene } from "./core/spiral-scene.js";
+import { buildSpiralScene, describePlaybackMoment } from "./core/spiral-scene.js";
 import {
   ENG_RANGE_RE,
   allSchedulePresets,
@@ -345,6 +348,9 @@ export const core = {
   toKeyword,
   taskPriority,
   toPriority,
+  compilePriorityMarkers,
+  hasPriorityMarker,
+  stripPriorityMarkers,
   prioShort,
   expandPriorityLine,
   findPriorityTokens,
@@ -467,6 +473,7 @@ export const core = {
   parseDshPortLines,
   dshApiPorts,
   buildSpiralScene,
+  describePlaybackMoment,
   JournalWriteQueue,
   SettingsStore,
   SETTINGS_SCHEMA_VERSION,

@@ -693,6 +693,56 @@ const { DEFAULTS } = C;
     assert.deepEqual([...earlyTasks[1].segments[0]], [390, 540]);
   }
 
+  // 7. Outer label 2D radial push-out, non-degenerate vertex Bezier, DONE cleanup & playback moment
+  {
+    const shiftedVertex = [
+      { item: { id: 'vt1' }, start: 700, end: 730, totalDur: 30, label: '顶部主标签一', midAngle: -Math.PI / 2, segR: 140, anchorX: 160, anchorY: 11, prioWeight: 3 },
+      { item: { id: 'vt2' }, start: 730, end: 760, totalDur: 30, label: '顶部偏移标签二', midAngle: -Math.PI / 2 + 0.08, segR: 140, anchorX: 171, anchorY: 12, prioWeight: 2 },
+    ];
+    const placedV = C.layoutSpiralLabels(shiftedVertex, { cx: 160, cy: 160, containerW: 680 });
+    assert.equal(placedV.length, 2);
+    const v2 = placedV.find((x) => x.item.id === 'vt2');
+    const qMatch = /^M\s+([-\d.]+),([-\d.]+)\s+Q\s+([-\d.]+),([-\d.]+)\s+([-\d.]+),([-\d.]+)$/.exec(v2.pathD);
+    assert.ok(qMatch, `vertex label keeps quadratic Bezier: ${v2.pathD}`);
+    assert.equal(Number(qMatch[3]), Number(qMatch[1]), 'vertex Bezier control X stays radial (non-degenerate curve)');
+
+    const crowdedRight = Array.from({ length: 10 }, (_, idx) => {
+      const a = -0.32 + idx * 0.07;
+      return {
+        item: { id: `cr${idx}` },
+        start: 540 + idx * 30,
+        end: 570 + idx * 30,
+        totalDur: 30,
+        label: `右簇任务编号${idx + 1}`,
+        midAngle: a,
+        segR: 135,
+        prioWeight: 1,
+      };
+    });
+    const placedCrowded = C.layoutSpiralLabels(crowdedRight, { cx: 160, cy: 160, containerW: 720 });
+    assert.equal(placedCrowded.length, 10, '2D radial push-out places all 10 dense right-side labels without dropping');
+    const distinctCols = new Set(placedCrowded.map((lb) => Math.round(lb.x / 40)));
+    assert.ok(distinctCols.size >= 2, 'dense right cluster spills cleanly into a 2nd radial column');
+    for (let i = 0; i < placedCrowded.length; i++) {
+      for (let j = i + 1; j < placedCrowded.length; j++) {
+        const A = placedCrowded[i], B = placedCrowded[j];
+        const hit = A.x < B.x + B.w + 4 && A.x + A.w + 4 > B.x && A.y < B.y + B.h + 3 && A.y + A.h + 3 > B.y;
+        assert.equal(hit, false, `2D fallback labels ${i} and ${j} never overlap`);
+      }
+    }
+
+    assert.equal(C.toKeyword('- TODO 写总结 50%', 'DONE', '18:00'), '- DONE 18:00 写总结');
+    assert.equal(C.toKeyword('- DOING 17:00 写总结 50%', 'DONE', '18:00', { hasClock: true }), '- DONE 18:00 写总结');
+    assert.equal(C.parseJournal('- DONE 17:00-18:00 写总结 50%', DEFAULTS)[0].progress, null);
+    assert.equal(C.parseJournal('- TODO P1 修复 bug', { ...DEFAULTS, priorityMarkers: 'P1' })[0].prio, true);
+    assert.equal(C.parseJournal('- TODO P10 修复 bug', { ...DEFAULTS, priorityMarkers: 'P1' })[0].prio, false);
+
+    const pbItems = C.parseJournal('- 09:00-10:00 晨会\n- TODO 写代码 1h', DEFAULTS);
+    const pbPlan = C.schedule(pbItems, DEFAULTS, 9 * 60, 0, {});
+    assert.equal(C.describePlaybackMoment(9 * 60 + 15, { items: pbItems, plan: pbPlan })?.text, '晨会');
+    assert.equal(C.describePlaybackMoment(10 * 60 + 15, { items: pbItems, plan: pbPlan })?.text, '写代码');
+  }
+
   console.log('PASS enhanced: progress advance, event order barrier, outer labels, mirror sync, polish 1-9 & cache sigs');
 })().catch((e) => {
   console.error(e);

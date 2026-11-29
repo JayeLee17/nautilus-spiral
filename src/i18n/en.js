@@ -795,6 +795,7 @@ export const EN_MESSAGES = {
   "spiral.open_full_review_day_week": "Open full review (day/week/month)",
   "spiral.open_in_agent_deck": "Open in Agent Deck",
   "spiral.open_in_calendar": "Open in calendar",
+  "spiral.open_in_sidebar": "Open in Nautilus Spiral sidebar",
   "spiral.outer_labels_active_events_only": "Outer labels: Active & events only\nClick to cycle · right-click to choose",
   "spiral.outer_labels_active_events_only_1": "Outer labels: Active & events only",
   "spiral.outer_labels_all_including_done": "Outer labels: All (including done)\nClick to cycle · right-click to choose",

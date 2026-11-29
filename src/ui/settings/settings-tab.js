@@ -24,6 +24,7 @@ import {
 import { detectObsidianDailyTemplatePath } from "../../core/welcome-guide.js";
 import { codexHome } from "../../host/ai-usage.js";
 import { defaultHost } from "../../host/desktop-adapter.js";
+import { hostManagesPluginUpdates } from "../../host/capabilities.js";
 import { VaultTemplatePickerModal } from "../modals/journal-setup-modal.js";
 import { SchedulePresetModal } from "../modals/schedule-preset-modal.js";
 
@@ -1000,7 +1001,8 @@ export class SpiralSettings extends OB.PluginSettingTab {
     meta.createDiv({ text: t("settings.version_license_tpl", { v0: version }) });
     meta.createDiv({ text: t("settings.about_support_desc") });
 
-    const latestInfo = this.plugin._latestReleaseInfo;
+    const standaloneUpdates = !hostManagesPluginUpdates(this.app);
+    const latestInfo = standaloneUpdates ? this.plugin._latestReleaseInfo : null;
     if (latestInfo && isNewerVersion(latestInfo.latestVersion, version)) {
       const banner = support.createDiv({ cls: "naut-about-update-banner" });
       banner.createSpan({ text: t("settings.update_available_banner_tpl", { v0: latestInfo.latestVersion }) });
@@ -1008,29 +1010,33 @@ export class SpiralSettings extends OB.PluginSettingTab {
       updBtn.onclick = () => host.openExternalUrl(latestInfo.url);
     }
 
-    new OB.Setting(support)
-      .setName(t("settings.auto_check_updates"))
-      .setDesc(t("settings.auto_check_updates_desc"))
-      .addToggle((tgl) => tgl
-        .setValue(s.updateCheck !== false)
-        .onChange(async (v) => {
-          s.updateCheck = v;
-          await this.plugin.saveData(s);
-        }));
+    if (standaloneUpdates) {
+      new OB.Setting(support)
+        .setName(t("settings.auto_check_updates"))
+        .setDesc(t("settings.auto_check_updates_desc"))
+        .addToggle((tgl) => tgl
+          .setValue(s.updateCheck !== false)
+          .onChange(async (v) => {
+            s.updateCheck = v;
+            await this.plugin.saveData(s);
+          }));
+    }
 
     support.createDiv({ cls: "naut-about-divider" });
     const btns = support.createDiv({ cls: "naut-about-actions" });
-    const checkBtn = btns.createEl("button", { text: t("settings.check_for_updates"), attr: { type: "button" } });
-    checkBtn.onclick = async () => {
-      if (checkBtn.disabled) return;
-      checkBtn.disabled = true;
-      try {
-        const res = await this.plugin.checkForUpdates?.({ manual: true });
-        if (res && isNewerVersion(res.latestVersion, version)) this.display();
-      } finally {
-        checkBtn.disabled = false;
-      }
-    };
+    if (standaloneUpdates) {
+      const checkBtn = btns.createEl("button", { text: t("settings.check_for_updates"), attr: { type: "button" } });
+      checkBtn.onclick = async () => {
+        if (checkBtn.disabled) return;
+        checkBtn.disabled = true;
+        try {
+          const res = await this.plugin.checkForUpdates?.({ manual: true });
+          if (res && isNewerVersion(res.latestVersion, version)) this.display();
+        } finally {
+          checkBtn.disabled = false;
+        }
+      };
+    }
     const repoBtn = btns.createEl("button", { text: t("settings.open_github_repo"), attr: { type: "button" } });
     repoBtn.onclick = () => host.openExternalUrl(GITHUB_REPO_URL);
     const issueBtn = btns.createEl("button", { text: t("settings.report_issue"), attr: { type: "button" } });

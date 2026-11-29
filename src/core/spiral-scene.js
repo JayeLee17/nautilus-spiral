@@ -39,6 +39,73 @@ export function resolveToneClass(item, deckState = null) {
 }
 
 /**
+ * Resolve the primary event, task, or free slot active at `simNow` for live playback captions.
+ */
+export function describePlaybackMoment(simNow, { items = [], plan = null, orphans = [], hideDone = false } = {}) {
+  if (!Number.isFinite(simNow)) return null;
+  const byShallow = (a, b) => (a.indent || 0) - (b.indent || 0);
+  const hitSeg = (segs) => (segs || []).find(([a, b]) => a <= simNow && simNow < b) || null;
+
+  const evs = items.filter((i) => i.kind === "event" && (!hideDone || i.state !== "done")).sort(byShallow);
+  for (const e of evs) {
+    if (e.start <= simNow && simNow < e.end) {
+      return {
+        time: clockRange(e.start, e.end),
+        text: workKey(e.label),
+        sub: e.cal ? `📅 ${e.cal.calendar}` : dur(e.end - e.start),
+      };
+    }
+  }
+
+  if (!hideDone) {
+    const dones = items.filter((i) => i.kind === "task" && i.state === "done").sort(byShallow);
+    for (const tk of dones) {
+      const seg = hitSeg(tk._fullSegments || tk.segments || (tk.actual ? [tk.actual] : tk.worked));
+      if (seg) {
+        return {
+          time: clockRange(seg[0], seg[1]),
+          text: `✓ ${workKey(tk.label)}`,
+          sub: dur(seg[1] - seg[0]),
+        };
+      }
+    }
+  }
+
+  const q = [...(plan?.queue || [])].sort(
+    (a, b) => (a.doing ? 0 : 1) - (b.doing ? 0 : 1) || (a.main ? 0 : 1) - (b.main ? 0 : 1) || byShallow(a, b),
+  );
+  for (const tk of q) {
+    const seg = hitSeg(tk.segments);
+    if (seg) {
+      return {
+        time: clockRange(seg[0], seg[1]),
+        text: workKey(tk.label),
+        sub: dur(seg[1] - seg[0]),
+      };
+    }
+  }
+
+  for (const o of orphans) {
+    const seg = hitSeg(o.segs);
+    if (seg) return { time: clockRange(seg[0], seg[1]), text: workKey(o.label), sub: dur(seg[1] - seg[0]) };
+  }
+  for (const tk of [...(plan?.suspended || [])].sort(byShallow)) {
+    const seg = hitSeg(tk.worked);
+    if (seg) return { time: clockRange(seg[0], seg[1]), text: workKey(tk.label), sub: dur(seg[1] - seg[0]) };
+  }
+
+  const freeSeg = hitSeg(plan?.free);
+  if (freeSeg) {
+    return {
+      time: clockRange(freeSeg[0], freeSeg[1]),
+      text: t("spiral.free_slot"),
+      sub: dur(freeSeg[1] - freeSeg[0]),
+    };
+  }
+  return null;
+}
+
+/**
  * Pure declarative scene builder (ViewModel) for the spiral dial, inner agent/game tracks,
  * outer label layout, Pomodoro outer rail, capacity summary, handles, and center badge.
  * Zero DOM / Obsidian / Node dependencies — reusable across desktop, mobile, and standalone clients.
@@ -114,8 +181,15 @@ export function buildSpiralScene({
 
   const ticks = [];
   for (let h = Math.ceil(S / 60); h <= E / 60; h++) {
-    const [x, y] = pt(h * 60, 16);
-    ticks.push({ hour: h, displayHour: h % 24, minute: h * 60, x, y, delayMs: delayMs(h * 60) });
+    const minute = h * 60;
+    const [x, y] = pt(minute, 16);
+    let notch = null;
+    if (minute > S1 && minute < E1) {
+      const [x1, y1] = pt(minute, -8.5);
+      const [x2, y2] = pt(minute, 8.5);
+      notch = { x1: +x1.toFixed(2), y1: +y1.toFixed(2), x2: +x2.toFixed(2), y2: +y2.toFixed(2) };
+    }
+    ticks.push({ hour: h, displayHour: h % 24, minute, x, y, notch, delayMs: delayMs(minute) });
   }
 
   const computeGapsAndSlots = (curPlan, simNow, precomputedGaps = null) => {
@@ -533,6 +607,12 @@ export function buildSpiralScene({
     computeGapsAndSlots,
     computeSegments,
     computeNowHand,
+    describeMoment: (simNow, curPlan = plan) => describePlaybackMoment(simNow, {
+      items,
+      plan: curPlan,
+      orphans,
+      hideDone: cfg.hideDoneOnSpiral,
+    }),
     fmtCenterCap,
   };
 }
