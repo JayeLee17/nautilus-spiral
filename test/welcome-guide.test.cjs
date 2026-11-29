@@ -760,8 +760,8 @@ function makeFakeApp({ TFile, initialFiles = {} } = {}) {
       Object.defineProperty(process, 'platform', { value: 'linux', configurable: true });
       process.env.XDG_CACHE_HOME = '/tmp/xdg-cache';
       process.env.XDG_DATA_HOME = '/tmp/xdg-data';
-      assert.equal(appCacheDir(), '/tmp/xdg-cache/nautilus-spiral');
-      assert.equal(appDataDir(), '/tmp/xdg-data/nautilus-spiral');
+      assert.equal(appCacheDir().replace(/\\/g, '/'), '/tmp/xdg-cache/nautilus-spiral');
+      assert.equal(appDataDir().replace(/\\/g, '/'), '/tmp/xdg-data/nautilus-spiral');
     } finally {
       Object.defineProperty(process, 'platform', { value: origPlat, configurable: true });
       process.env = origEnv;
