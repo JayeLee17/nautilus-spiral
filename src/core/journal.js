@@ -635,7 +635,7 @@ export function toPaused(raw) {
   return p ? `${p.prefix}PAUSED ${p.rest}${p.cr}` : raw;
 }
 
-export function toKeyword(raw, kw, nowStr = currentClockHHMM(), { hasClock = false } = {}) {
+export function toKeyword(raw, kw, nowStr = currentClockHHMM(), { hasClock = false, since = "" } = {}) {
   const p0 = splitTask(raw);
   if (!p0) return raw;
   const target = String(kw || "TODO").toUpperCase();
@@ -643,7 +643,9 @@ export function toKeyword(raw, kw, nowStr = currentClockHHMM(), { hasClock = fal
   if (target === "DOING") return `${p0.prefix}DOING ${nowStr} ${p0.rest}${p0.cr}`;
   if (target === "DONE") {
     const p = splitTask(stripProgressClean(raw)) || p0;
-    const stamp = !hasClock && p.since && p.since !== nowStr ? `${p.since}-${nowStr}` : nowStr;
+    const wasDoing = canonKw(p.kw || (p.cb === "/" ? "DOING" : "")) === "DOING";
+    const startStamp = p.since || (wasDoing ? since : "");
+    const stamp = !hasClock && startStamp && startStamp !== nowStr ? `${startStamp}-${nowStr}` : nowStr;
     return `${p.prefix}DONE ${stamp} ${p.rest}${p.cr}`;
   }
   return `${p0.prefix}${target} ${p0.rest}${p0.cr}`;

@@ -979,7 +979,9 @@ export default class NautilusSpiral extends OB.Plugin {
         const at = tk.doneAt ?? tk.stamp ?? done[tk.label];
         const spent = tk.spentToday + tk.spentBefore;
         if (!tk.explicitDur && !tk.actual && spent >= 1) tk.dur = Math.round(spent);
-        tk.doneAt = at ?? (tk.worked.length ? tk.worked.at(-1)[1] : null);
+        const workedEnd = tk.worked.length ? tk.worked.at(-1)[1] : null;
+        const staleDoneAt = Boolean(!tk.actual && tk.worked.length && at != null && at <= tk.worked[0][0]);
+        tk.doneAt = (!staleDoneAt ? at : null) ?? workedEnd ?? at ?? null;
         if (tk.actual && tk.worked.length) {
           const all = [...tk.worked, tk.actual].sort((a, b) => a[0] - b[0]);
           tk.segments = [];
@@ -2214,7 +2216,7 @@ export default class NautilusSpiral extends OB.Plugin {
     const cur = new Map();
     for (const i of items) {
       if (i.kind === "task") {
-        cur.set(i.label, { state: i.state, doing: i.doing && i.state === "open", agentKw: i.agentKw, startedAt: i.startedAt, doneAt: i.doneAt, dur: i.dur });
+        cur.set(i.label, { state: i.state, doing: i.doing && i.state === "open", agentKw: i.agentKw, startedAt: i.startedAt, doneAt: i.doneAt, actual: i.actual, dur: i.dur });
       }
     }
     const prev = this.states.get(file.path);
@@ -2245,7 +2247,15 @@ export default class NautilusSpiral extends OB.Plugin {
       };
       if (!record || !prev) {
         const doingKeys = new Set([...cur].filter(([, c]) => c.doing).map(([l]) => workKey(l)));
-        for (const k of Object.keys(work)) if (openSeg(k) && !doingKeys.has(k)) stop(k, Math.min(now, openSeg(k)[0] + 30));
+        const doneByKey = new Map();
+        for (const [l, c] of cur) if (c.state === "done") doneByKey.set(workKey(l), c);
+        for (const k of Object.keys(work)) {
+          const seg = openSeg(k);
+          if (!seg || doingKeys.has(k)) continue;
+          const dc = doneByKey.get(k);
+          const stopAt = dc?.doneAt != null && dc.doneAt > seg[0] ? Math.min(now, dc.doneAt) : Math.min(now, seg[0] + 30);
+          stop(k, stopAt);
+        }
         for (const [label, c] of cur) {
           const k = workKey(label);
           const modalHold = this._pomoModalTask && this._pomoModalTask.dayKey === dayKey && this._pomoModalTask.key === k;
@@ -2276,7 +2286,22 @@ export default class NautilusSpiral extends OB.Plugin {
             openSeg(k)[0] = c.startedAt;
             changed = true;
           }
-          if (!c.doing && p && p.doing) stop(k, c.state === "done" && c.doneAt != null ? c.doneAt : now);
+          if (!c.doing && p && p.doing) {
+            const seg = openSeg(k);
+            const staleStartStamp = Boolean(
+              c.state === "done" && c.doneAt != null && !c.actual && (
+                (p.startedAt != null && c.doneAt === p.startedAt) ||
+                (seg && c.doneAt <= seg[0] && now > seg[0])
+              ),
+            );
+            const stopAt = c.state === "done" && c.doneAt != null && !staleStartStamp ? c.doneAt : now;
+            if (seg) stop(k, stopAt);
+            else if (p.startedAt != null && !c.actual && !auto.has(k) && stopAt - p.startedAt >= 1) {
+              (work[k] ||= []).push([p.startedAt, stopAt]);
+              changed = true;
+              closed.add(k);
+            }
+          }
         }
         if (!renamed) {
           for (const l of gone) {
@@ -2322,7 +2347,12 @@ export default class NautilusSpiral extends OB.Plugin {
     if (record && prev) {
       const day = (this.settings.doneTimes[dayKey] ||= {});
       for (const [label, c] of cur) {
-        if (c.state === "done" && prev.get(label)?.state === "open" && day[label] == null) { day[label] = c.doneAt != null ? c.doneAt : now; changed = true; }
+        const p = prev.get(label);
+        if (c.state === "done" && p?.state === "open" && day[label] == null) {
+          const staleStartStamp = Boolean(p.doing && p.startedAt != null && c.doneAt === p.startedAt && !c.actual);
+          day[label] = c.doneAt != null && !staleStartStamp ? c.doneAt : now;
+          changed = true;
+        }
         if (c.state === "open" && day[label] != null) { delete day[label]; changed = true; }
       }
     }

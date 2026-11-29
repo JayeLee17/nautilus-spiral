@@ -738,6 +738,88 @@ assert.equal(pomoFormatLeft(-5000), '00:00');
     assert.equal(await p.resumePomodoroDoing({ key: '🤖 agent-deck -> 任务' }, '2026_11_21'), false);
   }
 
+  // Regression: switching DOING HH:mm (no estimate) -> DONE HH:mm preserves workLog / startedAt duration (1h40m)
+  {
+    const origMoment = OB.moment;
+    let fakeNow = new Date(2026, 10, 21, 20, 0, 0);
+    OB.moment = (input) => {
+      const d = input ? new Date(input) : fakeNow;
+      return {
+        format: (fmt) => (fmt === 'HH:mm'
+          ? `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`
+          : '2026_11_21'),
+        hours: () => d.getHours(),
+        minutes: () => d.getMinutes(),
+        isValid: () => true,
+        isBefore: () => false,
+        subtract: () => ({ valueOf: () => 0, format: () => '2026_11_21' }),
+      };
+    };
+    try {
+      const gameFile = new OB.TFile('日记/2026_11_21.md');
+      const makeObsPlugin = () => {
+        const gp = Object.create(Plugin.prototype);
+        gp.settings = JSON.parse(JSON.stringify(DEFAULTS));
+        gp.settings.folder = '日记';
+        gp.settings.format = 'YYYY_MM_DD';
+        gp.settings.dayStart = 7;
+        gp.settings.dayEnd = 24;
+        gp.settings.dayCutoff = 0;
+        gp.states = new Map();
+        gp.cal = { cache: new Map() };
+        gp.today = () => ({ format: () => '2026_11_21' });
+        gp.saveData = async () => {};
+        gp.saveSoon = () => {};
+        gp.queueClock = () => {};
+        return gp;
+      };
+
+      // Case 1: active workLog [[1200, null]] on - DOING 20:00 和好友玩游戏 -> edited to - DONE 20:00 和好友玩游戏 at 21:40
+      fakeNow = new Date(2026, 10, 21, 20, 0, 0);
+      const gp1 = makeObsPlugin();
+      gp1.observe(gameFile, '- DOING 20:00 和好友玩游戏', false);
+      assert.deepEqual(plain(gp1.settings.workLog['2026_11_21']['和好友玩游戏']), [[20 * 60, null]]);
+      fakeNow = new Date(2026, 10, 21, 21, 40, 0);
+      gp1.observe(gameFile, '- DONE 20:00 和好友玩游戏', true);
+      assert.deepEqual(plain(gp1.settings.workLog['2026_11_21']['和好友玩游戏']), [[20 * 60, 21 * 60 + 40]]);
+      assert.equal(gp1.settings.doneTimes['2026_11_21']['和好友玩游戏'], 21 * 60 + 40);
+      const day1 = gp1.prepareSpiralDay(gameFile, OB.moment('2026-11-21'), {
+        content: '- DONE 20:00 和好友玩游戏',
+        mirrorMap: new Map(),
+        dayKey: '2026_11_21',
+        realNow: 21 * 60 + 40,
+        realRel: 0,
+        now: 21 * 60 + 40,
+        dayRel: 0,
+        bounds: {},
+      });
+      const gameItem = day1.items.find((i) => i.label === '和好友玩游戏');
+      assert.equal(gameItem.dur, 100);
+      assert.equal(gameItem.doneAt, 21 * 60 + 40);
+      assert.deepEqual(plain(gameItem.segments), [[20 * 60, 21 * 60 + 40]]);
+
+      // Case 2: empty workLog (relying only on startedAt) edited from - DOING 20:00 to - DONE 20:00 at 21:40
+      fakeNow = new Date(2026, 10, 21, 21, 40, 0);
+      const gp2 = makeObsPlugin();
+      gp2.observe(gameFile, '- DOING 20:00 和好友玩游戏', false);
+      delete gp2.settings.workLog['2026_11_21'];
+      gp2.observe(gameFile, '- DONE 20:00 和好友玩游戏', true);
+      assert.deepEqual(plain(gp2.settings.workLog['2026_11_21']['和好友玩游戏']), [[20 * 60, 21 * 60 + 40]]);
+
+      // Case 3: explicit backdated completion (- DOING 玩游戏 started at 20:00 -> - DONE 21:30 玩游戏 at 21:40) respects 21:30
+      fakeNow = new Date(2026, 10, 21, 20, 0, 0);
+      const gp3 = makeObsPlugin();
+      gp3.observe(gameFile, '- DOING 玩游戏', false);
+      assert.deepEqual(plain(gp3.settings.workLog['2026_11_21']['玩游戏']), [[20 * 60, null]]);
+      fakeNow = new Date(2026, 10, 21, 21, 40, 0);
+      gp3.observe(gameFile, '- DONE 21:30 玩游戏', true);
+      assert.deepEqual(plain(gp3.settings.workLog['2026_11_21']['玩游戏']), [[20 * 60, 21 * 60 + 30]]);
+      assert.equal(gp3.settings.doneTimes['2026_11_21']['玩游戏'], 21 * 60 + 30);
+    } finally {
+      OB.moment = origMoment;
+    }
+  }
+
   console.log('PASS pomodoro presets, spiral range/split, independent & task-bound lifecycle, clock writeback & pause');
 })().catch((err) => {
   console.error(err);

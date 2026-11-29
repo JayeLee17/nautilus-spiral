@@ -1,4 +1,4 @@
-/* Nautilus Spiral 2.7.2 (public) — built from src/ by `npm run build` */
+/* Nautilus Spiral 2.7.3 (public) — built from src/ by `npm run build` */
 var __create = Object.create;
 var __defProp = Object.defineProperty;
 var __getOwnPropDesc = Object.getOwnPropertyDescriptor;
@@ -3738,7 +3738,7 @@ function toPaused(raw) {
   const p = splitTask(raw);
   return p ? `${p.prefix}PAUSED ${p.rest}${p.cr}` : raw;
 }
-function toKeyword(raw, kw, nowStr = currentClockHHMM(), { hasClock = false } = {}) {
+function toKeyword(raw, kw, nowStr = currentClockHHMM(), { hasClock = false, since = "" } = {}) {
   const p0 = splitTask(raw);
   if (!p0) return raw;
   const target = String(kw || "TODO").toUpperCase();
@@ -3746,7 +3746,9 @@ function toKeyword(raw, kw, nowStr = currentClockHHMM(), { hasClock = false } = 
   if (target === "DOING") return `${p0.prefix}DOING ${nowStr} ${p0.rest}${p0.cr}`;
   if (target === "DONE") {
     const p = splitTask(stripProgressClean(raw)) || p0;
-    const stamp = !hasClock && p.since && p.since !== nowStr ? `${p.since}-${nowStr}` : nowStr;
+    const wasDoing = canonKw(p.kw || (p.cb === "/" ? "DOING" : "")) === "DOING";
+    const startStamp = p.since || (wasDoing ? since : "");
+    const stamp = !hasClock && startStamp && startStamp !== nowStr ? `${startStamp}-${nowStr}` : nowStr;
     return `${p.prefix}DONE ${stamp} ${p.rest}${p.cr}`;
   }
   return `${p0.prefix}${target} ${p0.rest}${p0.cr}`;
@@ -12883,9 +12885,21 @@ async function mutateUpNextLine(view, file, dayKey, item, mutate) {
     view._upNextBusy = false;
   }
 }
+function singleOpenSinceOf(plugin, dayKey, targetKey) {
+  if (!targetKey || typeof plugin?.today !== "function") return "";
+  if (dayKey !== plugin.today().format(plugin.settings.format)) return "";
+  const segs = (plugin.settings?.workLog?.[dayKey] || {})[targetKey];
+  if (!Array.isArray(segs) || segs.length !== 1) return "";
+  const [start, end] = segs[0] || [];
+  return end == null && Number.isFinite(start) ? clock(start) : "";
+}
 function advanceUpNextProgress(view, file, dayKey, item, delta = 25) {
+  const targetKey = workKey(item?.inheritedFrom != null ? item?.inheritedLabel || item?.label : item?.label);
   return mutateUpNextLine(view, file, dayKey, item, (cur, targetLine, hit) => {
-    const res = stepProgressLine(cur, delta, OB18.moment().format("HH:mm"), { hasClock: !!hit?.clock });
+    const res = stepProgressLine(cur, delta, OB18.moment().format("HH:mm"), {
+      hasClock: !!hit?.clock,
+      since: singleOpenSinceOf(view.plugin, dayKey, targetKey)
+    });
     if (!res.changed) return { nextRaw: cur, soundKw: null };
     return {
       nextRaw: res.nextRaw,
@@ -12908,7 +12922,10 @@ function cycleUpNext(view, file, dayKey, item, rowIdx = 0) {
   return mutateUpNextLine(view, file, dayKey, item, (cur, targetLine, hit) => {
     const rawPrev = hold.get(targetLine);
     const prev = rawPrev && (!rawPrev.lastRaw || rawPrev.lastRaw === cur) ? rawPrev : null;
-    const res = cycleUpNextStatus(cur, prev?.origRaw ?? null, OB18.moment().format("HH:mm"), { hasClock: !!hit?.clock });
+    const res = cycleUpNextStatus(cur, prev?.origRaw ?? null, OB18.moment().format("HH:mm"), {
+      hasClock: !!hit?.clock,
+      since: singleOpenSinceOf(view.plugin, dayKey, key)
+    });
     return {
       nextRaw: res.nextRaw,
       soundKw: res.nextKw,
@@ -12921,8 +12938,12 @@ function cycleUpNext(view, file, dayKey, item, rowIdx = 0) {
 }
 function setUpNextKeyword(view, file, dayKey, item, kw) {
   const target = String(kw || "TODO").toUpperCase();
+  const targetKey = workKey(item?.inheritedFrom != null ? item?.inheritedLabel || item?.label : item?.label);
   return mutateUpNextLine(view, file, dayKey, item, (cur, targetLine, hit) => ({
-    nextRaw: toKeyword(cur, target, OB18.moment().format("HH:mm"), { hasClock: !!hit?.clock }),
+    nextRaw: toKeyword(cur, target, OB18.moment().format("HH:mm"), {
+      hasClock: !!hit?.clock,
+      since: singleOpenSinceOf(view.plugin, dayKey, targetKey)
+    }),
     soundKw: target,
     after: () => view._upNextHold?.get(dayKey)?.delete(targetLine)
   }));
@@ -16872,7 +16893,9 @@ Content-Type: image/png\r
         const at = tk.doneAt ?? tk.stamp ?? done[tk.label];
         const spent = tk.spentToday + tk.spentBefore;
         if (!tk.explicitDur && !tk.actual && spent >= 1) tk.dur = Math.round(spent);
-        tk.doneAt = at ?? (tk.worked.length ? tk.worked.at(-1)[1] : null);
+        const workedEnd = tk.worked.length ? tk.worked.at(-1)[1] : null;
+        const staleDoneAt = Boolean(!tk.actual && tk.worked.length && at != null && at <= tk.worked[0][0]);
+        tk.doneAt = (!staleDoneAt ? at : null) ?? workedEnd ?? at ?? null;
         if (tk.actual && tk.worked.length) {
           const all = [...tk.worked, tk.actual].sort((a, b) => a[0] - b[0]);
           tk.segments = [];
@@ -18167,7 +18190,7 @@ date: ${d.format("YYYY-MM-DD")}
     const cur = /* @__PURE__ */ new Map();
     for (const i of items) {
       if (i.kind === "task") {
-        cur.set(i.label, { state: i.state, doing: i.doing && i.state === "open", agentKw: i.agentKw, startedAt: i.startedAt, doneAt: i.doneAt, dur: i.dur });
+        cur.set(i.label, { state: i.state, doing: i.doing && i.state === "open", agentKw: i.agentKw, startedAt: i.startedAt, doneAt: i.doneAt, actual: i.actual, dur: i.dur });
       }
     }
     const prev = this.states.get(file.path);
@@ -18197,7 +18220,15 @@ date: ${d.format("YYYY-MM-DD")}
       };
       if (!record || !prev) {
         const doingKeys = new Set([...cur].filter(([, c]) => c.doing).map(([l]) => workKey(l)));
-        for (const k of Object.keys(work)) if (openSeg(k) && !doingKeys.has(k)) stop(k, Math.min(now, openSeg(k)[0] + 30));
+        const doneByKey = /* @__PURE__ */ new Map();
+        for (const [l, c] of cur) if (c.state === "done") doneByKey.set(workKey(l), c);
+        for (const k of Object.keys(work)) {
+          const seg = openSeg(k);
+          if (!seg || doingKeys.has(k)) continue;
+          const dc = doneByKey.get(k);
+          const stopAt = dc?.doneAt != null && dc.doneAt > seg[0] ? Math.min(now, dc.doneAt) : Math.min(now, seg[0] + 30);
+          stop(k, stopAt);
+        }
         for (const [label, c] of cur) {
           const k = workKey(label);
           const modalHold = this._pomoModalTask && this._pomoModalTask.dayKey === dayKey && this._pomoModalTask.key === k;
@@ -18231,7 +18262,19 @@ date: ${d.format("YYYY-MM-DD")}
             openSeg(k)[0] = c.startedAt;
             changed = true;
           }
-          if (!c.doing && p && p.doing) stop(k, c.state === "done" && c.doneAt != null ? c.doneAt : now);
+          if (!c.doing && p && p.doing) {
+            const seg = openSeg(k);
+            const staleStartStamp = Boolean(
+              c.state === "done" && c.doneAt != null && !c.actual && (p.startedAt != null && c.doneAt === p.startedAt || seg && c.doneAt <= seg[0] && now > seg[0])
+            );
+            const stopAt = c.state === "done" && c.doneAt != null && !staleStartStamp ? c.doneAt : now;
+            if (seg) stop(k, stopAt);
+            else if (p.startedAt != null && !c.actual && !auto.has(k) && stopAt - p.startedAt >= 1) {
+              (work[k] || (work[k] = [])).push([p.startedAt, stopAt]);
+              changed = true;
+              closed.add(k);
+            }
+          }
         }
         if (!renamed) {
           for (const l of gone) {
@@ -18275,8 +18318,10 @@ date: ${d.format("YYYY-MM-DD")}
     if (record && prev) {
       const day = (_b = this.settings.doneTimes)[dayKey] || (_b[dayKey] = {});
       for (const [label, c] of cur) {
-        if (c.state === "done" && prev.get(label)?.state === "open" && day[label] == null) {
-          day[label] = c.doneAt != null ? c.doneAt : now;
+        const p = prev.get(label);
+        if (c.state === "done" && p?.state === "open" && day[label] == null) {
+          const staleStartStamp = Boolean(p.doing && p.startedAt != null && c.doneAt === p.startedAt && !c.actual);
+          day[label] = c.doneAt != null && !staleStartStamp ? c.doneAt : now;
           changed = true;
         }
         if (c.state === "open" && day[label] != null) {

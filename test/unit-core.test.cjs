@@ -240,6 +240,9 @@ function walkJsFiles(dir) {
   assert.equal(journal.toDone("- DOING 09:15 写文档 50% ^id1\r", "09:15", "09:45"), "- DONE 09:15-09:45 写文档 ^id1\r");
   assert.equal(journal.toKeyword("- DOING 09:15 写文档 50%", "DONE", "10:00"), "- DONE 09:15-10:00 写文档");
   assert.equal(journal.toKeyword("- DOING 09:15 写文档 50%", "DONE", "10:00", { hasClock: true }), "- DONE 10:00 写文档");
+  assert.equal(journal.toKeyword("- DOING 和好友玩游戏", "DONE", "21:40", { hasClock: false, since: "20:00" }), "- DONE 20:00-21:40 和好友玩游戏");
+  assert.equal(journal.toKeyword("- DOING 和好友玩游戏", "DONE", "21:40", { hasClock: true, since: "20:00" }), "- DONE 21:40 和好友玩游戏");
+  assert.equal(journal.toKeyword("- TODO 和好友玩游戏", "DONE", "21:40", { hasClock: false, since: "20:00" }), "- DONE 21:40 和好友玩游戏");
   assert.equal(journal.markDone("- DOING 09:15 写文档 75%", "10:00"), "- DONE 09:15-10:00 写文档");
   const cyc1 = journal.cycleUpNextStatus("- TODO 写文档 50%", null, "10:00");
   assert.equal(cyc1.nextRaw, "- DONE 10:00 写文档");

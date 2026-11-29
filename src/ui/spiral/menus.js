@@ -5,7 +5,7 @@ import { canonKw, cycleUpNextStatus, kwLineChange, parseJournal, stepProgressLin
 import { pomoMinutes } from "../../core/pomodoro.js";
 import { taskPriority, toPriority } from "../../core/priority.js";
 import { isAutoTask } from "../../core/schedule.js";
-import { allSchedulePresets, clockDay, dur, formatScheduleDesc, matchSchedulePreset, workKey } from "../../core/time.js";
+import { allSchedulePresets, clock, clockDay, dur, formatScheduleDesc, matchSchedulePreset, workKey } from "../../core/time.js";
 import { isVaultFile } from "../../host/obsidian-guards.js";
 import { BoundsModal } from "../modals/bounds-modal.js";
 import { SchedulePresetModal } from "../modals/schedule-preset-modal.js";
@@ -134,9 +134,22 @@ export async function mutateUpNextLine(view, file, dayKey, item, mutate) {
   }
 }
 
+function singleOpenSinceOf(plugin, dayKey, targetKey) {
+  if (!targetKey || typeof plugin?.today !== "function") return "";
+  if (dayKey !== plugin.today().format(plugin.settings.format)) return "";
+  const segs = (plugin.settings?.workLog?.[dayKey] || {})[targetKey];
+  if (!Array.isArray(segs) || segs.length !== 1) return "";
+  const [start, end] = segs[0] || [];
+  return end == null && Number.isFinite(start) ? clock(start) : "";
+}
+
 export function advanceUpNextProgress(view, file, dayKey, item, delta = 25) {
+  const targetKey = workKey(item?.inheritedFrom != null ? (item?.inheritedLabel || item?.label) : item?.label);
   return mutateUpNextLine(view, file, dayKey, item, (cur, targetLine, hit) => {
-    const res = stepProgressLine(cur, delta, OB.moment().format("HH:mm"), { hasClock: !!hit?.clock });
+    const res = stepProgressLine(cur, delta, OB.moment().format("HH:mm"), {
+      hasClock: !!hit?.clock,
+      since: singleOpenSinceOf(view.plugin, dayKey, targetKey),
+    });
     if (!res.changed) return { nextRaw: cur, soundKw: null };
     return {
       nextRaw: res.nextRaw,
@@ -157,7 +170,10 @@ export function cycleUpNext(view, file, dayKey, item, rowIdx = 0) {
   return mutateUpNextLine(view, file, dayKey, item, (cur, targetLine, hit) => {
     const rawPrev = hold.get(targetLine);
     const prev = rawPrev && (!rawPrev.lastRaw || rawPrev.lastRaw === cur) ? rawPrev : null;
-    const res = cycleUpNextStatus(cur, prev?.origRaw ?? null, OB.moment().format("HH:mm"), { hasClock: !!hit?.clock });
+    const res = cycleUpNextStatus(cur, prev?.origRaw ?? null, OB.moment().format("HH:mm"), {
+      hasClock: !!hit?.clock,
+      since: singleOpenSinceOf(view.plugin, dayKey, key),
+    });
     return {
       nextRaw: res.nextRaw,
       soundKw: res.nextKw,
@@ -171,8 +187,12 @@ export function cycleUpNext(view, file, dayKey, item, rowIdx = 0) {
 
 export function setUpNextKeyword(view, file, dayKey, item, kw) {
   const target = String(kw || "TODO").toUpperCase();
+  const targetKey = workKey(item?.inheritedFrom != null ? (item?.inheritedLabel || item?.label) : item?.label);
   return mutateUpNextLine(view, file, dayKey, item, (cur, targetLine, hit) => ({
-    nextRaw: toKeyword(cur, target, OB.moment().format("HH:mm"), { hasClock: !!hit?.clock }),
+    nextRaw: toKeyword(cur, target, OB.moment().format("HH:mm"), {
+      hasClock: !!hit?.clock,
+      since: singleOpenSinceOf(view.plugin, dayKey, targetKey),
+    }),
     soundKw: target,
     after: () => view._upNextHold?.get(dayKey)?.delete(targetLine),
   }));
