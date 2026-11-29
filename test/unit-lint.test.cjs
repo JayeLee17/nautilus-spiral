@@ -1,0 +1,213 @@
+const assert = require("node:assert/strict");
+const path = require("node:path");
+const { pathToFileURL } = require("node:url");
+const { ESLint } = require("eslint");
+const { ROOT_DIR } = require("./helpers.cjs");
+
+async function lintText(eslint, code, relPath) {
+  const results = await eslint.lintText(code, { filePath: path.join(ROOT_DIR, relPath) });
+  return results.flatMap((r) => r.messages);
+}
+
+(async () => {
+  const eslint = new ESLint({
+    cwd: ROOT_DIR,
+    overrideConfigFile: path.join(ROOT_DIR, "eslint.config.mjs"),
+  });
+
+  // 1. Adversarial ESLint AST probes on EVERY review rule (plus bypass variants!)
+  // NOTE: Test in src/core/review.js, src/ui/spiral/view.js, src/plugin/notifier.js (where ALL 4 guards must stay active simultaneously!)
+  const formatMsgs = await lintText(eslint, 'export const a = (d) => typeof d.format === "function";\n', "src/core/review.js");
+  assert.ok(formatMsgs.some((m) => m.ruleId === "no-restricted-syntax" && m.message.includes("fmtDate")), "must block typeof d.format in non-time.js");
+
+  const formatOptMsgs = await lintText(eslint, 'export const a = (d) => "function" === typeof d?.format;\n', "src/ui/spiral/view.js");
+  assert.ok(formatOptMsgs.some((m) => m.ruleId === "no-restricted-syntax" && m.message.includes("fmtDate")), "must block optional-chained typeof d?.format in ui/");
+
+  const formatAllowed = await lintText(eslint, 'export const a = (d) => typeof d.format === "function";\n', "src/core/time.js");
+  assert.equal(formatAllowed.filter((m) => m.ruleId === "no-restricted-syntax").length, 0, "time.js is allowlisted for fmtDate wrapper");
+
+  const autoHasMsgs = await lintText(eslint, "export const f = (auto, k) => auto.has(k);\n", "src/core/timing-rules.js");
+  assert.ok(autoHasMsgs.some((m) => m.ruleId === "no-restricted-syntax" && m.message.includes("isAutoKey")), "must block auto.has(...) outside schedule.js");
+
+  const autoOptMsgs = await lintText(eslint, "export const f = (auto, k) => auto?.has(k);\n", "src/plugin/nautilus-spiral.js");
+  assert.ok(autoOptMsgs.some((m) => m.ruleId === "no-restricted-syntax" && m.message.includes("isAutoKey")), "must block auto?.has(...) in plugin/");
+
+  const autoAllowed = await lintText(eslint, "export const f = (auto, k) => auto.has(k);\n", "src/core/schedule.js");
+  assert.equal(autoAllowed.filter((m) => m.ruleId === "no-restricted-syntax").length, 0, "schedule.js owns isAutoKey/isAutoTask");
+
+  const obMsgs = await lintText(eslint, "export const f = (OB, x) => x instanceof OB.TFile;\n", "src/plugin/journal-service.js");
+  assert.ok(obMsgs.some((m) => m.ruleId === "no-restricted-syntax" && m.message.includes("isVaultFile")), "must block instanceof OB.* outside obsidian-guards.js");
+
+  const obAllowed = await lintText(eslint, "export const f = (OB, x) => x instanceof OB.TFile;\n", "src/host/obsidian-guards.js");
+  assert.equal(obAllowed.filter((m) => m.ruleId === "no-restricted-syntax").length, 0, "obsidian-guards.js owns instanceof OB.*");
+
+  const clipMsgs = await lintText(eslint, 'export const f = () => navigator?.clipboard?.writeText("x");\n', "src/ui/review/review-view.js");
+  assert.ok(clipMsgs.some((m) => m.ruleId === "no-restricted-syntax" && m.message.includes("writeClipboard")), "must block navigator?.clipboard outside src/host/");
+
+  const winOpenMsgs = await lintText(eslint, 'export const f = () => window?.open("https://example.com");\n', "src/ui/modals/ai-sessions-modal.js");
+  assert.ok(winOpenMsgs.some((m) => m.ruleId === "no-restricted-syntax" && m.message.includes("openExternalUrl")), "must block window?.open outside src/host/");
+
+  const innerHtmlMsgs = await lintText(eslint, 'export const f = (el) => { el.innerHTML = "<b>x</b>"; };\n', "src/ui/spiral/task-list.js");
+  assert.ok(innerHtmlMsgs.some((m) => m.ruleId === "no-restricted-syntax" && m.message.includes("innerHTML")), "must block innerHTML assignment in src/");
+
+  const insertAdjMsgs = await lintText(eslint, 'export const f = (el) => el.insertAdjacentHTML("beforeend", "<b>x</b>");\n', "src/ui/spiral/task-list.js");
+  assert.ok(insertAdjMsgs.some((m) => m.ruleId === "no-restricted-syntax" && m.message.includes("insertAdjacentHTML")), "must block insertAdjacentHTML outside src/host/");
+
+  const hostClipAllowed = await lintText(eslint, 'export const f = () => navigator?.clipboard?.writeText("x");\n', "src/host/desktop-adapter.js");
+  assert.equal(hostClipAllowed.filter((m) => m.ruleId === "no-restricted-syntax").length, 0, "src/host/ is allowlisted for platform clipboard/open");
+
+  // Verify no-restricted-imports also wasn't clobbered across layers!
+  const coreFsMsgs = await lintText(eslint, 'import fs from "fs"; export const x = fs;\n', "src/core/review.js");
+  assert.ok(coreFsMsgs.some((m) => m.ruleId === "no-restricted-imports"), "src/core must still reject Node fs imports");
+  const coreLocalMsgs = await lintText(eslint, 'import x from "../local/boot.js"; export const y = x;\n', "src/core/review.js");
+  assert.ok(coreLocalMsgs.some((m) => m.ruleId === "no-restricted-imports"), "src/core must still reject src/local/ imports");
+  const uiNodeMsgs = await lintText(eslint, 'import fs from "node:fs"; export const x = fs;\n', "src/ui/spiral/view.js");
+  assert.ok(uiNodeMsgs.some((m) => m.ruleId === "no-restricted-imports"), "src/ui must still reject node:* imports");
+
+  // Plugin timer cleanup + cross-platform / Outline Journal ESLint guards
+  const bareIntervalMsgs = await lintText(eslint, "export function f() { window.setInterval(() => {}, 1000); }\n", "src/plugin/notifier.js");
+  assert.ok(bareIntervalMsgs.some((m) => m.ruleId === "no-restricted-syntax" && m.message.includes("registerInterval")), "src/plugin must reject unregistered window.setInterval");
+  const regIntervalAllowed = await lintText(eslint, "export function f(p) { p.registerInterval(window.setInterval(() => {}, 1000)); }\n", "src/plugin/notifier.js");
+  assert.equal(regIntervalAllowed.filter((m) => m.ruleId === "no-restricted-syntax").length, 0, "registerInterval(window.setInterval(...)) is allowed");
+
+  const obPlatMsgs = await lintText(eslint, "export const isMac = (OB) => OB.Platform.isMacOS;\n", "src/ui/spiral/view.js");
+  assert.ok(obPlatMsgs.some((m) => m.ruleId === "no-restricted-syntax" && m.message.includes("OB.Platform")), "non-host must reject bare OB.Platform");
+  const obPlatHostAllowed = await lintText(eslint, "export const isMac = (OB) => OB.Platform.isMacOS;\n", "src/host/desktop-adapter.js");
+  assert.equal(obPlatHostAllowed.filter((m) => m.ruleId === "no-restricted-syntax").length, 0, "src/host is allowed to inspect OB.Platform");
+
+  const splitMsgs = await lintText(eslint, 'export const f = (s) => s.split("\\n");\n', "src/core/journal.js");
+  assert.ok(splitMsgs.some((m) => m.ruleId === "no-restricted-syntax" && m.message.includes("splitLines")), "must block bare .split('\\n') outside tokens.js");
+  const splitAllowed = await lintText(eslint, 'export const f = (s) => s.split("\\n");\n', "src/core/tokens.js");
+  assert.equal(splitAllowed.filter((m) => m.ruleId === "no-restricted-syntax").length, 0, "tokens.js owns splitLines");
+
+  const dotObsidianMsgs = await lintText(eslint, 'export const p = ".obsidian/plugins/nautilus-spiral/data.json";\n', "src/plugin/nautilus-spiral.js");
+  assert.ok(dotObsidianMsgs.some((m) => m.ruleId === "no-restricted-syntax" && m.message.includes(".obsidian")), "must reject hardcoded .obsidian path literals");
+
+  console.log("PASS ESLint AST review guards (direct + optional-chaining + cross-platform + import barriers + timers + allowlists)");
+
+  // 2. Adversarial unit tests on scripts/lint-arch.mjs helpers
+  const arch = await import(pathToFileURL(path.join(ROOT_DIR, "scripts/lint-arch.mjs")).href);
+
+  // Commented-out vs regex with quotes vs multiline vs export * vs nested dynamic import parsing
+  const parsedImports = arch.parseStaticImports([
+    '// import "../local/commented.js";',
+    '/* import * as bad from "../plugin/block-comment.js"; */',
+    'const trickyRe = /["\x27\\/]/;',
+    'import {\n  alpha,\n  beta,\n} from "./journal.js";',
+    'export * from "./time.js";',
+    'export const lazy = () => { if (trickyRe) return import("../local/secret.js"); };',
+  ].join("\n"));
+  assert.deepEqual(parsedImports.sort(), ["../local/secret.js", "./journal.js", "./time.js"]);
+
+  // Cycle detection
+  const cycGraph = arch.buildImportGraph({
+    "core/a.js": 'import "./b.js";',
+    "core/b.js": 'import "./a.js";',
+  });
+  assert.equal(arch.findImportCycles(cycGraph).length, 1);
+
+  // Layer boundary matrix
+  const badLayerGraph = arch.buildImportGraph({
+    "core/x.js": 'import "../plugin/y.js";',
+    "ui/u.js": 'import "../storage/settings-store.js";',
+    "plugin/p.js": 'import "../local/secret.js";',
+  });
+  const layerErrs = arch.checkLayerBoundaries(badLayerGraph);
+  assert.equal(layerErrs.length, 3);
+
+  // Transitive public closure leak into src/local/
+  const leakGraph = arch.buildImportGraph({
+    "entry-public.js": 'import "./plugin/mid.js";',
+    "plugin/mid.js": 'import "../local/secret.js";',
+    "local/secret.js": "export const s = 1;",
+  });
+  assert.equal(arch.checkPublicLocalIsolation(leakGraph).length, 1);
+
+  // File size guardrail (tight breaker for orchestrators, generous layer breaker)
+  const bigCode = Array(1150).fill("const x = 1;").join("\n");
+  assert.equal(arch.checkFileSizes({ "core/huge.js": bigCode }).length, 1);
+
+  // i18n parity + missing key static scan (including ternary)
+  const i18nErrs = arch.checkI18nParity(
+    { a: "你好 {v0} {v1}", onlyZh: "仅中文" },
+    { a: "hello {v0}" },
+  );
+  assert.equal(i18nErrs.length, 2);
+  const missingT = arch.checkMissingI18nKeys(
+    {
+      "ui/demo.js": 'export const f = (ok) => t("known.key") + t(ok ? "known.key" : "missing.ternary");',
+      "i18n/zh.js": 'export const ZH = { "known.key": "ok" };',
+    },
+    { "known.key": "ok" },
+  );
+  assert.equal(missingT.length, 1);
+  assert.match(missingT[0], /missing\.ternary/);
+
+  // Windows subprocess guard (catches cp.execFile without windowsHide: true, ignores regex .exec(), checks cp.spawn boolean windowsHide)
+  const winSubErrs = arch.checkHostSubprocessWindowsHide({
+    "host/bad.js": 'cp.execFile("ps", ["-axo"], { timeout: 1000 }); cp.exec("dir"); cp.spawn("wt.exe", []);',
+    "host/good.js": 'cp.execFile("ps", ["-axo"], { timeout: 1000, windowsHide: true }); cp.spawn("wt.exe", [], { windowsHide: false }); cp.spawn("cmd.exe", [], { windowsHide: true }); const m = /foo/.exec("foobar");',
+  });
+  assert.equal(winSubErrs.length, 3);
+
+  // Test registry completeness check
+  const regErrs = arch.checkTestRegistry(
+    ["unit-a.test.cjs", "unit-unregistered.test.cjs"],
+    'const unitTests = ["unit-a.test.cjs"]; const bundleSuites = ["missing-ghost.test.cjs"];',
+  );
+  assert.equal(regErrs.length, 2);
+
+  // HostAdapter contract drift check
+  const hostDriftErrs = arch.checkHostAdapterContract({
+    hostAdapterMethods: ["alpha", "missingOnClass"],
+    hostCapabilityKeys: ["desktop", "missingCap"],
+    desktopAdapterSource: "export class HostAdapter { alpha() {} undocumentedBeta() {} _priv() {} }",
+    createHostCapabilities: () => ({ desktop: true, extraCap: false }),
+  });
+  assert.equal(hostDriftErrs.length, 4);
+
+  // Settings & protocol contracts
+  const cfgErrs = arch.checkSettingsContracts({
+    defaults: { clockToNote: false, trackNonSteamGames: true, autoLog: true },
+    removedSettings: ["autoLog"],
+    stateKeys: ["missingKey"],
+  });
+  assert.equal(cfgErrs.length, 4);
+
+  const protoErrs = arch.checkProtocolContracts({
+    pluginApiMethods: ["today", "missingMethod"],
+    createNautilusSpiralApi: () => ({ version: 1, pluginId: "nautilus-spiral", schemaVersion: 2, today: () => null, rogueExtra: () => 1 }),
+    diskCompatConfigKeys: ["rogueCompatKey"],
+    diskCompatStateKeys: ["missingStateCompat"],
+    defaults: { clockToNote: true, trackNonSteamGames: false },
+    stateKeys: [],
+    removedSettings: [],
+  });
+  assert.equal(protoErrs.length, 5);
+
+  // Bidirectional Spec sync (missing module + ghost entry + version mismatch)
+  const sampleSpec = [
+    "### 0.2 树",
+    "```text",
+    "src/",
+    "├── journal.js # ok",
+    "└── ghost-deleted.js # stale",
+    "```",
+    "PLUGIN_API_VERSION(1) SETTINGS_SCHEMA_VERSION(2) game-log.json v2",
+  ].join("\n");
+  const specErrs = arch.checkSpecSync(sampleSpec, ["core/journal.js", "core/unindexed.js"], {
+    pluginApiVersion: 2,
+    settingsSchemaVersion: 2,
+    gameLogVersion: 2,
+  });
+  assert.equal(specErrs.length, 3);
+
+  // Real repo pass
+  const realRes = await arch.runArchLint(ROOT_DIR);
+  assert.equal(realRes.ok, true, `real arch lint must pass: ${realRes.errors.join("; ")}`);
+
+  console.log("PASS lint-arch adversarial mutations & real-repo gate");
+})().catch((err) => {
+  console.error(err);
+  process.exit(1);
+});

@@ -45,7 +45,11 @@ export function inRanges(pos, end, ranges) {
 export const stripInlineCode = (s) => String(s || "").replace(/(`+)[\s\S]*?\1/g, (m) => " ".repeat(m.length));
 
 export const trimSlash = (s) => String(s || "").trim().replace(/^\/+|\/+$/g, "");
-export const inJournalDir = (path, folder) => (folder ? path.startsWith(folder + "/") : !path.includes("/"));
+export const inJournalDir = (path, folder, format = "") => {
+  if (folder) return path.startsWith(folder + "/");
+  const depth = (String(format || "").match(/\//g) || []).length;
+  return (String(path || "").match(/\//g) || []).length === depth;
+};
 export const joinFolder = (folder, name) => (folder ? `${folder}/${name}` : name);
 
 export const splitLines = (text) => String(text ?? "").split(/\r?\n/);

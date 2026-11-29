@@ -2,8 +2,8 @@ import * as OB from "obsidian";
 import { t } from "../i18n/index.js";
 import { aiFor, aiPick, projectAiDay } from "../core/ai-core.js";
 import { parseJournal } from "../core/journal.js";
-import { buildPeriodReview, extractCats } from "../core/review.js";
-import { applyWork, capacity, dayReview, schedule, useClockTotal } from "../core/schedule.js";
+import { buildPeriodReview, extractCats, summarizeEstimateRows } from "../core/review.js";
+import { applyWork, capacity, dayReview, isAutoTask, resolveTaskActualMinutes, resolveTaskWorkSegments, schedule, useClockTotal } from "../core/schedule.js";
 import { dur, normalize, unionMin, workKey } from "../core/time.js";
 import { splitLines } from "../core/tokens.js";
 import { isVaultFile } from "../host/obsidian-guards.js";
@@ -54,7 +54,7 @@ export async function buildDayReviewStatusData(plugin) {
   const open = items.filter((tk) => tk.kind === "task" && tk.state === "open" && !tk.container);
   d.doing = open.filter((tk) => tk.doing).map((tk) => {
     const seg = (work[workKey(tk.label)] || []).find((s) => s[1] == null);
-    return { item: tk, auto: auto.has(workKey(tk.label)), since: seg ? base + seg[0] * 60e3 : null, spent: tk.spentToday };
+    return { item: tk, auto: isAutoTask(tk, auto), since: seg ? base + seg[0] * 60e3 : null, spent: tk.spentToday };
   });
   d.suspended = plan.suspended;
   d.next = plan.queue
@@ -142,16 +142,16 @@ export async function computeEstimatedVsActualReview(plugin, days) {
       if (tk.kind === "event") {
         if (!tk.clock && !tk._hasChildAiWork) continue;
         const est = Math.max(1, Math.round((tk.end || 0) - (tk.start || 0)));
-        const actual = Math.round((useClockTotal(tk) ? tk.clock.total : (tk.spentToday || unionMin(tk.worked || []))) + (tk.spentBefore || 0));
+        const actual = resolveTaskActualMinutes(tk);
         if (actual < 1) continue;
         fileRows.push({ day: key, path: f.path, line: tk.line, label: tk.label, est, actual, cats: extractCats(lines[tk.line] || "") });
         continue;
       }
       if (tk.kind !== "task" || tk.state !== "done" || !(tk.est > 0)) continue;
       const clockTot = useClockTotal(tk);
-      const segs = [...(tk.worked || []), ...(tk.actual ? [tk.actual] : [])];
+      const segs = resolveTaskWorkSegments(tk);
       if (!segs.length && !clockTot) continue;
-      const actual = Math.round((clockTot ? tk.clock.total : (tk._hasChildAiWork ? Math.max(tk.spentToday || 0, unionMin(segs)) : unionMin(segs))) + (tk.spentBefore || 0));
+      const actual = resolveTaskActualMinutes(tk);
       if (actual < 1) continue;
       fileRows.push({ day: key, path: f.path, line: tk.line, label: tk.label, est: tk.est, actual, cats: extractCats(lines[tk.line] || "") });
     }
@@ -159,44 +159,7 @@ export async function computeEstimatedVsActualReview(plugin, days) {
     rows.push(...fileRows);
     if (i % 5 === 4) await new Promise((r) => setTimeout(r, 0));
   }
-  if (!rows.length) return { n: 0, days, catMap: {}, worstUnder: [], worst: [], cats: [] };
-
-  const sumE = rows.reduce((n, r) => n + r.est, 0);
-  const sumA = rows.reduce((n, r) => n + r.actual, 0);
-  const ratios = rows.map((r) => r.actual / r.est).sort((a, b) => a - b);
-  const byCat = new Map();
-  for (const r of rows) {
-    for (const c of r.cats) {
-      const v = byCat.get(c) || { n: 0, e: 0, a: 0 };
-      v.n++;
-      v.e += r.est;
-      v.a += r.actual;
-      byCat.set(c, v);
-    }
-  }
-  const catMap = {};
-  for (const [cat, v] of byCat) if (v.e > 0) catMap[cat] = { cat, ...v, ratio: v.a / v.e };
-  const cats = [...byCat]
-    .filter(([, v]) => v.n >= 2)
-    .map(([cat, v]) => ({ cat, ...v, ratio: v.a / v.e }))
-    .sort((x, y) => Math.abs(Math.log(y.ratio)) - Math.abs(Math.log(x.ratio)))
-    .slice(0, 5);
-  const worst = rows.filter((r) => r.actual > r.est * 1.2).sort((x, y) => (y.actual - y.est) - (x.actual - x.est)).slice(0, 3);
-  const worstUnder = rows.filter((r) => r.actual < r.est * 0.8).sort((x, y) => (x.actual - x.est) - (y.actual - y.est)).slice(0, 3);
-  return {
-    n: rows.length,
-    days,
-    sumE,
-    sumA,
-    ratio: sumA / sumE,
-    median: ratios[Math.floor(ratios.length / 2)],
-    over: rows.filter((r) => r.actual > r.est * 1.2).length,
-    under: rows.filter((r) => r.actual < r.est * 0.8).length,
-    cats,
-    catMap,
-    worst,
-    worstUnder,
-  };
+  return summarizeEstimateRows(rows, days);
 }
 
 /**
@@ -274,9 +237,9 @@ export async function computePeriodReviewDashboard(plugin, mode = "week", offset
     for (const tk of items) {
       if (tk.kind === "task" && tk.state === "done" && tk.est > 0) {
         const clockTot = useClockTotal(tk);
-        const segs = [...(tk.worked || []), ...(tk.actual ? [tk.actual] : [])];
+        const segs = resolveTaskWorkSegments(tk);
         if (!segs.length && !clockTot) continue;
-        const actual = Math.round((clockTot ? tk.clock.total : (tk._hasChildAiWork ? Math.max(tk.spentToday || 0, unionMin(segs)) : unionMin(segs))) + (tk.spentBefore || 0));
+        const actual = resolveTaskActualMinutes(tk);
         if (actual >= 1) weeklyRows.push({ day: key, est: tk.est, actual, weekLabel: wkLabel });
       }
     }

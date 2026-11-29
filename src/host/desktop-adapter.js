@@ -1,14 +1,17 @@
 import * as OB from "obsidian";
 import { splitList } from "../core/path-utils.js";
 import { splitLines } from "../core/tokens.js";
+import { WIDGETS_JSON_SCHEMA } from "../protocol/contracts.js";
 import {
   buildWindowsTerminalArgs,
   createHostCapabilities,
   expandHomeWith,
   isAbsPath,
   matchGameProcesses,
+  needsWindowsFullProcessPaths,
   normPath,
   parseDshPortLines,
+  parseWindowsTasklistCsv,
   pathBase,
   quoteShellPath,
   resolveAppCacheDir,
@@ -81,10 +84,11 @@ export function openInTerminal(cmd, cwd = "") {
  * local audio, native Swift helper compilation, HTTP, and vault plugin storage.
  */
 export class HostAdapter {
-  constructor({ platform = OB.Platform, nodeRequire = typeof require === "function" ? require : null, platformStr = null } = {}) {
+  constructor({ platform = OB.Platform, nodeRequire = typeof require === "function" ? require : null, platformStr = null, urlScheme = "" } = {}) {
     this._require = nodeRequire;
     this._platform = platform;
     this._platformStr = platformStr || resolvePlatformName(platform);
+    this._urlScheme = String(urlScheme || "").trim();
     this.capabilities = createHostCapabilities({
       platform,
       platformStr: this._platformStr,
@@ -109,6 +113,23 @@ export class HostAdapter {
   homedir() { return this.safeNode("os")?.homedir?.() || this.capabilities.homedir || ""; }
   expandHome(p) { return expandHomeWith(p, this.homedir()); }
   quoteShellPath(p) { return quoteShellPath(p, this.platform()); }
+
+  isPidAlive(pid) {
+    if (!Number.isInteger(pid) || pid <= 0 || typeof process === "undefined" || typeof process.kill !== "function") return false;
+    try {
+      process.kill(pid, 0);
+      return true;
+    } catch (e) {
+      return e?.code === "EPERM";
+    }
+  }
+
+  systemBootTimeMs(nowMs = Date.now()) {
+    const os = this.safeNode("os");
+    if (!os || typeof os.uptime !== "function") return null;
+    const up = os.uptime();
+    return Number.isFinite(up) && up >= 0 ? nowMs - Math.floor(up * 1000) : null;
+  }
 
   pathJoin(...parts) {
     const p = this.safeNode("path");
@@ -291,9 +312,14 @@ export class HostAdapter {
 
   watchDirectory(dir, onChange) {
     const fs = this.safeNode("fs");
-    if (!fs || !dir) return null;
+    if (!fs || !this.capabilities.hasFs || !dir || !this.pathExists(dir)) return null;
     try {
-      const watcher = fs.watch(dir, () => onChange?.());
+      const watcher = fs.watch(dir, { persistent: false }, (eventType, filename) => {
+        try {
+          onChange?.(eventType, filename ? String(filename) : "");
+        } catch { /* ignore listener errors */ }
+      });
+      watcher.on?.("error", () => {});
       return () => { try { watcher.close(); } catch { /* ignore */ } };
     } catch {
       return null;
@@ -320,6 +346,10 @@ export class HostAdapter {
       return;
     }
     try { window.open?.(target); } catch (e) { onError?.(e); }
+  }
+
+  openUrlScheme(fallback = WIDGETS_JSON_SCHEMA.urlScheme) {
+    return this._urlScheme || fallback;
   }
 
   async writeClipboard(text) {
@@ -414,18 +444,29 @@ export class HostAdapter {
 
   async pollGames(gameProcs, gameFrontApps = "") {
     if (!this.capabilities.gameTracking) return new Set();
+    const procTerms = splitList(gameProcs);
     if (this.isMacDesktop()) {
-      const procs = splitLines((await this.run("/bin/ps", ["-axo", "comm="])).stdout);
-      const names = matchGameProcesses(procs, gameProcs);
+      const procs = procTerms.length ? splitLines((await this.run("/bin/ps", ["-axo", "comm="])).stdout) : [];
+      const names = procTerms.length ? matchGameProcesses(procs, gameProcs) : new Set();
       const fronts = splitList(gameFrontApps);
       if (fronts.length) {
-        const m = /"LSDisplayName"="([^"]*)"/.exec((await this.run("/bin/sh", ["-c", 'lsappinfo info -only name "$(lsappinfo front)"'])).stdout);
-        const f = m && fronts.find((x) => x.toLowerCase() === m[1].toLowerCase());
-        if (f) names.add(f);
+        const frontRes = await this.run("/usr/bin/lsappinfo", ["front"], 5000);
+        const asn = frontRes.code === 0 ? String(frontRes.stdout || "").trim() : "";
+        if (asn) {
+          const infoRes = await this.run("/usr/bin/lsappinfo", ["info", "-only", "name", asn], 5000);
+          const m = /"LSDisplayName"="([^"]*)"/.exec(infoRes.stdout);
+          const f = m && fronts.find((x) => x.toLowerCase() === m[1].toLowerCase());
+          if (f) names.add(f);
+        }
       }
       return names;
     }
     if (this.capabilities.windows) {
+      if (!procTerms.length) return new Set();
+      if (!needsWindowsFullProcessPaths(gameProcs)) {
+        const csv = await this.run("tasklist.exe", ["/FO", "CSV", "/NH"], 5000);
+        if (csv.code === 0) return matchGameProcesses(parseWindowsTasklistCsv(csv.stdout), gameProcs);
+      }
       const r = await this.run(
         "powershell.exe",
         ["-NoProfile", "-NonInteractive", "-Command", "[System.Diagnostics.Process]::GetProcesses() | ForEach-Object { try { $_.MainModule.FileName } catch { $_.ProcessName } }"],

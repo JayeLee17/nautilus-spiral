@@ -1,10 +1,11 @@
 import * as OB from "obsidian";
 import { ganttOf, goalUnder, mainNext, mainOf, markDone, markUndone, openTasks, parseJournal, planDone, planTemplate, todoDone } from "../core/journal.js";
-import { applyWork, capacity, schedule } from "../core/schedule.js";
+import { applyWork, capacity, isAutoTask, schedule } from "../core/schedule.js";
 import { normalize, workKey } from "../core/time.js";
 import { splitLines } from "../core/tokens.js";
+import { clearHostTimeout, setHostTimeout } from "../host/capabilities.js";
 import { isVaultFile } from "../host/obsidian-guards.js";
-import { normalizeWidgetInboxCommand } from "../protocol/contracts.js";
+import { WIDGETS_JSON_SCHEMA, normalizeWidgetInboxCommand } from "../protocol/contracts.js";
 
 export async function buildWidgetClientSnapshot(plugin, { writeIds = false, includeLive = false } = {}) {
   const cfg = plugin.settings;
@@ -13,7 +14,8 @@ export async function buildWidgetClientSnapshot(plugin, { writeIds = false, incl
   const today = plugin.today();
   const dayKey = today.format(cfg.format);
   const enc = (x) => encodeURIComponent(String(x).toWellFormed());
-  const link = (path, kind, text, id, line) => `obsidian://nautilus-open?vault=${vault}&note=${enc(path)}`
+  const scheme = plugin.host?.openUrlScheme?.() || WIDGETS_JSON_SCHEMA.urlScheme;
+  const link = (path, kind, text, id, line) => `${scheme}?vault=${vault}&note=${enc(path)}`
     + (text ? `&kind=${kind}&text=${enc(text)}` : "")
     + (id ? `&id=${id}` : "")
     + (line != null ? `&line=${line}` : "");
@@ -127,7 +129,7 @@ export function triggerWidgetReload(plugin) {
   };
   const wait = (plugin._reloadAt || 0) + 3000 - Date.now();
   if (wait <= 0) go();
-  else plugin._reloadT = window.setTimeout(go, wait);
+  else plugin._reloadT = setHostTimeout(go, wait);
 }
 
 export async function createPlanNote(plugin, path) {
@@ -147,7 +149,7 @@ export async function assignWidgetIds(plugin, file, content, rows, items, dayKey
   const all = splitLines(content), ids = new Map();
   const v = plugin.journalView(file), cur = v ? v.editor.getCursor().line : -1;
   const auto = plugin.autoKeys(dayKey);
-  const agent = new Set(items.filter((i) => auto.has(workKey(i.label))).map((i) => i.line));
+  const agent = new Set(items.filter((i) => isAutoTask(i, auto)).map((i) => i.line));
   let add = false;
   for (const { line } of rows) {
     const raw = all[line], m = raw != null && /\s\^([A-Za-z0-9-]+)\s*$/.exec(raw);
@@ -247,8 +249,8 @@ export async function processWidgetInbox(plugin) {
   if (!handled) return;
   plugin._widgetText = "";
   plugin.refreshCapacity();
-  window.clearTimeout(plugin._inboxRefreshT);
-  plugin._inboxRefreshT = window.setTimeout(() => {
+  clearHostTimeout(plugin._inboxRefreshT);
+  plugin._inboxRefreshT = setHostTimeout(() => {
     plugin._inboxRefreshT = null;
     if (!plugin._unloaded) plugin.refreshCapacity();
   }, 2500);

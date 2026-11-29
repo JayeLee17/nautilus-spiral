@@ -8,6 +8,10 @@ const testDir = path.join(ROOT, "test");
 const unitTests = [
   "unit-core.test.cjs",
   "unit-architecture.test.cjs",
+  "unit-game.test.cjs",
+  "unit-timing.test.cjs",
+  "unit-lint.test.cjs",
+  "unit-protocol-golden.test.cjs",
 ];
 
 const bundleSuites = [

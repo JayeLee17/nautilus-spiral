@@ -3,6 +3,7 @@ import { t } from "../i18n/index.js";
 import {
   AGENT_KW_RE,
   DECK_STATE_STATUS,
+  GAME_MARK,
   KW_ALT,
   KW_RANK,
   KW_SOUND,
@@ -122,7 +123,7 @@ export const isReviewItem = (item) => getHooks().extraReviewParser?.(item) || fa
 export function taskStatus(item, deckState = null) {
   if (!item) return null;
   if (item.cal && item.cal.color) return null;
-  if (item.kind === "task" && item.state === "done" && isReviewItem(item)) return null;
+  if (item.kind === "task" && item.state === "done" && (isReviewItem(item) || item.game)) return null;
   const kw = item.kw ? KW_STATUS[String(item.kw).toUpperCase()] || null : null;
   const live = deckState ? DECK_STATE_STATUS[deckState] || null : null;
   if (live && item.state === "open" && (!kw || kw === "doing" || kw === "delegated" || kw === "todo")) return live;
@@ -311,26 +312,45 @@ export function parseJournal(content, cfg) {
   const items = [];
   const lines = withTodos(splitLines(content));
   const anc = [];
+  let droppedIndent = null;
   let inCode = false;
   const lineFilters = (getHooks().journalLineSkip || []).map((fn) => fn());
   lines.forEach((raw, line) => {
     if (/^\s*```/.test(raw)) { inCode = !inCode; return; }
     if (inCode) return;
     const lm = LIST_RE.exec(raw);
-    if (!lm) { if (raw.trim() && !BLOCK_ID_RE.test(raw)) anc.length = 0; return; }
+    if (!lm) { if (raw.trim() && !BLOCK_ID_RE.test(raw)) { anc.length = 0; droppedIndent = null; } return; }
     let s = lm[2];
     const indent = lm[1].replace(/\t/g, "    ").length;
+    if (droppedIndent != null && indent <= droppedIndent) droppedIndent = null;
     for (const shouldSkip of lineFilters) {
       if (shouldSkip(s, indent)) return;
     }
     if (s.startsWith("🔗") || s.startsWith("💬") || s.startsWith("📋") || s.startsWith("❓") || isSubMark(s) || isGoal(s)) return;
     if (s.startsWith("⏱")) {
+      if (droppedIndent != null && indent > droppedIndent) return;
       const c = parseClock(s, cfg);
       if (c) for (let j = items.length - 1; j >= 0; j--) if (items[j].indent < indent) {
-        if (items[j].kind === "task" || items[j].kind === "event") {
-          items[j].clock = items[j].clock ? mergeClockEntries(items[j].clock, c) : c;
-          if (!c.isAgent) items[j].hasManualClock = true;
-          if (items[j].kind === "task" && items[j].state === "done" && items[j].est == null && items[j].explicitDur && !items[j].actual) items[j].est = items[j].dur;
+        const owner = items[j];
+        if (owner.kind === "task" || owner.kind === "event") {
+          owner.clock = owner.clock ? mergeClockEntries(owner.clock, c) : c;
+          if (!c.isAgent) owner.hasManualClock = true;
+          if (owner.kind === "task" && owner.state === "done" && owner.est == null && owner.explicitDur && !owner.actual) owner.est = owner.dur;
+          if (owner.kind === "task" && owner.clock?.segs?.length && (owner.auto || !/←\s*\S+\s*$/.test(owner.label))) {
+            const clockMin = Math.max(1, owner.clock.total != null ? owner.clock.total : Math.round(unionMin(owner.clock.segs)));
+            if (owner.actual || owner._clockOverrodeActual) {
+              delete owner.actual;
+              owner._clockOverrodeActual = true;
+              owner.explicitDur = false;
+              owner.dur = clockMin;
+              owner.doneAt = owner.clock.segs.at(-1)[1];
+            }
+            if (owner.aiSpan || owner._clockOverrodeAiSpan) {
+              delete owner.aiSpan;
+              owner._clockOverrodeAiSpan = true;
+              if (!owner.explicitDur) owner.dur = clockMin;
+            }
+          }
         }
         break;
       }
@@ -351,6 +371,7 @@ export function parseJournal(content, cfg) {
     labelPreview = stripPriorityMarkers(labelPreview, prioMatchers);
     labelPreview = cleanLabel(labelPreview) || s.trim();
     const auto = state !== "none" && /^(?:\[#[ABC]\]\s*)*🤖/i.test(s);
+    const game = state !== "none" && labelPreview.startsWith(GAME_MARK.trim());
     const selfOverride = state !== "none" && KW_STATUS[kwName] !== "todo"
       ? { line, label: labelPreview, state, kw: kwName, doing, suspended, paused, agentKw }
       : null;
@@ -366,10 +387,10 @@ export function parseJournal(content, cfg) {
       inheritedFrom = inherited.line;
       inheritedLabel = inherited.label;
     }
-    if (state === "drop") return;
+    if (state === "drop") { droppedIndent = indent; return; }
     const progress = state === "open" ? parseProgress(ps) : null;
     const label = labelPreview;
-    const base = { line, indent, label, state, kw: kwName, doing: !!doing, suspended, paused, agentKw, progress, prio: hasPriorityMarker(ps, prioMatchers), ...(p.prio ? { priority: p.prio } : {}), stamp, ...(auto ? { auto: true } : {}), ...(inheritedFrom != null ? { inheritedFrom, inheritedLabel } : {}) };
+    const base = { line, indent, label, state, kw: kwName, doing: !!doing, suspended, paused, agentKw, progress, prio: hasPriorityMarker(ps, prioMatchers), ...(p.prio ? { priority: p.prio } : {}), stamp, ...(auto ? { auto: true } : {}), ...(game ? { game: true } : {}), ...(inheritedFrom != null ? { inheritedFrom, inheritedLabel } : {}) };
 
     if (state !== "none") {
       const ts = stripLinkUrls(s.replace(/^(?:🤖\s*|\[#[ABC]\]\s*)+/i, ""));
@@ -385,14 +406,14 @@ export function parseJournal(content, cfg) {
         const start = normalize(ler.start, cfg);
         let end = ler.end >= 1440 ? ler.end : normalize(ler.end, cfg);
         if (end <= start) end += 1440;
-        items.push({ ...base, kind: "task", dur: end - start, explicitDur: true, doneAt: end, actual: [start, end], est: parseDuration(ts.slice(ler.raw.length)) });
+        items.push({ ...base, kind: "task", dur: end - start, explicitDur: true, doneAt: end, actual: [start, end], est: game ? null : parseDuration(ts.slice(ler.raw.length)) });
         return;
       }
       if (state === "done" && lr) {
         const start = normalize(lr.start, cfg);
         let end = normalize(lr.end, cfg);
         if (end <= start) end += 1440;
-        items.push({ ...base, kind: "task", dur: end - start, explicitDur: true, doneAt: end, actual: [start, end], est: parseDuration(ts.slice(lrRaw[0].length)) });
+        items.push({ ...base, kind: "task", dur: end - start, explicitDur: true, doneAt: end, actual: [start, end], est: game ? null : parseDuration(ts.slice(lrRaw[0].length)) });
         return;
       }
       const br = !ler && !lr && state === "done" && /^(\d{1,2})\s*(?:-|–|~|～|到|至)\s*(\d{1,2})(?![\d:：点a-zA-Z]|个?小时|分钟?)/.exec(ts);
@@ -400,7 +421,7 @@ export function parseJournal(content, cfg) {
         const start = normalize(+br[1] * 60, cfg);
         let end = normalize(+br[2] * 60, cfg);
         if (end <= start) end += 1440;
-        items.push({ ...base, kind: "task", dur: end - start, explicitDur: true, doneAt: end, actual: [start, end], est: parseDuration(ts.slice(br[0].length)) });
+        items.push({ ...base, kind: "task", dur: end - start, explicitDur: true, doneAt: end, actual: [start, end], est: game ? null : parseDuration(ts.slice(br[0].length)) });
         return;
       }
       if (state === "done" && (les || ls != null)) {
@@ -834,7 +855,7 @@ export function openTasks(content) {
 export const todoDone = (raw) => withLineCr(raw, (s) => s.replace(OPEN_TASK_RE, (x, a, k, rest) => `${a}${k === "[ ]" ? "[x]" : "DONE"} ${rest}`));
 
 export function planTemplate(today) {
-  const todayStr = typeof today?.format === "function" ? today.format("YYYY-MM-DD") : fmtDate(today || new Date(), "YYYY-MM-DD");
+  const todayStr = fmtDate(today || new Date(), "YYYY-MM-DD");
   const d4 = addDaysYmd(todayStr, 4);
   const d7 = addDaysYmd(todayStr, 7);
   return [

@@ -184,13 +184,18 @@ assert.equal(JSON.stringify(spanItems[0].aiSpan), JSON.stringify([1319, 1446]));
 assert.equal(spanItems[1].dur, 97, '06:42-08:19 跨 dayCutoff 分界也要算对（以前会得到负数）');
 assert.equal(spanItems[2].aiSpan, undefined, '没写区间的行没有 aiSpan');
 assert.equal(spanItems[2].dur, lateCfg.defaultDur);
-// applyWork：整段当 worked，不被 ⏱ 行拆成碎块，合计就是整段
+// applyWork：没有 ⏱ 时整段 aiSpan 当 worked；一旦挂有精确 ⏱ 子行，则以 ⏱ 的活动分段与总时长为准
 const spanCfg = {...lateCfg, workLog: {}};
+const fallbackSpanItems = parseJournal(['- TOREVIEW 🤖 21:59-00:06 排查箭头'].join('\n'), spanCfg);
+applyWork(fallbackSpanItems, spanCfg, '2026_11_20', 23 * 60 + 20, 0, {});
+assert.equal(JSON.stringify(fallbackSpanItems[0].worked), JSON.stringify([[1319, 1446]]), '无 ⏱ 子行时 worked 回退整段');
+assert.equal(fallbackSpanItems[0].spentToday, 127);
 const spanItems2 = parseJournal(['- TOREVIEW 🤖 21:59-00:06 排查箭头', '\t- ⏱ 21:59–22:10、22:30–22:40 · 共 21m'].join('\n'), spanCfg);
+assert.equal(spanItems2[0].aiSpan, undefined, '存在精确 ⏱ 子行时清除标题粗区间 aiSpan');
 applyWork(spanItems2, spanCfg, '2026_11_20', 23 * 60 + 20, 0, {});
-assert.equal(JSON.stringify(spanItems2[0].worked), JSON.stringify([[1319, 1446]]), 'worked 是整段');
-assert.equal(spanItems2[0].spentToday, 127);
-console.log('PASS 自动记的 🤖 区间按整段算时长与块（含跨分界）');
+assert.equal(JSON.stringify(spanItems2[0].worked), JSON.stringify([[1319, 1330], [1350, 1360]]), '存在 ⏱ 子行时按精确分段计入 worked');
+assert.equal(spanItems2[0].spentToday, 21);
+console.log('PASS 自动记的 🤖 区间有 ⏱ 取精确分段、无 ⏱ 回退整段（含跨分界）');
 
 // 自动记的 🤖 未完成任务在「没做完 / 接下来」列表的时长文案：不套默认 15m 预估，也不显示假的「99% · 剩 5m」
 const autoDurItems = parseJournal([

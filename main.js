@@ -1,4 +1,4 @@
-/* Nautilus Spiral 2.7.3 (public) — built from src/ by `npm run build` */
+/* Nautilus Spiral 2.7.4 (public) — built from src/ by `npm run build` */
 var __create = Object.create;
 var __defProp = Object.defineProperty;
 var __getOwnPropDesc = Object.getOwnPropertyDescriptor;
@@ -473,6 +473,7 @@ var ZH_MESSAGES = {
   "reviewView.human_tasks": "🧑 人工任务",
   "reviewView.human_vs_ai_leverage": "人机拆分与并行杠杆",
   "reviewView.journaled_main_manual_ai_log_tpl": "已入日记 {v0}%（主线 {v1}% {v2} · 手动 {v3}% {v4} · AI记入 {v5}% {v6}）· 未入日记 {v7}% {v8}",
+  "reviewView.main": "主线",
   "reviewView.main_planned_stalled_3d_tpl": "主线 {v0}/{v1} · 计划内 {v2}/{v3} · 卡壳 ≥3天 {v4} 件",
   "reviewView.mainline_fulfillment": "主线与计划兑现",
   "reviewView.mainline_plan_alignment": "🎯 主线与计划对齐",
@@ -601,7 +602,11 @@ var ZH_MESSAGES = {
   "settings.follow_obsidian_template_tpl": "跟随 Obsidian 模板（{v0}）",
   "settings.follows_obsidian_s_daily_notes_tpl": "按 Obsidian 的「日记」插件（或 Periodic Notes）的设置找；都没装就翻一遍库，认出日期命名的文件最多、最近还在写的那一处。现在认到：{v0}、{v1}（{v2}）",
   "settings.forgotten_timer_reminder_minutes": "忘了关计时的提醒（分钟）",
-  "settings.game_process_keywords": "游戏进程关键词",
+  "settings.game_auto_log": "自动写入日记",
+  "settings.game_auto_log_desc": "游戏结束后自动在当天日记追加一条「DONE 起止时间 🎮 游戏名」（仅写入今天/昨天且日记已存在，不回写历史日记，也不重复计入任务统计）",
+  "settings.game_auto_log_min": "最短写入时长（分钟）",
+  "settings.game_auto_log_min_desc": "短于此时长的启动或闪退不会写入日记，默认 5 分钟",
+  "settings.game_process_keywords": "非 Steam 游戏进程关键词",
   "settings.gaming_time_on_the_innermost": "螺旋最里面一圈的游戏时间",
   "settings.google_antigravity_session_logs": "Google Antigravity 会话日志",
   "settings.google_calendar": "Google 日历",
@@ -635,7 +640,7 @@ var ZH_MESSAGES = {
   "settings.open_guide_example": "打开示例与使用指南",
   "settings.open_setup_wizard": "打开引导弹窗",
   "settings.open_today_s_note_on": "启动时打开今天的日记",
-  "settings.optional_macos_only_checks_running": "可选（macOS / Windows 桌面端）：每分钟按进程关键词检测是否在玩，并在螺旋最里圈画细线；记在插件目录的 game-log.json",
+  "settings.optional_macos_only_checks_running": "可选（macOS / Windows 桌面端）：默认仅监听并读取 Steam 本地日志（gameprocess_log.txt，无进程轮询开销）并自动写入日记；非 Steam 游戏可在下方按需单独开启；记录保存在插件目录的 game-log.json",
   "settings.optional_paste_a_discord_channel": "可选：填入频道 Webhook 地址，把不用你回答的提醒（自动暂停、主线提醒）发到 Discord；地址存系统钥匙串，不进 data.json。留空 = 仅本机提醒",
   "settings.past_time_with_no_event": "已经过去、既没有事件和任务记录、也没有 Agent 会话的时间，在螺旋上画成斜纹，容量条第一行的悬停提示里写「有记录 / 没记录」各多少",
   "settings.pause_doing_after_idle_hours": "DOING 多久没动就暂停（小时）",
@@ -643,7 +648,7 @@ var ZH_MESSAGES = {
   "settings.place_events_from_google_calendar": "把 Google 日历里的事件当固定事件排进螺旋（只读，不改日历），和 macOS 日历可以同时开，同一件事只留一份。要用你自己在 Google Cloud 里建的 OAuth 客户端：新建项目 → 启用 Google Calendar API → 「凭据」里新建 OAuth 客户端 ID，应用类型选「桌面应用」→ 把客户端 ID 和密钥填到下面 → 点「连接」。申请的权限只有读日历；密钥和令牌存在系统钥匙串里，不写进插件的 data.json。",
   "settings.place_events_from_the_calendar": "把「日历」App 里的事件当固定事件排进螺旋（只读，不改日历）。第一次打开会在本机编译一个读日历的小助手（要有 Xcode 命令行工具），并弹出日历权限请求，选「允许」",
   "settings.plan_note": "计划笔记",
-  "settings.playing_counts_when_a_process": "进程路径里含以下任一关键词就算在玩；steamapps/common 会按游戏文件夹名分开记",
+  "settings.playing_counts_when_a_process": "进程名或路径包含以下任一关键词即计为在玩（Windows 优先走轻量 tasklist，仅关键词含路径分隔符时才查完整路径）",
   "settings.port_found_automatically_the_plugin_tpl": "{v0}（端口自动找；插件要在 DSH 里启用）",
   "settings.presets_only_set_your_default": "作息预设只是每天的默认起点、终点与换日分界；若当天实际起床/收工、事件、任务、番茄钟或 Agent / 游戏记录超出预设范围，螺旋圆盘会自动向外扩展整点以完整容纳，无需先改预设。点「+ 自定义…」可保存和管理个人预设，已有老配置不会被覆盖",
   "settings.primary_agent": "主力 Agent",
@@ -683,6 +688,10 @@ var ZH_MESSAGES = {
   "settings.status_bar": "状态栏",
   "settings.status_bar_timer_alerts": "状态栏计时提醒",
   "settings.status_sound_startup": "状态栏、音效与启动",
+  "settings.steam_dir": "自定义 Steam 目录",
+  "settings.steam_dir_desc": "留空则自动探测系统默认 Steam 路径；若装在其它盘或非默认位置，可填 Steam 根目录",
+  "settings.steam_status_found_tpl": "已检测到 Steam 日志：{v0}",
+  "settings.steam_status_not_found": "未自动检测到 Steam 目录；如需追踪 Steam 游戏，可在下方高级选项中手动填写路径",
   "settings.target_heading": "目标标题名称",
   "settings.task_scheduling": "任务排程",
   "settings.tasks_containing_any_of_these": "任务含以下任一文字时，按上方「重要 / 超出」颜色高亮；建议用 emoji、#标签或 [[双链]]，避免过短的普通词误匹配正文",
@@ -705,6 +714,8 @@ var ZH_MESSAGES = {
   "settings.today_s_review_in_the": "列表里的「📋 今日复盘」：这一天每件任务的预计和实际，逐件对照。只有做完、也记到了实际用时的才算进偏差",
   "settings.top_of_note_below_frontmatter": "日记开头（属性头下方）",
   "settings.track_gaming_time": "记录游戏时间",
+  "settings.track_non_steam_games": "追踪非 Steam 游戏",
+  "settings.track_non_steam_games_desc": "可选（默认关闭）：用于 Minecraft、独立启动器等非 Steam 游戏；开启后会定时扫描本机进程（闲时每 3 分钟、游戏中每 1 分钟）",
   "settings.ui_sounds": "界面音效",
   "settings.under_a_heading": "指定标题下方",
   "settings.update_available_banner_tpl": "发现新版本 v{v0}",
@@ -716,7 +727,7 @@ var ZH_MESSAGES = {
   "settings.vault_template_file": "指定库内文件",
   "settings.waiting_for_authorization_in_the": "等浏览器里授权…",
   "settings.what_to_do_when_today": "今天日记不存在时的处理方式；选「手动新建」时会等你建好后再读取/写入",
-  "settings.when_a_task_you_did": "你手动做的任务不再是 DOING 时，在它下面写一行「⏱ 14:05–14:40、15:10–15:32 · 共 57m」，和自动记的行同一种写法。实际用时就留在日记正文里，不只存在插件的计时记录里",
+  "settings.when_a_task_you_did": "你手动做的任务切到 DONE、PAUSED、SUSPENDED、FAILED 或 CANCELLED 时，在它下面自动写一行「⏱ 14:05–14:40、15:10–15:32 · 共 57m」（若 DONE 行本身已含完整单段起止时间则不重复写）。切回 TODO / WAITING 只在后台累计不打扰正文，实际用时长期留在日记里",
   "settings.when_events_split_a_task": "任务被事件隔开时每段至少这么长；不够切成两段的任务整块排，放不下就跳到下一个空档，后面的小任务往前补位。0 = 照旧切开填满",
   "settings.when_on_open_to_dos": "开启后，写在日记某条固定事件下方的未开始待办，不会排到该事件结束之前（默认关闭，适合把固定事件与待办分区写的习惯）",
   "settings.when_one_more_starts_the": "再开始一件时，把最早开始的那件改成 PAUSED，并发系统通知。交给 Agent 在做的不算：Agent Deck 记下的、下面挂着 🔗 的、自动对上了会话的任务，连同它所在的整块。0 = 不限",
@@ -1343,6 +1354,7 @@ var EN_MESSAGES = {
   "reviewView.human_tasks": "🧑 Human tasks",
   "reviewView.human_vs_ai_leverage": "Human vs AI leverage",
   "reviewView.journaled_main_manual_ai_log_tpl": "Journaled {v0}% (main {v1}% {v2} · manual {v3}% {v4} · AI-log {v5}% {v6}) · Unlinked {v7}% {v8}",
+  "reviewView.main": "Main",
   "reviewView.main_planned_stalled_3d_tpl": "Main {v0}/{v1} · planned {v2}/{v3} · stalled ≥3d: {v4}",
   "reviewView.mainline_fulfillment": "Mainline & fulfillment",
   "reviewView.mainline_plan_alignment": "🎯 Mainline & plan alignment",
@@ -1471,7 +1483,11 @@ var EN_MESSAGES = {
   "settings.follow_obsidian_template_tpl": "Follow Obsidian template ({v0})",
   "settings.follows_obsidian_s_daily_notes_tpl": "Follows Obsidian's Daily notes (or Periodic Notes) settings; if neither is installed it scans the vault for the commonest date-named pattern that is still being written. Now: {v0}, {v1} ({v2})",
   "settings.forgotten_timer_reminder_minutes": "Forgotten timer reminder (minutes)",
-  "settings.game_process_keywords": "Game process keywords",
+  "settings.game_auto_log": "Auto-log Steam sessions to daily note",
+  "settings.game_auto_log_desc": "Appends a 'DONE start-end 🎮 Game' line to the daily note after a Steam session ends (today/yesterday only, only when the note already exists, never double-counted as tasks)",
+  "settings.game_auto_log_min": "Minimum duration to log (minutes)",
+  "settings.game_auto_log_min_desc": "Short launches or crashes shorter than this won't be written to the daily note (default 5 min)",
+  "settings.game_process_keywords": "Non-Steam process keywords",
   "settings.gaming_time_on_the_innermost": "Gaming time on the innermost ring of the spiral",
   "settings.google_antigravity_session_logs": "Google Antigravity session logs",
   "settings.google_calendar": "Google Calendar",
@@ -1505,7 +1521,7 @@ var EN_MESSAGES = {
   "settings.open_guide_example": "Open guide & example note",
   "settings.open_setup_wizard": "Open setup wizard",
   "settings.open_today_s_note_on": "Open today's note on startup",
-  "settings.optional_macos_only_checks_running": "Optional (macOS / Windows desktop): checks running processes once a minute against your keywords and draws a thin line on the innermost ring; saved to game-log.json in the plugin folder",
+  "settings.optional_macos_only_checks_running": "Optional (macOS / Windows desktop): watches and reads Steam local logs (gameprocess_log.txt, zero process polling overhead by default) and auto-logs to your daily note; non-Steam tracking can be enabled below; saved to game-log.json in the plugin folder",
   "settings.optional_paste_a_discord_channel": "Optional: paste a Discord channel webhook URL to receive non-interactive reminders (auto-pause, mainline nudges); stored in your system keychain, never in data.json. Leave empty for local notifications only.",
   "settings.past_time_with_no_event": "Past time with no event, no task record and no agent session is hatched on the spiral, and the tooltip on the first capacity line says how much is recorded / unrecorded",
   "settings.pause_doing_after_idle_hours": "Pause DOING after idle (hours)",
@@ -1513,7 +1529,7 @@ var EN_MESSAGES = {
   "settings.place_events_from_google_calendar": "Place events from Google Calendar on the spiral as fixed events (read-only; your calendars are not changed). It can be on together with macOS Calendar; the same event is kept once. It uses an OAuth client you create yourself in Google Cloud: create a project → enable the Google Calendar API → under Credentials, create an OAuth client ID with application type Desktop app → enter the client ID and secret below → click Connect. The only permission requested is reading calendars; the secret and tokens are kept in the system keychain, not in the plugin's data.json.",
   "settings.place_events_from_the_calendar": "Place events from the Calendar app on the spiral as fixed events (read-only; your calendars are not changed). The first time, a small calendar helper is compiled on this Mac (needs the Xcode command line tools) and macOS asks for calendar access; choose Allow",
   "settings.plan_note": "Plan note",
-  "settings.playing_counts_when_a_process": "Playing counts when a process path contains any of these keywords; steamapps/common is recorded per game folder",
+  "settings.playing_counts_when_a_process": "Counts as playing when a process name or path contains any keyword (uses lightweight tasklist on Windows unless a keyword includes a path separator)",
   "settings.port_found_automatically_the_plugin_tpl": "{v0} (port found automatically; the plugin must be enabled in DSH)",
   "settings.presets_only_set_your_default": `Presets only set your default start, end, and day cutoff. If a day's actual start/end, events, tasks, Pomodoros, or Agent/gaming logs go beyond the preset range, the spiral automatically expands to full hours to fit them without needing to change your preset first. Click "+ Custom…" to save or manage your own presets (existing configs are never overwritten).`,
   "settings.primary_agent": "Primary agent",
@@ -1553,6 +1569,10 @@ var EN_MESSAGES = {
   "settings.status_bar": "Status bar",
   "settings.status_bar_timer_alerts": "Status bar timer alerts",
   "settings.status_sound_startup": "Status, sound & startup",
+  "settings.steam_dir": "Custom Steam directory",
+  "settings.steam_dir_desc": "Leave blank to auto-detect Steam; enter your Steam root folder if installed in a custom location",
+  "settings.steam_status_found_tpl": "Steam log detected: {v0}",
+  "settings.steam_status_not_found": "Steam directory not detected automatically; set a custom path below if Steam is installed elsewhere",
   "settings.target_heading": "Target heading",
   "settings.task_scheduling": "Task scheduling",
   "settings.tasks_containing_any_of_these": "Tasks containing any of these use the Important / overflow color above; prefer emoji, #tags, or [[links]] so short words don't match normal text",
@@ -1575,6 +1595,8 @@ var EN_MESSAGES = {
   "settings.today_s_review_in_the": `"📋 Today's review" in the list: estimate and actual for every task of the day, side by side. Only tasks that are done and have actual time recorded count toward the difference`,
   "settings.top_of_note_below_frontmatter": "Top of note (below frontmatter)",
   "settings.track_gaming_time": "Track gaming time",
+  "settings.track_non_steam_games": "Track non-Steam games",
+  "settings.track_non_steam_games_desc": "Optional (off by default): for Minecraft or standalone launchers; polls local processes when enabled (every 3 min idle, every 1 min while playing)",
   "settings.ui_sounds": "UI sounds",
   "settings.under_a_heading": "Under a heading",
   "settings.update_available_banner_tpl": "New version v{v0} available",
@@ -1586,7 +1608,7 @@ var EN_MESSAGES = {
   "settings.vault_template_file": "Vault template file",
   "settings.waiting_for_authorization_in_the": "Waiting for authorization in the browser…",
   "settings.what_to_do_when_today": "What to do when today's daily note is missing; Manual waits until you create it",
-  "settings.when_a_task_you_did": `When a task you did yourself stops being DOING, write a line under it, "⏱ 14:05–14:40, 15:10–15:32 · total 57m", in the same form as the automatic lines. Actual time then lives in the note itself, not only in the plugin's timing records`,
+  "settings.when_a_task_you_did": 'When a manual task moves to DONE, PAUSED, SUSPENDED, FAILED, or CANCELLED, write a line under it such as "⏱ 14:05–14:40, 15:10–15:32 · total 57m" (skipped if a DONE line already has the same single range). Returning to TODO/WAITING accumulates quietly without cluttering the note, so actual time lives permanently in Markdown',
   "settings.when_events_split_a_task": "When events split a task, each piece is at least this long. A task too short to split is placed whole; if it doesn't fit, it moves to the next gap and smaller tasks after it move up. 0 = split and fill as before",
   "settings.when_on_open_to_dos": "When on, open to-dos written below a fixed journal event won't be scheduled before that event ends (off by default, safe when events and to-dos live in separate sections)",
   "settings.when_one_more_starts_the": "When one more starts, the earliest started becomes PAUSED and you get a system notification. Work handed to agents doesn't count: tasks logged by Agent Deck, with a 🔗 under them, or auto-matched to a session, together with their whole block. 0 = no limit",
@@ -1831,7 +1853,7 @@ function initObsidianLocale(ob = OB) {
 initObsidianLocale(OB);
 
 // src/plugin/nautilus-spiral.js
-var OB27 = __toESM(require("obsidian"), 1);
+var OB29 = __toESM(require("obsidian"), 1);
 
 // src/core/hooks.js
 function createHookRegistry() {
@@ -1869,10 +1891,12 @@ var VIEW_TYPE = "nautilus-spiral";
 var REVIEW_VIEW_TYPE = "nautilus-spiral-review";
 var MAIN_MAX = 3;
 var AUTO_MARK = "🤖 ";
+var GAME_MARK = "🎮 ";
 var AI_IDLE = 5;
 var DSH_TOUCH = /* @__PURE__ */ new Set(["user/message", "assistant/message", "tool/call", "tool/result", "turn/started", "turn/completed"]);
 var AI_FRESH_DAYS = 14;
 var AI_STORE_V = 5;
+var GAME_LOG_V = 2;
 var AI_AGENTS = {
   claude: "Claude",
   codex: "Codex",
@@ -1942,7 +1966,7 @@ function createDefaults() {
     statusBar: true,
     pomoMinutes: 45,
     forgottenMinutes: 120,
-    clockToNote: false,
+    clockToNote: true,
     showMain: true,
     mainNudge: "15:00, 20:00",
     mainLog: {},
@@ -1954,8 +1978,12 @@ function createDefaults() {
     workLog: {},
     dayBounds: {},
     trackGames: false,
-    gameProcs: "steamapps/common",
+    trackNonSteamGames: false,
+    gameProcs: "",
     gameFrontApps: "",
+    gameAutoLog: true,
+    gameAutoLogMinMinutes: 5,
+    steamDir: "",
     openTodayOnStartup: true,
     autoCreateJournal: true,
     journalPolicy: { ...SPIRAL_DEFAULT_JOURNAL_POLICY },
@@ -2218,6 +2246,58 @@ function pastDayRenderSig({ computeSig, cfg, aiDay: aiDay2, gameDay, deckCount, 
   ]);
 }
 
+// src/core/tokens.js
+var LIST_RE = /^(\s*)(?:[-*+]|\d+[.)])\s+(.*)$/;
+var STAMP_RE = /^\*\*(\d{1,2})[:：](\d{2})\*\*\s*/;
+var CHECKBOX_RE = /^\[([ xX/-])\]\s*/;
+var BLOCK_ID_RE = /^\^[\w-]+\s*$/;
+var KEYWORD_RE = new RegExp(`^(${KW_ALT})\\s+`);
+var SHORT_KW_RE = new RegExp(`^(${KW_ALT})`, "i");
+var MAIN_KW_RE_SRC = `TODOFORAI|TODO4AI|TODO2AI|TODOTOAI|${KW_ALT}`;
+var MAIN_KW_RE = new RegExp(`^(TODOFORAI|TODO4AI|TODO2AI|TODOTOAI|${KW_ALT})`, "i");
+var MAIN_KW_FULL_RE = new RegExp(`^(TODOFORAI|TODO4AI|TODO2AI|TODOTOAI|${KW_ALT})\\s+`);
+var MAIN_KW_SPACE_I_RE = new RegExp(`^(${MAIN_KW_RE_SRC})[ \\t]+`, "i");
+var TODOS_HEAD_RE = /^\s*(?:[-*+]|\d+[.)])\s+(?:\*\*)?todos(?:\*\*)?\s*(?:[:：]|$)/i;
+var TODOS_KID_RE = /^(\s*(?:[-*+]|\d+[.)])\s+)(.*)$/;
+var TODOS_KW_RE = new RegExp(`^(?:${KW_ALT}|TODOFORAI|TODO4AI|TODO2AI|TODOTOAI)(?=\\s|$)`, "i");
+var PRIO_TAG_RE = /\[#([ABC])\](?!\s*[[(])/i;
+var PRIO_TAG_G_RE = /\[#([ABC])\](?!\s*[[(])/gi;
+var ATTACHED_PRIO_RE = /^([abcABC])(?=$|[\s:：]|[^\x00-\x7f])/;
+var FUZZY_PRIO_RE = /^(?:([aA])(?=$|[:：]|[^\x00-\x7f]|[ \t]+(?![ \tA-Za-z]))|([bBcC])(?=$|[\s:：]|[^\x00-\x7f]))/;
+var PRIO_LEAD_PART_RE = /^(?:\d{1,2}[:：]\d{2}(?:\s*[-–~～到至]\s*\d{1,2}[:：]\d{2})?|🤖)[ \t]+/;
+var GOAL_RE = /^🎯\s*(?:目标|Goal)\s*[:：]\s*(.*)$/iu;
+var isGoal = (s) => GOAL_RE.test(s);
+var isSubMark = (s) => /^🤖\s*(?:子代理|side chat)/.test(s);
+var isMarkText = (s) => /^(?:⏱|🔗|💬)/.test(s) || isSubMark(s) || isGoal(s);
+var indW = (l) => /^\s*/.exec(l)[0].replace(/\t/g, "    ").length;
+function inlineCodeRanges(line) {
+  const ranges = [];
+  const re = /(`+)([\s\S]*?)\1/g;
+  let m;
+  while (m = re.exec(line)) ranges.push([m.index, m.index + m[0].length]);
+  return ranges;
+}
+function inRanges(pos, end, ranges) {
+  for (const [a, b] of ranges) if (pos < b && end > a) return true;
+  return false;
+}
+var stripInlineCode = (s) => String(s || "").replace(/(`+)[\s\S]*?\1/g, (m) => " ".repeat(m.length));
+var trimSlash = (s) => String(s || "").trim().replace(/^\/+|\/+$/g, "");
+var inJournalDir = (path, folder, format = "") => {
+  if (folder) return path.startsWith(folder + "/");
+  const depth = (String(format || "").match(/\//g) || []).length;
+  return (String(path || "").match(/\//g) || []).length === depth;
+};
+var joinFolder = (folder, name) => folder ? `${folder}/${name}` : name;
+var splitLines = (text) => String(text ?? "").split(/\r?\n/);
+var stripCr = (line) => String(line ?? "").replace(/\r$/, "");
+function withLineCr(raw, fn) {
+  const s = String(raw ?? "");
+  const hasCr = s.endsWith("\r");
+  const out = fn(hasCr ? s.slice(0, -1) : s);
+  return hasCr && typeof out === "string" && !out.endsWith("\r") ? out + "\r" : out;
+}
+
 // src/core/path-utils.js
 var normPath = (p) => String(p || "").replace(/\\/g, "/");
 var pathBase = (p) => normPath(p).replace(/\/+$/, "").split("/").pop() || "";
@@ -2245,6 +2325,289 @@ function mergeChipValues(existing, incoming) {
 }
 var formatChipList = (items) => (items || []).map((x) => String(x || "").trim()).filter(Boolean).join(", ");
 
+// src/core/priority.js
+var isShortKwAllowed = (rawKw) => rawKw.length > 2 || rawKw === rawKw.toUpperCase();
+function prioShort(s, re) {
+  if (PRIO_TAG_RE.test(stripInlineCode(s))) return null;
+  const k = re.exec(s);
+  if (!k || !isShortKwAllowed(k[1])) return null;
+  const r = s.slice(k[0].length);
+  if (k[1].length > 2) {
+    const am = ATTACHED_PRIO_RE.exec(r);
+    if (am) return { kw: k[1].toUpperCase(), prio: am[1].toUpperCase(), rest: r.slice(am[0].length).replace(/^[\s:：]+/, ""), prioOffset: k[0].length, attached: true };
+  }
+  const sp = /^[ \t]+/.exec(r);
+  if (!sp) return null;
+  const fm = FUZZY_PRIO_RE.exec(r.slice(sp[0].length));
+  if (!fm) return null;
+  return { kw: k[1].toUpperCase(), prio: (fm[1] || fm[2]).toUpperCase(), rest: r.slice(sp[0].length + fm[0].length).replace(/^[\s:：]+/, ""), prioOffset: k[0].length + sp[0].length, attached: false };
+}
+function stripFuzzyPrioLead(s) {
+  if (PRIO_TAG_RE.test(stripInlineCode(s))) return null;
+  let lead = "", leadLen = 0;
+  for (let i = 0; i < 3; i++) {
+    const lm = PRIO_LEAD_PART_RE.exec(s.slice(leadLen));
+    if (!lm) break;
+    lead += lm[0];
+    leadLen += lm[0].length;
+  }
+  const m = FUZZY_PRIO_RE.exec(s.slice(leadLen));
+  if (!m) return null;
+  const prio = (m[1] || m[2]).toUpperCase();
+  const body = s.slice(leadLen + m[0].length).replace(/^[\s:：]+/, "");
+  return { prio, lead, body, rest: `${lead}[#${prio}]${body ? " " + body : ""}`, prioOffset: leadLen };
+}
+function placePrioAfterLead(prio, rest) {
+  let lead = "", off = 0;
+  for (let i = 0; i < 3; i++) {
+    const lm = PRIO_LEAD_PART_RE.exec(rest.slice(off));
+    if (!lm) break;
+    lead += lm[0];
+    off += lm[0].length;
+  }
+  const body = rest.slice(off).replace(/^\s+/, "");
+  return `${lead}[#${prio}]${body ? " " + body : ""}`;
+}
+function todosKidRest(rest) {
+  const s = rest.replace(STAMP_RE, "");
+  return !!s.trim() && !CHECKBOX_RE.test(s) && !TODOS_KW_RE.test(s) && !prioShort(s, MAIN_KW_RE) && !/^-{3,}\s*$/.test(s) && !isMarkText(s);
+}
+var withTodo = (l) => l.replace(/^(\s*(?:[-*+]|\d+[.)])\s+(?:\*\*\d{1,2}[:：]\d{2}\*\*\s*)?)/, "$1TODO ");
+function withTodos(lines) {
+  if (!lines.some((l) => TODOS_HEAD_RE.test(l))) return lines;
+  const out = lines.slice(), stack = [];
+  let inCode = false;
+  for (let i = 0; i < lines.length; i++) {
+    const l = lines[i];
+    if (/^\s*```/.test(l)) {
+      inCode = !inCode;
+      continue;
+    }
+    if (inCode || !l.trim()) continue;
+    const m = TODOS_KID_RE.exec(l);
+    if (!m) continue;
+    const w = indW(l);
+    while (stack.length && stack[stack.length - 1].w >= w) stack.pop();
+    if (stack.length && stack[stack.length - 1].head && todosKidRest(m[2])) out[i] = withTodo(l);
+    stack.push({ w, head: TODOS_HEAD_RE.test(l) });
+  }
+  return out;
+}
+function analyzePriorityLine(raw, inTodos = false) {
+  const m = /^(\s*(?:[-*+]|\d+[.)])\s+)(\*\*\d{1,2}[:：]\d{2}\*\*\s*)?(.*)$/.exec(stripCr(raw));
+  if (!m) return null;
+  const [, listPrefix, stamp = "", rest] = m;
+  if (/^-{3,}\s*$/.test(rest) || isMarkText(rest)) return null;
+  if (PRIO_TAG_RE.test(stripInlineCode(rest))) return null;
+  const head = `${listPrefix}${stamp}`, headLen = head.length;
+  const cb = CHECKBOX_RE.exec(rest);
+  if (cb) {
+    const afterCb = rest.slice(cb[0].length), cbBase = headLen + cb[0].length;
+    const ps2 = prioShort(afterCb, MAIN_KW_RE);
+    if (ps2) return { prio: ps2.prio, start: cbBase + ps2.prioOffset, end: cbBase + ps2.prioOffset + 1, attached: ps2.attached, expanded: `${head}${cb[0]}${ps2.kw} ${placePrioAfterLead(ps2.prio, ps2.rest)}` };
+    const kw2 = MAIN_KW_SPACE_I_RE.exec(afterCb);
+    if (kw2 && isShortKwAllowed(kw2[1])) {
+      const fp2 = stripFuzzyPrioLead(afterCb.slice(kw2[0].length));
+      if (fp2) {
+        const start = cbBase + kw2[0].length + fp2.prioOffset;
+        return { prio: fp2.prio, start, end: start + 1, attached: false, expanded: `${head}${cb[0]}${kw2[1].toUpperCase()} ${fp2.rest}` };
+      }
+    }
+    const fp = stripFuzzyPrioLead(afterCb);
+    if (fp) {
+      const start = cbBase + fp.prioOffset;
+      return { prio: fp.prio, start, end: start + 1, attached: false, expanded: `${head}${cb[0]}${fp.rest}` };
+    }
+    return null;
+  }
+  const ps = prioShort(rest, MAIN_KW_RE);
+  if (ps) return { prio: ps.prio, start: headLen + ps.prioOffset, end: headLen + ps.prioOffset + 1, attached: ps.attached, expanded: `${head}${ps.kw} ${placePrioAfterLead(ps.prio, ps.rest)}` };
+  const kw = MAIN_KW_SPACE_I_RE.exec(rest);
+  if (kw && isShortKwAllowed(kw[1])) {
+    const fp = stripFuzzyPrioLead(rest.slice(kw[0].length));
+    if (fp && fp.lead) {
+      const start = headLen + kw[0].length + fp.prioOffset;
+      return { prio: fp.prio, start, end: start + 1, attached: false, expanded: `${head}${kw[1].toUpperCase()} ${fp.rest}` };
+    }
+  }
+  if (inTodos && todosKidRest(rest)) {
+    const fp = stripFuzzyPrioLead(rest);
+    if (fp) {
+      const start = headLen + fp.prioOffset;
+      return { prio: fp.prio, start, end: start + 1, attached: false, expanded: `${head}${fp.rest}` };
+    }
+  }
+  return null;
+}
+function findFuzzyPrioInLine(lineText, inTodos = false) {
+  const a = analyzePriorityLine(lineText, inTodos);
+  return a ? { start: a.start, end: a.end, prio: a.prio, attached: a.attached } : null;
+}
+function expandPriorityLine(raw, inTodos = false) {
+  return withLineCr(raw, (s) => {
+    const m = /^(\s*(?:[-*+]|\d+[.)])\s+)(\*\*\d{1,2}[:：]\d{2}\*\*\s*)?(.*)$/.exec(s);
+    if (!m) return null;
+    const rest = m[3];
+    if (/^-{3,}\s*$/.test(rest) || isMarkText(rest)) return null;
+    if (PRIO_TAG_RE.test(stripInlineCode(rest))) {
+      const codeRanges = inlineCodeRanges(s);
+      const next = s.replace(PRIO_TAG_G_RE, (tag, p, off) => inRanges(off, off + tag.length, codeRanges) ? tag : `[#${p.toUpperCase()}]`);
+      return next !== s ? next : null;
+    }
+    const a = analyzePriorityLine(s, inTodos);
+    return a && a.expanded !== s ? a.expanded : null;
+  });
+}
+function findPriorityTokens(text) {
+  const tokens = [];
+  const str = String(text || "");
+  const len = str.length;
+  let pos = 0, lineNo = 0;
+  let inFrontmatter = false, fenceChar = "", fenceLen = 0;
+  const todoStack = [];
+  while (pos <= len) {
+    let nl = str.indexOf("\n", pos);
+    if (nl === -1) nl = len;
+    const rawEnd = nl > pos && str.charCodeAt(nl - 1) === 13 ? nl - 1 : nl;
+    const line = str.slice(pos, rawEnd);
+    if (lineNo === 0 && /^---\s*$/.test(line) && nl < len && /^(?:---|\.\.\.)\s*$/m.test(str.slice(nl + 1))) {
+      inFrontmatter = true;
+    } else if (inFrontmatter) {
+      if (/^(?:---|\.\.\.)\s*$/.test(line)) inFrontmatter = false;
+    } else {
+      const fm = /^\s*(`{3,}|~{3,})/.exec(line);
+      if (!fenceChar && fm && !(fm[1][0] === "`" && line.slice(fm[0].length).includes("`"))) {
+        fenceChar = fm[1][0];
+        fenceLen = fm[1].length;
+      } else if (fenceChar) {
+        if (new RegExp(`^\\s*${fenceChar}{${fenceLen},}\\s*$`).test(line)) {
+          fenceChar = "";
+          fenceLen = 0;
+        }
+      } else {
+        let inTodos = false;
+        const lm = TODOS_KID_RE.exec(line);
+        if (lm) {
+          const w = indW(line);
+          while (todoStack.length && todoStack[todoStack.length - 1].w >= w) todoStack.pop();
+          inTodos = !!(todoStack.length && todoStack[todoStack.length - 1].head);
+          todoStack.push({ w, head: TODOS_HEAD_RE.test(line) });
+        } else if (line.trim() && !BLOCK_ID_RE.test(line)) {
+          todoStack.length = 0;
+        }
+        const codeRanges = inlineCodeRanges(line);
+        let lineHasExplicit = false;
+        PRIO_TAG_G_RE.lastIndex = 0;
+        let tm;
+        while (tm = PRIO_TAG_G_RE.exec(line)) {
+          const s = tm.index, e = s + tm[0].length;
+          if (inRanges(s, e, codeRanges)) continue;
+          lineHasExplicit = true;
+          tokens.push({ line: lineNo, from: pos + s, to: pos + e, prio: tm[1].toUpperCase(), raw: tm[0], fuzzy: false, attached: false });
+        }
+        if (!lineHasExplicit) {
+          const fz = findFuzzyPrioInLine(line, inTodos);
+          if (fz && !inRanges(fz.start, fz.end, codeRanges)) {
+            tokens.push({ line: lineNo, from: pos + fz.start, to: pos + fz.end, prio: fz.prio, raw: line.slice(fz.start, fz.end), fuzzy: true, attached: !!fz.attached });
+          }
+        }
+      }
+    }
+    if (nl === len) break;
+    pos = nl + 1;
+    lineNo++;
+  }
+  return tokens;
+}
+function taskPriority(raw, inTodos = false) {
+  const clean = stripCr(raw);
+  const a = analyzePriorityLine(clean, inTodos);
+  if (a) return a.prio;
+  const m = PRIO_TAG_RE.exec(stripInlineCode(clean));
+  return m ? m[1].toUpperCase() : "";
+}
+function toPriority(raw, prio, bareTask = false) {
+  return withLineCr(raw, (clean) => {
+    const m = /^(\s*(?:[-*+]|\d+[.)])\s+)(.*)$/.exec(clean);
+    if (!m) return clean;
+    let [, head, rest] = m;
+    const st = STAMP_RE.exec(rest);
+    if (st) {
+      head += st[0];
+      rest = rest.slice(st[0].length);
+    }
+    const cb = CHECKBOX_RE.exec(rest);
+    if (cb) {
+      head += cb[0];
+      rest = rest.slice(cb[0].length);
+    }
+    const ps = prioShort(rest, MAIN_KW_RE);
+    if (ps) rest = `${ps.kw} [#${ps.prio}] ${ps.rest}`;
+    const kw = MAIN_KW_FULL_RE.exec(rest);
+    if (kw) {
+      head += kw[0];
+      rest = rest.slice(kw[0].length);
+    }
+    if (kw || cb || bareTask) {
+      for (let i = 0; i < 3; i++) {
+        const lm = PRIO_LEAD_PART_RE.exec(rest);
+        if (!lm) break;
+        head += lm[0];
+        rest = rest.slice(lm[0].length);
+      }
+      if (!PRIO_TAG_RE.test(stripInlineCode(rest))) {
+        const fp = stripFuzzyPrioLead(rest);
+        if (fp) rest = fp.rest;
+      }
+    }
+    const codeRanges = inlineCodeRanges(rest);
+    rest = rest.replace(PRIO_TAG_G_RE, (tag, _p, off) => inRanges(off, off + tag.length, codeRanges) ? tag : "").replace(/\s{2,}/g, " ").trimStart();
+    const target = ["A", "B", "C"].includes(String(prio || "").toUpperCase()) ? String(prio).toUpperCase() : "";
+    return target ? `${head}[#${target}]${rest ? " " + rest : ""}` : `${head}${rest}`;
+  });
+}
+var PRIO_MARKER_CACHE = /* @__PURE__ */ new Map();
+var escapeRegex = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+function compilePriorityMarkers(markersInput) {
+  const tokens = Array.isArray(markersInput) ? markersInput.map((x) => String(x || "").trim()).filter(Boolean) : splitList(markersInput);
+  const key = tokens.join("\0");
+  if (PRIO_MARKER_CACHE.has(key)) return PRIO_MARKER_CACHE.get(key);
+  const compiled = tokens.map((token) => {
+    const esc = escapeRegex(token);
+    const needsBoundary = /^[\x21-\x7e]+$/.test(token) || token.startsWith("#");
+    return needsBoundary ? {
+      token,
+      needsBoundary: true,
+      testRe: new RegExp(`(?:^|\\s)${esc}(?=$|\\s)`),
+      stripRe: new RegExp(`(^|\\s)${esc}(?=$|\\s)`, "g")
+    } : {
+      token,
+      needsBoundary: false,
+      testRe: null,
+      stripRe: new RegExp(esc, "g")
+    };
+  });
+  if (PRIO_MARKER_CACHE.size >= 32) {
+    const oldest = PRIO_MARKER_CACHE.keys().next().value;
+    if (oldest !== void 0) PRIO_MARKER_CACHE.delete(oldest);
+  }
+  PRIO_MARKER_CACHE.set(key, compiled);
+  return compiled;
+}
+function hasPriorityMarker(text, compiledMarkers) {
+  const s = String(text || "");
+  if (!s || !compiledMarkers?.length) return false;
+  return compiledMarkers.some((m) => m.testRe ? m.testRe.test(s) : s.includes(m.token));
+}
+function stripPriorityMarkers(text, compiledMarkers) {
+  let out = String(text || "");
+  if (!out || !compiledMarkers?.length) return out;
+  for (const m of compiledMarkers) {
+    out = m.needsBoundary ? out.replace(m.stripRe, "$1") : out.replace(m.stripRe, "");
+  }
+  return out.replace(/\s+/g, " ").trim();
+}
+
 // src/core/time.js
 var pad = (n) => String(n).padStart(2, "0");
 function currentClockHHMM(nowDate = /* @__PURE__ */ new Date()) {
@@ -2270,7 +2633,7 @@ var elapsedText = (ms) => {
 };
 var FMT_TOKEN_RE = /\[[^\]]*\]|YYYY|YY|MM|M|DD|D/g;
 function fmtDate(d, fmt) {
-  if (d && typeof d.format === "function") return d.format(fmt);
+  if (d && !(d instanceof Date) && typeof d.format === "function") return d.format(fmt);
   const dt = d instanceof Date ? d : new Date(d);
   const map = {
     YYYY: dt.getFullYear(),
@@ -2639,526 +3002,6 @@ function resolveBoundInput(kind, rawValue, s1, cfg) {
   return { t: tVal };
 }
 
-// src/core/ai-core.js
-var fmtKey = (d, cfg) => cfg.format.replace("YYYY", d.getFullYear()).replace("MM", pad(d.getMonth() + 1)).replace("DD", pad(d.getDate()));
-function aiDay(ms, cfg) {
-  const cutoff = journalDayCutoff(cfg);
-  const d = new Date(ms - cutoff * 36e5);
-  const mid = new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
-  return { key: fmtKey(d, cfg), t: (ms - mid) / 6e4 };
-}
-var aiAgent = (x) => x && x.agent ? x.agent : "claude";
-var aiAgentName = (id, catalog = null) => AI_AGENTS[id] || catalog?.[id]?.short || catalog?.[id]?.name || String(id || "Claude");
-var aiAgentColor = (id, catalog = null) => AI_AGENT_COLORS[id] || catalog?.[id]?.color || "#6f86a8";
-var dayAgentKeys = (day) => {
-  if (!day) return [];
-  if (!day.by) return day.segs?.length ? ["claude"] : [];
-  const base = Object.keys(AI_AGENTS).filter((k) => day.by[k]);
-  const extra = Object.keys(day.by).filter((k) => !AI_AGENTS[k]).sort();
-  return [...base, ...extra];
-};
-var aiPrimary = (cfg) => cfg && AI_AGENTS[cfg.aiPrimary] ? cfg.aiPrimary : "claude";
-var aiOn = (cfg) => Object.keys(AI_AGENTS).filter((k) => !(cfg && cfg.aiAgents) || cfg.aiAgents[k] !== false || k === aiPrimary(cfg));
-var aiWhere = (x, catalog = null) => {
-  const a = aiAgent(x), app = x.app || "";
-  if (a === "claude") return app === "cli" ? t("ai.terminal") : t("ai.claude_desktop");
-  if (a === "codex") return /desktop/i.test(app) ? t("ai.codex_desktop") : /tui|cli|exec/i.test(app) ? t("ai.codex_terminal") : "Codex";
-  if (a === "dsh") return "DeepSeek Harness";
-  if (a === "antigravity") return "Antigravity";
-  return aiAgentName(a, catalog);
-};
-function aiPick(day, cfg) {
-  if (!day) return null;
-  if (day._fromDeck) return day;
-  const on = new Set(aiOn(cfg));
-  const by = day.by || { claude: { wall: day.wall, agent: day.agent, out: day.out, segs: day.segs } };
-  const keep = Object.keys(by).filter((k) => on.has(k));
-  if (keep.length === Object.keys(by).length) return day;
-  if (!keep.length) return null;
-  const list = (day.list || []).filter((x) => on.has(aiAgent(x)));
-  const segs = unionSegs(keep.flatMap((k) => by[k].segs.map(([a, b]) => [a, b])));
-  const sum = (f) => keep.every((k) => by[k][f] != null) ? keep.reduce((n, k) => n + by[k][f], 0) : day[f];
-  const proj = {};
-  for (const [name, p] of Object.entries(day.proj || {})) {
-    const agents = Object.fromEntries(Object.entries(p.agents || {}).filter(([k]) => on.has(k)));
-    const min = Object.values(agents).reduce((n, m) => n + m, 0), out = list.filter((x) => x.dir === name).reduce((n, x) => n + x.out, 0);
-    if (min || out) proj[name] = { min, out, agents };
-  }
-  const models = {};
-  if (keep.every((k) => by[k].models)) for (const k of keep) for (const [m, v] of Object.entries(by[k].models)) models[m] = (models[m] || 0) + v;
-  return {
-    ...day,
-    by: Object.fromEntries(keep.map((k) => [k, by[k]])),
-    list,
-    segs,
-    proj,
-    sessions: list.length,
-    wall: Math.round(segs.reduce((n, [a, b]) => n + b - a, 0)),
-    agent: sum("agent"),
-    out: sum("out"),
-    calls: sum("calls"),
-    fresh: sum("fresh"),
-    cached: sum("cached"),
-    prompts: sum("prompts"),
-    models: keep.every((k) => by[k].models) ? models : day.models
-  };
-}
-function projectAiDay(raw, cfg) {
-  const day = aiPick(raw, cfg);
-  if (!day) return null;
-  const start = cfg.dayStart * 60;
-  const project = (segs) => (segs || []).flatMap(([a, b]) => {
-    const shifted = normalize(a, cfg);
-    if (shifted === a) return [[a, b]];
-    const split = Math.min(b, start);
-    return [...split < b ? [[split, b]] : [], [shifted, split + shifted - a]];
-  });
-  const entry = (row) => ({ ...row, segs: project(row.segs) });
-  return {
-    ...entry(day),
-    by: day.by && Object.fromEntries(Object.entries(day.by).map(([agent, row]) => [agent, entry(row)])),
-    list: (day.list || []).map(entry)
-  };
-}
-function aiJoin(a, b) {
-  if (!a || !b) return a || b || null;
-  const segs = unionSegs([...a.segs || [], ...b.segs || []].map(([x, y]) => [x, y]));
-  const proj = JSON.parse(JSON.stringify(a.proj || {}));
-  for (const [n, p] of Object.entries(b.proj || {})) {
-    const q = proj[n] || (proj[n] = { min: 0, out: 0 });
-    q.min += p.min || 0;
-    q.out += p.out || 0;
-    for (const [k, m] of Object.entries(p.agents || {})) (q.agents || (q.agents = {}))[k] = (q.agents[k] || 0) + m;
-  }
-  const models = { ...a.models || {} };
-  for (const [m, v] of Object.entries(b.models || {})) models[m] = (models[m] || 0) + v;
-  const add = (f) => (a[f] || 0) + (b[f] || 0), list = [...a.list || [], ...b.list || []];
-  return {
-    ...a,
-    by: { ...a.by || {}, ...b.by || {} },
-    list,
-    sessions: list.length,
-    segs,
-    wall: Math.round(segs.reduce((n, [x, y]) => n + y - x, 0)),
-    proj,
-    models,
-    agent: add("agent"),
-    out: add("out"),
-    fresh: add("fresh"),
-    cached: add("cached"),
-    calls: add("calls"),
-    prompts: add("prompts")
-  };
-}
-function aiProject(cwd, homeDir = "") {
-  if (!cwd) return "?";
-  const norm = normPath(cwd);
-  if (/\/WorkBuddy\/\d{4}-\d\d-\d\d/.test(norm)) return "WorkBuddy";
-  const p = norm.split("/.claude/worktrees/")[0].replace(/\/+$/, "");
-  const resolvedHome = homeDir || getHooks().getHomeDir?.() || "";
-  const home = normPath(resolvedHome).replace(/\/+$/, "");
-  return home && p === home ? "~" : pathBase(p) || p;
-}
-function aiIsPrompt(d) {
-  if (d.isMeta || d.isSidechain) return false;
-  const c = d.message && d.message.content;
-  const text = typeof c === "string" ? c : Array.isArray(c) && !c.some((b) => b.type === "tool_result") ? c.filter((b) => b.type === "text").map((b) => b.text).join("") : "";
-  return text.trim() && !/^\s*(<(command-|local-command|system-reminder|task-notification|ci-monitor)|\[Request interrupted)/.test(text) ? text.trim() : "";
-}
-function aiStep(name, input) {
-  const i = input || {}, n = String(name || "");
-  const cut = (x) => {
-    x = String(x || "").replace(/\s+/g, " ").trim();
-    return x.length > 36 ? x.slice(0, 35) + "…" : x;
-  };
-  if (/^(Bash|shell|local_shell_call|exec_command|shell_command)$/i.test(n)) return cut(i.description || (Array.isArray(i.command) ? i.command[i.command.length - 1] : i.command || i.cmd) || t("ai.running_a_command"));
-  if (/^(Edit|MultiEdit|NotebookEdit|apply_patch|str_replace_editor)$/i.test(n)) return cut(t("ai.editing_tpl", { v0: pathBase(i.file_path || i.notebook_path || i.path) || t("ai.a_file") }));
-  if (/^(Write|create_file)$/i.test(n)) return cut(t("ai.writing_tpl", { v0: pathBase(i.file_path || i.path) }));
-  if (/^(Read|view)$/i.test(n)) return cut(t("ai.reading_tpl", { v0: pathBase(i.file_path || i.path) }));
-  if (/^(Grep|Glob|search)$/i.test(n)) return cut(t("ai.searching_tpl", { v0: i.pattern || i.query || "" }));
-  if (/^(Agent|Task|subagent)$/i.test(n)) return cut(t("ai.delegating_tpl", { v0: i.description || "" }));
-  if (/^(WebSearch|web_search)$/i.test(n)) return cut(t("ai.searching_the_web_for_tpl", { v0: i.query || "" }));
-  if (/^(WebFetch|web_fetch)$/i.test(n)) return t("ai.reading_a_web_page");
-  if (n === "Skill") return cut(t("ai.using_skill_tpl", { v0: i.skill || "" }));
-  if (/^todo/i.test(n)) return t("ai.updating_to_dos");
-  return cut(n.startsWith("mcp__") ? n.split("__").pop() : n);
-}
-var todoOf = (pairs) => {
-  if (!pairs.length) return null;
-  const cur = (pairs.find(([st]) => st === "in_progress") || [])[1] || "";
-  return { done: pairs.filter(([st]) => st === "completed").length, total: pairs.length, cur: String(cur).replace(/\s+/g, " ").slice(0, 36) };
-};
-var fmtTok = (n) => n >= 1e6 ? (n / 1e6).toFixed(1) + "M" : n >= 1e3 ? Math.round(n / 1e3) + "k" : String(n);
-var tokUsed = (x) => x ? (x.out || 0) + (x.fresh || 0) : 0;
-function aiFor(segs, list, label = "") {
-  const words = /* @__PURE__ */ new Set([...label.toLowerCase().match(/[a-z0-9][a-z0-9.+-]{2,}/g) || []]);
-  for (const run2 of label.match(/\p{Script=Han}+/gu) || []) for (let i = 0; i + 1 < run2.length; i++) words.add(run2.slice(i, i + 2));
-  const out = [];
-  for (const x of list || []) {
-    let ov = 0;
-    for (const [a, b] of segs || []) for (const [c, d] of x.segs || []) ov += Math.max(0, Math.min(b, d) - Math.max(a, c));
-    if (ov < 2) continue;
-    const hay = `${x.title || ""} ${x.text || ""}`.toLowerCase();
-    let hit = 0;
-    for (const w of words) if (hay.includes(w)) hit++;
-    out.push({ ...x, overlap: Math.round(ov), related: words.size > 0 && hit >= Math.min(2, words.size) });
-  }
-  return out.sort((a, b) => b.related - a.related || b.overlap - a.overlap);
-}
-function aiSegmentSessions(list, agent, start, end) {
-  return (list || []).filter((x) => aiAgent(x) === agent).map((x) => ({
-    ...x,
-    overlap: unionMin((x.segs || []).map(([a, b]) => [Math.max(start, a), Math.min(end, b)]).filter(([a, b]) => b > a))
-  })).filter((x) => x.overlap > 0).sort((a, b) => b.overlap - a.overlap || (b.min || 0) - (a.min || 0));
-}
-function aiHoverSession(x, meta = {}, current = true) {
-  const clean = (v, max = 160) => String(v || "").replace(/```[\s\S]*?(?:```|$)/g, " ").replace(/\*\*/g, "").replace(/\[([^\]]+)\]\([^)]+\)/g, "$1").replace(/^\s*[-*+]\s+/gm, "").replace(/\s*\^[a-z0-9-]+\s*$/i, "").replace(/\s+/g, " ").trim().slice(0, max);
-  const m = current ? meta : {};
-  const rounds = Array.isArray(m.rounds) ? m.rounds : [];
-  const done = rounds.filter((r) => r.summary || r.doneAt && r.said).slice(-1)[0];
-  const todo = aiAgent(x) === "claude" && m.todo;
-  return {
-    title: clean(m.title || x.title || (x.text || "").split(" / ")[0] || x.dir, 400),
-    state: m.state || null,
-    progress: todo?.total ? t("ai.steps_tpl", { v0: todo.done, v1: todo.total, v2: todo.cur ? ` · ${clean(todo.cur, 70)}` : "" }) : m.turns > 0 ? t("ai.turn_tpl", { v0: m.turns }) : "",
-    step: clean(m.step, 100),
-    model: clean(m.model || x.model, 100),
-    cwd: m.cwd || x.cwd || "",
-    reply: current ? clean(done?.summary || done?.said || m.lastText, 100) : ""
-  };
-}
-
-// src/core/tokens.js
-var LIST_RE = /^(\s*)(?:[-*+]|\d+[.)])\s+(.*)$/;
-var STAMP_RE = /^\*\*(\d{1,2})[:：](\d{2})\*\*\s*/;
-var CHECKBOX_RE = /^\[([ xX/-])\]\s*/;
-var BLOCK_ID_RE = /^\^[\w-]+\s*$/;
-var KEYWORD_RE = new RegExp(`^(${KW_ALT})\\s+`);
-var SHORT_KW_RE = new RegExp(`^(${KW_ALT})`, "i");
-var MAIN_KW_RE_SRC = `TODOFORAI|TODO4AI|TODO2AI|TODOTOAI|${KW_ALT}`;
-var MAIN_KW_RE = new RegExp(`^(TODOFORAI|TODO4AI|TODO2AI|TODOTOAI|${KW_ALT})`, "i");
-var MAIN_KW_FULL_RE = new RegExp(`^(TODOFORAI|TODO4AI|TODO2AI|TODOTOAI|${KW_ALT})\\s+`);
-var MAIN_KW_SPACE_I_RE = new RegExp(`^(${MAIN_KW_RE_SRC})[ \\t]+`, "i");
-var TODOS_HEAD_RE = /^\s*(?:[-*+]|\d+[.)])\s+(?:\*\*)?todos(?:\*\*)?\s*(?:[:：]|$)/i;
-var TODOS_KID_RE = /^(\s*(?:[-*+]|\d+[.)])\s+)(.*)$/;
-var TODOS_KW_RE = new RegExp(`^(?:${KW_ALT}|TODOFORAI|TODO4AI|TODO2AI|TODOTOAI)(?=\\s|$)`, "i");
-var PRIO_TAG_RE = /\[#([ABC])\](?!\s*[[(])/i;
-var PRIO_TAG_G_RE = /\[#([ABC])\](?!\s*[[(])/gi;
-var ATTACHED_PRIO_RE = /^([abcABC])(?=$|[\s:：]|[^\x00-\x7f])/;
-var FUZZY_PRIO_RE = /^(?:([aA])(?=$|[:：]|[^\x00-\x7f]|[ \t]+(?![ \tA-Za-z]))|([bBcC])(?=$|[\s:：]|[^\x00-\x7f]))/;
-var PRIO_LEAD_PART_RE = /^(?:\d{1,2}[:：]\d{2}(?:\s*[-–~～到至]\s*\d{1,2}[:：]\d{2})?|🤖)[ \t]+/;
-var GOAL_RE = /^🎯\s*(?:目标|Goal)\s*[:：]\s*(.*)$/iu;
-var isGoal = (s) => GOAL_RE.test(s);
-var isSubMark = (s) => /^🤖\s*(?:子代理|side chat)/.test(s);
-var isMarkText = (s) => /^(?:⏱|🔗|💬)/.test(s) || isSubMark(s) || isGoal(s);
-var indW = (l) => /^\s*/.exec(l)[0].replace(/\t/g, "    ").length;
-function inlineCodeRanges(line) {
-  const ranges = [];
-  const re = /(`+)([\s\S]*?)\1/g;
-  let m;
-  while (m = re.exec(line)) ranges.push([m.index, m.index + m[0].length]);
-  return ranges;
-}
-function inRanges(pos, end, ranges) {
-  for (const [a, b] of ranges) if (pos < b && end > a) return true;
-  return false;
-}
-var stripInlineCode = (s) => String(s || "").replace(/(`+)[\s\S]*?\1/g, (m) => " ".repeat(m.length));
-var trimSlash = (s) => String(s || "").trim().replace(/^\/+|\/+$/g, "");
-var inJournalDir = (path, folder) => folder ? path.startsWith(folder + "/") : !path.includes("/");
-var joinFolder = (folder, name) => folder ? `${folder}/${name}` : name;
-var splitLines = (text) => String(text ?? "").split(/\r?\n/);
-var stripCr = (line) => String(line ?? "").replace(/\r$/, "");
-function withLineCr(raw, fn) {
-  const s = String(raw ?? "");
-  const hasCr = s.endsWith("\r");
-  const out = fn(hasCr ? s.slice(0, -1) : s);
-  return hasCr && typeof out === "string" && !out.endsWith("\r") ? out + "\r" : out;
-}
-
-// src/core/priority.js
-var isShortKwAllowed = (rawKw) => rawKw.length > 2 || rawKw === rawKw.toUpperCase();
-function prioShort(s, re) {
-  if (PRIO_TAG_RE.test(stripInlineCode(s))) return null;
-  const k = re.exec(s);
-  if (!k || !isShortKwAllowed(k[1])) return null;
-  const r = s.slice(k[0].length);
-  if (k[1].length > 2) {
-    const am = ATTACHED_PRIO_RE.exec(r);
-    if (am) return { kw: k[1].toUpperCase(), prio: am[1].toUpperCase(), rest: r.slice(am[0].length).replace(/^[\s:：]+/, ""), prioOffset: k[0].length, attached: true };
-  }
-  const sp = /^[ \t]+/.exec(r);
-  if (!sp) return null;
-  const fm = FUZZY_PRIO_RE.exec(r.slice(sp[0].length));
-  if (!fm) return null;
-  return { kw: k[1].toUpperCase(), prio: (fm[1] || fm[2]).toUpperCase(), rest: r.slice(sp[0].length + fm[0].length).replace(/^[\s:：]+/, ""), prioOffset: k[0].length + sp[0].length, attached: false };
-}
-function stripFuzzyPrioLead(s) {
-  if (PRIO_TAG_RE.test(stripInlineCode(s))) return null;
-  let lead = "", leadLen = 0;
-  for (let i = 0; i < 3; i++) {
-    const lm = PRIO_LEAD_PART_RE.exec(s.slice(leadLen));
-    if (!lm) break;
-    lead += lm[0];
-    leadLen += lm[0].length;
-  }
-  const m = FUZZY_PRIO_RE.exec(s.slice(leadLen));
-  if (!m) return null;
-  const prio = (m[1] || m[2]).toUpperCase();
-  const body = s.slice(leadLen + m[0].length).replace(/^[\s:：]+/, "");
-  return { prio, lead, body, rest: `${lead}[#${prio}]${body ? " " + body : ""}`, prioOffset: leadLen };
-}
-function placePrioAfterLead(prio, rest) {
-  let lead = "", off = 0;
-  for (let i = 0; i < 3; i++) {
-    const lm = PRIO_LEAD_PART_RE.exec(rest.slice(off));
-    if (!lm) break;
-    lead += lm[0];
-    off += lm[0].length;
-  }
-  const body = rest.slice(off).replace(/^\s+/, "");
-  return `${lead}[#${prio}]${body ? " " + body : ""}`;
-}
-function todosKidRest(rest) {
-  const s = rest.replace(STAMP_RE, "");
-  return !!s.trim() && !CHECKBOX_RE.test(s) && !TODOS_KW_RE.test(s) && !prioShort(s, MAIN_KW_RE) && !/^-{3,}\s*$/.test(s) && !isMarkText(s);
-}
-var withTodo = (l) => l.replace(/^(\s*(?:[-*+]|\d+[.)])\s+(?:\*\*\d{1,2}[:：]\d{2}\*\*\s*)?)/, "$1TODO ");
-function withTodos(lines) {
-  if (!lines.some((l) => TODOS_HEAD_RE.test(l))) return lines;
-  const out = lines.slice(), stack = [];
-  let inCode = false;
-  for (let i = 0; i < lines.length; i++) {
-    const l = lines[i];
-    if (/^\s*```/.test(l)) {
-      inCode = !inCode;
-      continue;
-    }
-    if (inCode || !l.trim()) continue;
-    const m = TODOS_KID_RE.exec(l);
-    if (!m) continue;
-    const w = indW(l);
-    while (stack.length && stack[stack.length - 1].w >= w) stack.pop();
-    if (stack.length && stack[stack.length - 1].head && todosKidRest(m[2])) out[i] = withTodo(l);
-    stack.push({ w, head: TODOS_HEAD_RE.test(l) });
-  }
-  return out;
-}
-function analyzePriorityLine(raw, inTodos = false) {
-  const m = /^(\s*(?:[-*+]|\d+[.)])\s+)(\*\*\d{1,2}[:：]\d{2}\*\*\s*)?(.*)$/.exec(stripCr(raw));
-  if (!m) return null;
-  const [, listPrefix, stamp = "", rest] = m;
-  if (/^-{3,}\s*$/.test(rest) || isMarkText(rest)) return null;
-  if (PRIO_TAG_RE.test(stripInlineCode(rest))) return null;
-  const head = `${listPrefix}${stamp}`, headLen = head.length;
-  const cb = CHECKBOX_RE.exec(rest);
-  if (cb) {
-    const afterCb = rest.slice(cb[0].length), cbBase = headLen + cb[0].length;
-    const ps2 = prioShort(afterCb, MAIN_KW_RE);
-    if (ps2) return { prio: ps2.prio, start: cbBase + ps2.prioOffset, end: cbBase + ps2.prioOffset + 1, attached: ps2.attached, expanded: `${head}${cb[0]}${ps2.kw} ${placePrioAfterLead(ps2.prio, ps2.rest)}` };
-    const kw2 = MAIN_KW_SPACE_I_RE.exec(afterCb);
-    if (kw2 && isShortKwAllowed(kw2[1])) {
-      const fp2 = stripFuzzyPrioLead(afterCb.slice(kw2[0].length));
-      if (fp2) {
-        const start = cbBase + kw2[0].length + fp2.prioOffset;
-        return { prio: fp2.prio, start, end: start + 1, attached: false, expanded: `${head}${cb[0]}${kw2[1].toUpperCase()} ${fp2.rest}` };
-      }
-    }
-    const fp = stripFuzzyPrioLead(afterCb);
-    if (fp) {
-      const start = cbBase + fp.prioOffset;
-      return { prio: fp.prio, start, end: start + 1, attached: false, expanded: `${head}${cb[0]}${fp.rest}` };
-    }
-    return null;
-  }
-  const ps = prioShort(rest, MAIN_KW_RE);
-  if (ps) return { prio: ps.prio, start: headLen + ps.prioOffset, end: headLen + ps.prioOffset + 1, attached: ps.attached, expanded: `${head}${ps.kw} ${placePrioAfterLead(ps.prio, ps.rest)}` };
-  const kw = MAIN_KW_SPACE_I_RE.exec(rest);
-  if (kw && isShortKwAllowed(kw[1])) {
-    const fp = stripFuzzyPrioLead(rest.slice(kw[0].length));
-    if (fp && fp.lead) {
-      const start = headLen + kw[0].length + fp.prioOffset;
-      return { prio: fp.prio, start, end: start + 1, attached: false, expanded: `${head}${kw[1].toUpperCase()} ${fp.rest}` };
-    }
-  }
-  if (inTodos && todosKidRest(rest)) {
-    const fp = stripFuzzyPrioLead(rest);
-    if (fp) {
-      const start = headLen + fp.prioOffset;
-      return { prio: fp.prio, start, end: start + 1, attached: false, expanded: `${head}${fp.rest}` };
-    }
-  }
-  return null;
-}
-function findFuzzyPrioInLine(lineText, inTodos = false) {
-  const a = analyzePriorityLine(lineText, inTodos);
-  return a ? { start: a.start, end: a.end, prio: a.prio, attached: a.attached } : null;
-}
-function expandPriorityLine(raw, inTodos = false) {
-  return withLineCr(raw, (s) => {
-    const m = /^(\s*(?:[-*+]|\d+[.)])\s+)(\*\*\d{1,2}[:：]\d{2}\*\*\s*)?(.*)$/.exec(s);
-    if (!m) return null;
-    const rest = m[3];
-    if (/^-{3,}\s*$/.test(rest) || isMarkText(rest)) return null;
-    if (PRIO_TAG_RE.test(stripInlineCode(rest))) {
-      const codeRanges = inlineCodeRanges(s);
-      const next = s.replace(PRIO_TAG_G_RE, (tag, p, off) => inRanges(off, off + tag.length, codeRanges) ? tag : `[#${p.toUpperCase()}]`);
-      return next !== s ? next : null;
-    }
-    const a = analyzePriorityLine(s, inTodos);
-    return a && a.expanded !== s ? a.expanded : null;
-  });
-}
-function findPriorityTokens(text) {
-  const tokens = [];
-  const str = String(text || "");
-  const len = str.length;
-  let pos = 0, lineNo = 0;
-  let inFrontmatter = false, fenceChar = "", fenceLen = 0;
-  const todoStack = [];
-  while (pos <= len) {
-    let nl = str.indexOf("\n", pos);
-    if (nl === -1) nl = len;
-    const rawEnd = nl > pos && str.charCodeAt(nl - 1) === 13 ? nl - 1 : nl;
-    const line = str.slice(pos, rawEnd);
-    if (lineNo === 0 && /^---\s*$/.test(line) && nl < len && /^(?:---|\.\.\.)\s*$/m.test(str.slice(nl + 1))) {
-      inFrontmatter = true;
-    } else if (inFrontmatter) {
-      if (/^(?:---|\.\.\.)\s*$/.test(line)) inFrontmatter = false;
-    } else {
-      const fm = /^\s*(`{3,}|~{3,})/.exec(line);
-      if (!fenceChar && fm && !(fm[1][0] === "`" && line.slice(fm[0].length).includes("`"))) {
-        fenceChar = fm[1][0];
-        fenceLen = fm[1].length;
-      } else if (fenceChar) {
-        if (new RegExp(`^\\s*${fenceChar}{${fenceLen},}\\s*$`).test(line)) {
-          fenceChar = "";
-          fenceLen = 0;
-        }
-      } else {
-        let inTodos = false;
-        const lm = TODOS_KID_RE.exec(line);
-        if (lm) {
-          const w = indW(line);
-          while (todoStack.length && todoStack[todoStack.length - 1].w >= w) todoStack.pop();
-          inTodos = !!(todoStack.length && todoStack[todoStack.length - 1].head);
-          todoStack.push({ w, head: TODOS_HEAD_RE.test(line) });
-        } else if (line.trim() && !BLOCK_ID_RE.test(line)) {
-          todoStack.length = 0;
-        }
-        const codeRanges = inlineCodeRanges(line);
-        let lineHasExplicit = false;
-        PRIO_TAG_G_RE.lastIndex = 0;
-        let tm;
-        while (tm = PRIO_TAG_G_RE.exec(line)) {
-          const s = tm.index, e = s + tm[0].length;
-          if (inRanges(s, e, codeRanges)) continue;
-          lineHasExplicit = true;
-          tokens.push({ line: lineNo, from: pos + s, to: pos + e, prio: tm[1].toUpperCase(), raw: tm[0], fuzzy: false, attached: false });
-        }
-        if (!lineHasExplicit) {
-          const fz = findFuzzyPrioInLine(line, inTodos);
-          if (fz && !inRanges(fz.start, fz.end, codeRanges)) {
-            tokens.push({ line: lineNo, from: pos + fz.start, to: pos + fz.end, prio: fz.prio, raw: line.slice(fz.start, fz.end), fuzzy: true, attached: !!fz.attached });
-          }
-        }
-      }
-    }
-    if (nl === len) break;
-    pos = nl + 1;
-    lineNo++;
-  }
-  return tokens;
-}
-function taskPriority(raw, inTodos = false) {
-  const clean = stripCr(raw);
-  const a = analyzePriorityLine(clean, inTodos);
-  if (a) return a.prio;
-  const m = PRIO_TAG_RE.exec(stripInlineCode(clean));
-  return m ? m[1].toUpperCase() : "";
-}
-function toPriority(raw, prio, bareTask = false) {
-  return withLineCr(raw, (clean) => {
-    const m = /^(\s*(?:[-*+]|\d+[.)])\s+)(.*)$/.exec(clean);
-    if (!m) return clean;
-    let [, head, rest] = m;
-    const st = STAMP_RE.exec(rest);
-    if (st) {
-      head += st[0];
-      rest = rest.slice(st[0].length);
-    }
-    const cb = CHECKBOX_RE.exec(rest);
-    if (cb) {
-      head += cb[0];
-      rest = rest.slice(cb[0].length);
-    }
-    const ps = prioShort(rest, MAIN_KW_RE);
-    if (ps) rest = `${ps.kw} [#${ps.prio}] ${ps.rest}`;
-    const kw = MAIN_KW_FULL_RE.exec(rest);
-    if (kw) {
-      head += kw[0];
-      rest = rest.slice(kw[0].length);
-    }
-    if (kw || cb || bareTask) {
-      for (let i = 0; i < 3; i++) {
-        const lm = PRIO_LEAD_PART_RE.exec(rest);
-        if (!lm) break;
-        head += lm[0];
-        rest = rest.slice(lm[0].length);
-      }
-      if (!PRIO_TAG_RE.test(stripInlineCode(rest))) {
-        const fp = stripFuzzyPrioLead(rest);
-        if (fp) rest = fp.rest;
-      }
-    }
-    const codeRanges = inlineCodeRanges(rest);
-    rest = rest.replace(PRIO_TAG_G_RE, (tag, _p, off) => inRanges(off, off + tag.length, codeRanges) ? tag : "").replace(/\s{2,}/g, " ").trimStart();
-    const target = ["A", "B", "C"].includes(String(prio || "").toUpperCase()) ? String(prio).toUpperCase() : "";
-    return target ? `${head}[#${target}]${rest ? " " + rest : ""}` : `${head}${rest}`;
-  });
-}
-var PRIO_MARKER_CACHE = /* @__PURE__ */ new Map();
-var escapeRegex = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-function compilePriorityMarkers(markersInput) {
-  const tokens = Array.isArray(markersInput) ? markersInput.map((x) => String(x || "").trim()).filter(Boolean) : splitList(markersInput);
-  const key = tokens.join("\0");
-  if (PRIO_MARKER_CACHE.has(key)) return PRIO_MARKER_CACHE.get(key);
-  const compiled = tokens.map((token) => {
-    const esc = escapeRegex(token);
-    const needsBoundary = /^[\x21-\x7e]+$/.test(token) || token.startsWith("#");
-    return needsBoundary ? {
-      token,
-      needsBoundary: true,
-      testRe: new RegExp(`(?:^|\\s)${esc}(?=$|\\s)`),
-      stripRe: new RegExp(`(^|\\s)${esc}(?=$|\\s)`, "g")
-    } : {
-      token,
-      needsBoundary: false,
-      testRe: null,
-      stripRe: new RegExp(esc, "g")
-    };
-  });
-  if (PRIO_MARKER_CACHE.size >= 32) {
-    const oldest = PRIO_MARKER_CACHE.keys().next().value;
-    if (oldest !== void 0) PRIO_MARKER_CACHE.delete(oldest);
-  }
-  PRIO_MARKER_CACHE.set(key, compiled);
-  return compiled;
-}
-function hasPriorityMarker(text, compiledMarkers) {
-  const s = String(text || "");
-  if (!s || !compiledMarkers?.length) return false;
-  return compiledMarkers.some((m) => m.testRe ? m.testRe.test(s) : s.includes(m.token));
-}
-function stripPriorityMarkers(text, compiledMarkers) {
-  let out = String(text || "");
-  if (!out || !compiledMarkers?.length) return out;
-  for (const m of compiledMarkers) {
-    out = m.needsBoundary ? out.replace(m.stripRe, "$1") : out.replace(m.stripRe, "");
-  }
-  return out.replace(/\s+/g, " ").trim();
-}
-
 // src/core/journal.js
 var LINK_LINE_RE = /^\s*[-*+]\s+🔗/;
 var SID_RE = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/;
@@ -3203,7 +3046,7 @@ var isReviewItem = (item) => getHooks().extraReviewParser?.(item) || false;
 function taskStatus(item, deckState = null) {
   if (!item) return null;
   if (item.cal && item.cal.color) return null;
-  if (item.kind === "task" && item.state === "done" && isReviewItem(item)) return null;
+  if (item.kind === "task" && item.state === "done" && (isReviewItem(item) || item.game)) return null;
   const kw = item.kw ? KW_STATUS[String(item.kw).toUpperCase()] || null : null;
   const live = deckState ? DECK_STATE_STATUS[deckState] || null : null;
   if (live && item.state === "open" && (!kw || kw === "doing" || kw === "delegated" || kw === "todo")) return live;
@@ -3411,6 +3254,7 @@ function parseJournal(content, cfg) {
   const items = [];
   const lines = withTodos(splitLines(content));
   const anc = [];
+  let droppedIndent = null;
   let inCode = false;
   const lineFilters = (getHooks().journalLineSkip || []).map((fn) => fn());
   lines.forEach((raw, line) => {
@@ -3421,23 +3265,44 @@ function parseJournal(content, cfg) {
     if (inCode) return;
     const lm = LIST_RE.exec(raw);
     if (!lm) {
-      if (raw.trim() && !BLOCK_ID_RE.test(raw)) anc.length = 0;
+      if (raw.trim() && !BLOCK_ID_RE.test(raw)) {
+        anc.length = 0;
+        droppedIndent = null;
+      }
       return;
     }
     let s = lm[2];
     const indent = lm[1].replace(/\t/g, "    ").length;
+    if (droppedIndent != null && indent <= droppedIndent) droppedIndent = null;
     for (const shouldSkip of lineFilters) {
       if (shouldSkip(s, indent)) return;
     }
     if (s.startsWith("🔗") || s.startsWith("💬") || s.startsWith("📋") || s.startsWith("❓") || isSubMark(s) || isGoal(s)) return;
     if (s.startsWith("⏱")) {
+      if (droppedIndent != null && indent > droppedIndent) return;
       const c = parseClock(s, cfg);
       if (c) {
         for (let j = items.length - 1; j >= 0; j--) if (items[j].indent < indent) {
-          if (items[j].kind === "task" || items[j].kind === "event") {
-            items[j].clock = items[j].clock ? mergeClockEntries(items[j].clock, c) : c;
-            if (!c.isAgent) items[j].hasManualClock = true;
-            if (items[j].kind === "task" && items[j].state === "done" && items[j].est == null && items[j].explicitDur && !items[j].actual) items[j].est = items[j].dur;
+          const owner = items[j];
+          if (owner.kind === "task" || owner.kind === "event") {
+            owner.clock = owner.clock ? mergeClockEntries(owner.clock, c) : c;
+            if (!c.isAgent) owner.hasManualClock = true;
+            if (owner.kind === "task" && owner.state === "done" && owner.est == null && owner.explicitDur && !owner.actual) owner.est = owner.dur;
+            if (owner.kind === "task" && owner.clock?.segs?.length && (owner.auto || !/←\s*\S+\s*$/.test(owner.label))) {
+              const clockMin = Math.max(1, owner.clock.total != null ? owner.clock.total : Math.round(unionMin(owner.clock.segs)));
+              if (owner.actual || owner._clockOverrodeActual) {
+                delete owner.actual;
+                owner._clockOverrodeActual = true;
+                owner.explicitDur = false;
+                owner.dur = clockMin;
+                owner.doneAt = owner.clock.segs.at(-1)[1];
+              }
+              if (owner.aiSpan || owner._clockOverrodeAiSpan) {
+                delete owner.aiSpan;
+                owner._clockOverrodeAiSpan = true;
+                if (!owner.explicitDur) owner.dur = clockMin;
+              }
+            }
           }
           break;
         }
@@ -3459,6 +3324,7 @@ function parseJournal(content, cfg) {
     labelPreview = stripPriorityMarkers(labelPreview, prioMatchers);
     labelPreview = cleanLabel(labelPreview) || s.trim();
     const auto = state !== "none" && /^(?:\[#[ABC]\]\s*)*🤖/i.test(s);
+    const game = state !== "none" && labelPreview.startsWith(GAME_MARK.trim());
     const selfOverride = state !== "none" && KW_STATUS[kwName] !== "todo" ? { line, label: labelPreview, state, kw: kwName, doing, suspended, paused, agentKw } : null;
     const inherited = stepAnc(anc, indent, selfOverride);
     let inheritedFrom = null, inheritedLabel = null;
@@ -3472,10 +3338,13 @@ function parseJournal(content, cfg) {
       inheritedFrom = inherited.line;
       inheritedLabel = inherited.label;
     }
-    if (state === "drop") return;
+    if (state === "drop") {
+      droppedIndent = indent;
+      return;
+    }
     const progress = state === "open" ? parseProgress(ps) : null;
     const label = labelPreview;
-    const base = { line, indent, label, state, kw: kwName, doing: !!doing, suspended, paused, agentKw, progress, prio: hasPriorityMarker(ps, prioMatchers), ...p.prio ? { priority: p.prio } : {}, stamp, ...auto ? { auto: true } : {}, ...inheritedFrom != null ? { inheritedFrom, inheritedLabel } : {} };
+    const base = { line, indent, label, state, kw: kwName, doing: !!doing, suspended, paused, agentKw, progress, prio: hasPriorityMarker(ps, prioMatchers), ...p.prio ? { priority: p.prio } : {}, stamp, ...auto ? { auto: true } : {}, ...game ? { game: true } : {}, ...inheritedFrom != null ? { inheritedFrom, inheritedLabel } : {} };
     if (state !== "none") {
       const ts = stripLinkUrls(s.replace(/^(?:🤖\s*|\[#[ABC]\]\s*)+/i, ""));
       const erHead = parseEnglishRange(ts);
@@ -3490,14 +3359,14 @@ function parseJournal(content, cfg) {
         const start = normalize(ler.start, cfg);
         let end = ler.end >= 1440 ? ler.end : normalize(ler.end, cfg);
         if (end <= start) end += 1440;
-        items.push({ ...base, kind: "task", dur: end - start, explicitDur: true, doneAt: end, actual: [start, end], est: parseDuration(ts.slice(ler.raw.length)) });
+        items.push({ ...base, kind: "task", dur: end - start, explicitDur: true, doneAt: end, actual: [start, end], est: game ? null : parseDuration(ts.slice(ler.raw.length)) });
         return;
       }
       if (state === "done" && lr) {
         const start = normalize(lr.start, cfg);
         let end = normalize(lr.end, cfg);
         if (end <= start) end += 1440;
-        items.push({ ...base, kind: "task", dur: end - start, explicitDur: true, doneAt: end, actual: [start, end], est: parseDuration(ts.slice(lrRaw[0].length)) });
+        items.push({ ...base, kind: "task", dur: end - start, explicitDur: true, doneAt: end, actual: [start, end], est: game ? null : parseDuration(ts.slice(lrRaw[0].length)) });
         return;
       }
       const br = !ler && !lr && state === "done" && /^(\d{1,2})\s*(?:-|–|~|～|到|至)\s*(\d{1,2})(?![\d:：点a-zA-Z]|个?小时|分钟?)/.exec(ts);
@@ -3505,7 +3374,7 @@ function parseJournal(content, cfg) {
         const start = normalize(+br[1] * 60, cfg);
         let end = normalize(+br[2] * 60, cfg);
         if (end <= start) end += 1440;
-        items.push({ ...base, kind: "task", dur: end - start, explicitDur: true, doneAt: end, actual: [start, end], est: parseDuration(ts.slice(br[0].length)) });
+        items.push({ ...base, kind: "task", dur: end - start, explicitDur: true, doneAt: end, actual: [start, end], est: game ? null : parseDuration(ts.slice(br[0].length)) });
         return;
       }
       if (state === "done" && (les || ls != null)) {
@@ -3932,7 +3801,7 @@ function openTasks(content) {
 }
 var todoDone = (raw) => withLineCr(raw, (s) => s.replace(OPEN_TASK_RE, (x, a, k, rest) => `${a}${k === "[ ]" ? "[x]" : "DONE"} ${rest}`));
 function planTemplate(today) {
-  const todayStr = typeof today?.format === "function" ? today.format("YYYY-MM-DD") : fmtDate(today || /* @__PURE__ */ new Date(), "YYYY-MM-DD");
+  const todayStr = fmtDate(today || /* @__PURE__ */ new Date(), "YYYY-MM-DD");
   const d4 = addDaysYmd(todayStr, 4);
   const d7 = addDaysYmd(todayStr, 7);
   return [
@@ -4272,9 +4141,18 @@ function pastGaps(S, E, upto, occupied) {
   if (!(end > S)) return [];
   return subtract([[S, end]], unionSegs(occupied.map(([a, b]) => [Math.max(a, S), Math.min(b, end)]).filter(([a, b]) => b > a)));
 }
+function isAutoKey(key, autoKeys = null) {
+  const k = workKey(key);
+  return Boolean(k && k.startsWith(AUTO_MARK.trim()) || autoKeys && autoKeys.has(k));
+}
 function isAutoTask(tk, autoKeys = null) {
-  if (!tk || tk.kind !== "task") return false;
-  return !!(tk.auto || tk.label && tk.label.startsWith(AUTO_MARK.trim()) || autoKeys && autoKeys.has(workKey(tk.label)));
+  if (!tk || tk.kind && tk.kind !== "task") return false;
+  return Boolean(tk.auto || isAutoKey(tk.label, autoKeys));
+}
+function resolveTaskWorkSegments(tk) {
+  if (!tk) return [];
+  const worked = tk.worked || [];
+  return tk.kind === "task" && tk.state === "done" && tk.actual ? [...worked, tk.actual] : [...worked];
 }
 function formatTaskDur(tk, autoKeys = null) {
   if (!tk) return "";
@@ -4296,6 +4174,20 @@ function formatTaskTip(tk, autoKeys = null) {
   return t("review.estimate_tpl", { v0: dur(tk.dur), v1: donePart, v2: progPart });
 }
 var useClockTotal = (tk) => !tk._hasChildAiWork && !tk.aiSpan && tk.clock && tk.clock.total != null && (!(tk.doing && tk.state === "open") || !tk._workLogSegs?.length) && !(tk.clock.partial && (tk._workLogSegs || []).length) && !/←\s*\S+\s*$/.test(tk.label);
+function resolveTaskActualMinutes(tk, { includeBefore = true, floor = false } = {}) {
+  if (!tk) return 0;
+  const roundFn = floor ? Math.floor : Math.round;
+  const before = includeBefore ? tk.spentBefore || 0 : 0;
+  if (tk.kind === "event") {
+    const base2 = useClockTotal(tk) ? tk.clock.total : tk.spentToday || unionMin(tk.worked || []);
+    return roundFn(base2 + before);
+  }
+  const segs = resolveTaskWorkSegments(tk);
+  const clockTot = useClockTotal(tk);
+  if (!segs.length && !clockTot) return before > 0 ? roundFn(before) : 0;
+  const base = clockTot ? tk.clock.total : tk._hasChildAiWork ? Math.max(tk.spentToday || 0, unionMin(segs)) : unionMin(segs);
+  return roundFn(base + before);
+}
 function dayReview(items, cfg, { live = false, auto = /* @__PURE__ */ new Set() } = {}) {
   const isRev = (item) => getHooks().extraReviewParser?.(item) || false;
   const rows = [];
@@ -4303,7 +4195,7 @@ function dayReview(items, cfg, { live = false, auto = /* @__PURE__ */ new Set() 
     if (tk.kind === "event") {
       if (!tk.clock && !tk._hasChildAiWork) continue;
       const planned2 = Math.max(1, Math.round((tk.end || 0) - (tk.start || 0)));
-      const actual2 = useClockTotal(tk) ? Math.floor(tk.clock.total) : Math.floor(tk.spentToday || unionMin(tk.worked || []));
+      const actual2 = resolveTaskActualMinutes(tk, { includeBefore: false, floor: true });
       if (!(actual2 > 0)) continue;
       const done2 = tk.state === "done" || !live;
       const state2 = done2 ? "compared" : tk._childAiDoing ? "live" : "paused";
@@ -4311,18 +4203,507 @@ function dayReview(items, cfg, { live = false, auto = /* @__PURE__ */ new Set() 
       continue;
     }
     if (tk.kind !== "task" || tk.container || isRev(tk)) continue;
+    if (tk.game && !(tk.est > 0)) continue;
     const done = tk.state === "done";
-    const worked = tk.worked || [];
-    const noPlan = auto.has(workKey(tk.label)) || tk.label.startsWith(AUTO_MARK.trim()) || done && !(tk.est > 0) && tk.explicitDur === true && !tk.actual;
+    const noPlan = isAutoTask(tk, auto) || done && !(tk.est > 0) && tk.explicitDur === true && !tk.actual;
     const planned = noPlan ? null : done ? tk.est > 0 ? tk.est : cfg.defaultDur : tk.dur;
-    let actual = useClockTotal(tk) ? Math.floor(tk.clock.total) : Math.floor(tk._hasChildAiWork ? Math.max(tk.spentToday || 0, unionMin([...worked, ...done && tk.actual ? [tk.actual] : []])) : unionMin([...worked, ...done && tk.actual ? [tk.actual] : []]));
-    if (!actual && noPlan && done && tk.explicitDur === true && !tk.actual && !auto.has(workKey(tk.label))) actual = Math.round(tk.dur);
+    let actual = resolveTaskActualMinutes(tk, { includeBefore: false, floor: true });
+    if (!actual && noPlan && done && tk.explicitDur === true && !tk.actual && !isAutoTask(tk, auto)) actual = Math.round(tk.dur);
     const state = done ? actual > 0 ? planned == null ? "no-estimate" : "compared" : "not-tracked" : live && (tk.doing || tk._childAiDoing) && actual > 0 ? "live" : actual > 0 ? "paused" : "not-started";
     rows.push({ item: tk, label: tk.label, done, state, plannedMinutes: planned, actualMinutes: actual, varianceMinutes: state === "compared" ? actual - planned : null });
   }
   const compared = rows.filter((r) => r.state === "compared");
   const plannedMinutes = compared.reduce((n, r) => n + r.plannedMinutes, 0), actualMinutes = compared.reduce((n, r) => n + r.actualMinutes, 0);
   return { rows, summary: { totalCount: rows.length, completedCount: rows.filter((r) => r.done).length, comparedCount: compared.length, plannedMinutes, actualMinutes, varianceMinutes: actualMinutes - plannedMinutes } };
+}
+
+// src/core/timing-rules.js
+var CLOCK_WRITE_STATUSES = Object.freeze(
+  /* @__PURE__ */ new Set(["DONE", "YES", "PAUSED", "SUSPENDED", "FAILED", "CANCELLED", "CANCELED", "NO"])
+);
+var TERMINAL_DROP_KW_RE = /^(?:CANCELLED|CANCELED|FAILED|NO)$/i;
+function shouldWriteClockOnKeyword(kw) {
+  return Boolean(kw && CLOCK_WRITE_STATUSES.has(String(kw).toUpperCase()));
+}
+function isStaleStartStamp({ prev, cur, openSeg, now }) {
+  if (!cur || cur.state !== "done" || cur.doneAt == null || cur.actual) return false;
+  if (prev?.startedAt != null && cur.doneAt === prev.startedAt) return true;
+  return Boolean(openSeg && cur.doneAt <= openSeg[0] && now > openSeg[0]);
+}
+function resolveStopMinute({ prev, cur, openSeg, now }) {
+  return cur?.state === "done" && cur.doneAt != null && !isStaleStartStamp({ prev, cur, openSeg, now }) ? cur.doneAt : now;
+}
+function findDroppedTerminalTasks(content, cfg = {}) {
+  const prioMatchers = compilePriorityMarkers(cfg.priorityMarkers);
+  const out = [];
+  let inCode = false;
+  splitLines(content).forEach((raw, line) => {
+    if (/^\s*```/.test(raw)) {
+      inCode = !inCode;
+      return;
+    }
+    if (inCode) return;
+    const lm = LIST_RE.exec(raw);
+    if (!lm) return;
+    const indent = lm[1].replace(/\t/g, "    ").length;
+    const s = lm[2];
+    if (s.startsWith("🔗") || s.startsWith("💬") || s.startsWith("📋") || s.startsWith("❓") || isSubMark(s) || isGoal(s) || s.startsWith("⏱")) {
+      return;
+    }
+    const p = parseStatusPrefix(s);
+    if (!p.kwName || !TERMINAL_DROP_KW_RE.test(p.kwName)) return;
+    let body = p.rest.replace(/^\[#[ABC]\]\s*/i, "");
+    body = stripProgress(body);
+    body = stripPriorityMarkers(body, prioMatchers);
+    const label = cleanLabel(body) || body.trim();
+    if (!label || isMarkText(stripInlineCode(body))) return;
+    out.push({
+      line,
+      indent,
+      kw: p.kwName,
+      label,
+      key: workKey(label)
+    });
+  });
+  return out;
+}
+function reconcileObservedTiming({
+  content,
+  cfg,
+  prev = null,
+  workLog = {},
+  doneTimes = {},
+  dayKey,
+  isToday = false,
+  record = false,
+  now = 0,
+  nowMs = Date.now(),
+  auto = /* @__PURE__ */ new Set(),
+  activePomo = null,
+  liveItems = null,
+  pomoModalTask = null
+}) {
+  const items = parseJournal(content, cfg);
+  const cur = /* @__PURE__ */ new Map();
+  for (const i of items) {
+    if (i.kind === "task") {
+      const next = {
+        state: i.state,
+        kw: i.kw,
+        doing: i.doing && i.state === "open",
+        auto: Boolean(i.auto),
+        agentKw: i.agentKw,
+        startedAt: i.startedAt,
+        doneAt: i.doneAt,
+        actual: i.actual,
+        dur: i.dur,
+        line: i.line,
+        stamp: i.stamp ?? null
+      };
+      const existing = cur.get(i.label);
+      if (!existing || !existing.doing || next.doing) {
+        cur.set(i.label, next);
+      }
+    }
+  }
+  const droppedList = isToday ? findDroppedTerminalTasks(content, cfg) : [];
+  const droppedByKey = /* @__PURE__ */ new Map();
+  for (const d of droppedList) {
+    if (d.key && !droppedByKey.has(d.key)) droppedByKey.set(d.key, d);
+  }
+  let changed = false;
+  let clearActivePomo = false;
+  let renamedPomo = null;
+  const clockKeys = /* @__PURE__ */ new Set();
+  const clockHints = {};
+  const recordHint = (k, item) => {
+    if (!k || !item) return;
+    clockHints[k] = {
+      ...item.line != null ? { targetLine: item.line } : {},
+      ...item.stamp != null ? { targetStamp: item.stamp } : {}
+    };
+  };
+  if (isToday) {
+    const work = workLog[dayKey] || (workLog[dayKey] = {});
+    const isAuto = (k, item = null) => item ? isAutoTask({ auto: item.auto, label: k }, auto) : isAutoKey(k, auto);
+    const openSeg = (k) => (work[k] || []).find((x) => x[1] == null);
+    const hasClockKeys = /* @__PURE__ */ new Set();
+    for (const i of items) {
+      if (i.kind === "task" && i.hasManualClock && !/←\s*\S+\s*$/.test(i.label)) {
+        hasClockKeys.add(workKey(i.label));
+      }
+    }
+    const closed = /* @__PURE__ */ new Set();
+    const closedKw = /* @__PURE__ */ new Map();
+    const terminalSettled = /* @__PURE__ */ new Set();
+    const forceClock = /* @__PURE__ */ new Set();
+    const stop = (k, at) => {
+      const seg = openSeg(k);
+      if (!seg) return;
+      seg[1] = Math.max(seg[0], at);
+      if (seg[1] - seg[0] < 1) work[k].splice(work[k].indexOf(seg), 1);
+      if (!work[k].length) delete work[k];
+      changed = true;
+      closed.add(k);
+    };
+    if (!record || !prev) {
+      const doingKeys = new Set([...cur].filter(([, c]) => c.doing).map(([l]) => workKey(l)));
+      const doneByKey = /* @__PURE__ */ new Map();
+      for (const [l, c] of cur) if (c.state === "done") doneByKey.set(workKey(l), c);
+      for (const k of Object.keys(work)) {
+        const seg = openSeg(k);
+        if (!seg || doingKeys.has(k)) continue;
+        const dc = doneByKey.get(k);
+        const stopAt = dc?.doneAt != null && dc.doneAt > seg[0] ? Math.min(now, dc.doneAt) : Math.min(now, seg[0] + 30);
+        stop(k, stopAt);
+      }
+      for (const [label, c] of cur) {
+        const k = workKey(label);
+        const modalHold = pomoModalTask && pomoModalTask.dayKey === dayKey && pomoModalTask.key === k;
+        if (c.doing && !modalHold && !openSeg(k) && !isAuto(k, c)) {
+          (work[k] || (work[k] = [])).push([c.startedAt ?? now, null]);
+          changed = true;
+        }
+      }
+    } else {
+      const gone = [...prev].filter(([l, p]) => p.doing && !cur.has(l) && !isAuto(workKey(l), p)).map(([l]) => l);
+      const born = [...cur].filter(([l, c]) => c.doing && !prev.has(l) && !isAuto(workKey(l), c)).map(([l]) => l);
+      const renamed = gone.length === 1 && born.length === 1 ? [workKey(gone[0]), workKey(born[0])] : null;
+      if (renamed && renamed[0] !== renamed[1] && work[renamed[0]]) {
+        work[renamed[1]] = [...work[renamed[1]] || [], ...work[renamed[0]]];
+        delete work[renamed[0]];
+        changed = true;
+      }
+      if (renamed && activePomo?.dayKey === dayKey && activePomo.task?.key === renamed[0]) {
+        renamedPomo = renamed;
+        changed = true;
+      }
+      for (const [label, c] of cur) {
+        const k = workKey(label);
+        const p = prev.get(label);
+        const modalHold = pomoModalTask && pomoModalTask.dayKey === dayKey && pomoModalTask.key === k;
+        if (c.doing && !modalHold && !openSeg(k) && !isAuto(k, c) && !(renamed && renamed[1] === k && work[k])) {
+          (work[k] || (work[k] = [])).push([c.startedAt ?? now, null]);
+          changed = true;
+        }
+        if (c.doing && c.startedAt != null && openSeg(k) && openSeg(k)[0] !== c.startedAt && (!p || p.startedAt !== c.startedAt)) {
+          openSeg(k)[0] = c.startedAt;
+          changed = true;
+        }
+        const cEffKw = c.kw || (c.state === "done" ? "DONE" : "");
+        const pEffKw = p ? p.kw || (p.state === "done" ? "DONE" : "") : "";
+        if (!c.doing && p && p.doing) {
+          const seg = openSeg(k);
+          const stopAt = resolveStopMinute({ prev: p, cur: c, openSeg: seg, now });
+          closedKw.set(k, cEffKw);
+          recordHint(k, c);
+          if (seg) stop(k, stopAt);
+          else if (p.startedAt != null && !c.actual && !isAuto(k, c) && stopAt - p.startedAt >= 1) {
+            (work[k] || (work[k] = [])).push([p.startedAt, stopAt]);
+            changed = true;
+            closed.add(k);
+          }
+        } else if (p && shouldWriteClockOnKeyword(cEffKw) && !shouldWriteClockOnKeyword(pEffKw) && !closed.has(k) && !isAuto(k, c) && (work[k] || []).some((s) => s[1] != null)) {
+          terminalSettled.add(k);
+          recordHint(k, c);
+        }
+      }
+      if (!renamed) {
+        for (const l of gone) {
+          const k = workKey(l);
+          const seg = openSeg(k);
+          const dropped = droppedByKey.get(k);
+          if (dropped) {
+            closedKw.set(k, dropped.kw);
+            recordHint(k, dropped);
+          }
+          if (seg) stop(k, now - seg[0] > 360 ? seg[0] + prev.get(l).dur : now);
+        }
+      }
+      for (const [label, p] of prev) {
+        if (cur.has(label)) continue;
+        const k = workKey(label);
+        const pEffKw = p.kw || (p.state === "done" ? "DONE" : "");
+        if (!shouldWriteClockOnKeyword(pEffKw) && droppedByKey.has(k) && !closed.has(k) && !isAuto(k, p) && (work[k] || []).some((s) => s[1] != null)) {
+          terminalSettled.add(k);
+          recordHint(k, droppedByKey.get(k));
+        }
+      }
+    }
+    if (activePomo && activePomo.dayKey === dayKey && activePomo.task?.key) {
+      const targetPomoKey = renamedPomo ? renamedPomo[1] : activePomo.task.key;
+      const stillDoing = [...cur].some(([l, c]) => c.doing && workKey(l) === targetPomoKey) || (liveItems ? liveItems.some((i) => i.kind === "task" && i.state === "open" && i.doing && workKey(i.label) === targetPomoKey) : false);
+      if (!stillDoing) {
+        clearActivePomo = true;
+        changed = true;
+        const pk = targetPomoKey;
+        const endMs = Math.min(nowMs, activePomo.end);
+        if (endMs - activePomo.start >= 6e4 && !isAuto(pk)) {
+          const r = pomoTimeRange({ start: activePomo.start, end: endMs }, cfg);
+          if (r) {
+            const segStart = Math.round(r[0]);
+            const segEnd = Math.max(segStart + 1, Math.round(r[1]));
+            const segs = work[pk] || (work[pk] = []);
+            const open = segs.find((s) => s[1] == null);
+            if (open) open[1] = Math.max(open[0] + 1, segEnd);
+            else segs.push([segStart, segEnd]);
+            work[pk] = unionSegs(segs.filter((s) => s[1] != null));
+            if (work[pk].length) {
+              forceClock.add(pk);
+              const targetEntry = [...cur].find(([l]) => workKey(l) === pk)?.[1] || droppedByKey.get(pk);
+              if (targetEntry) recordHint(pk, targetEntry);
+            }
+          }
+        }
+      }
+    }
+    if (record) {
+      for (const k of closed) {
+        if (hasClockKeys.has(k) || cfg.clockToNote !== false && shouldWriteClockOnKeyword(closedKw.get(k))) {
+          clockKeys.add(k);
+        }
+      }
+      for (const k of terminalSettled) {
+        if (cfg.clockToNote !== false || hasClockKeys.has(k)) clockKeys.add(k);
+      }
+      for (const k of forceClock) clockKeys.add(k);
+    }
+    if (!Object.keys(work).length) delete workLog[dayKey];
+  }
+  if (record && prev) {
+    const day = doneTimes[dayKey] || (doneTimes[dayKey] = {});
+    for (const [label, c] of cur) {
+      const p = prev.get(label);
+      if (c.state === "done" && p?.state === "open" && day[label] == null) {
+        day[label] = c.doneAt != null && !isStaleStartStamp({ prev: p, cur: c, now }) ? c.doneAt : now;
+        changed = true;
+      }
+      if (c.state === "open" && day[label] != null) {
+        delete day[label];
+        changed = true;
+      }
+    }
+  }
+  const finalHints = {};
+  for (const k of clockKeys) {
+    if (clockHints[k]) finalHints[k] = clockHints[k];
+  }
+  return {
+    cur,
+    changed,
+    clockKeys: [...clockKeys],
+    clockHints: finalHints,
+    clearActivePomo,
+    renamedPomo
+  };
+}
+function upsertAutoClockLine(text, key, segs, cfg = {}, { force = false, targetLine = null, targetStamp = null } = {}) {
+  let merged = unionSegs(segs || []);
+  if (!merged.length) return text;
+  const parsedHits = parseJournal(text, cfg).filter((i) => i.kind === "task" && workKey(i.label) === key);
+  const droppedHits = findDroppedTerminalTasks(text, cfg).filter((d) => d.key === key).map((d) => ({ line: d.line, label: d.label, state: "done", doing: false, actual: null, stamp: null, doneAt: null }));
+  const hits = [...parsedHits, ...droppedHits].sort((a, b) => a.line - b.line);
+  if (!hits.length) return text;
+  let it = null;
+  if (targetLine != null) it = hits.find((h) => h.line === targetLine) || null;
+  if (!it && targetStamp != null) {
+    const matches = hits.filter((h) => h.stamp != null && h.stamp === targetStamp);
+    if (matches.length) it = matches[matches.length - 1];
+  }
+  if (!it) {
+    const doingHits = hits.filter((h) => h.doing && h.state === "open");
+    if (doingHits.length) it = doingHits[doingHits.length - 1];
+  }
+  if (!it) {
+    const openHits = hits.filter((h) => h.state === "open");
+    if (openHits.length) it = openHits[openHits.length - 1];
+  }
+  if (!it && hits.length > 1) {
+    const targetMin = merged[merged.length - 1][0];
+    let bestScore = Infinity;
+    for (const h of hits) {
+      const anchor = h.stamp ?? h.doneAt ?? h.actual?.[0] ?? null;
+      if (anchor == null) continue;
+      const dist = Math.abs(anchor - targetMin);
+      if (dist <= bestScore) {
+        bestScore = dist;
+        it = h;
+      }
+    }
+  }
+  if (!it) it = hits[hits.length - 1];
+  const eol = String(text || "").includes("\r\n") ? "\r\n" : "\n";
+  const lines = splitLines(text);
+  const indentWidth = (raw) => /^\s*/.exec(raw)[0].replace(/\t/g, "    ").length;
+  const isAgentClockLine = (raw) => {
+    if (!/^\s*[-*+]\s+⏱/.test(raw)) return false;
+    if (/<!--\s*ad-clock:[a-f0-9]+\s*-->/.test(raw)) return true;
+    const parsed = parseClock(raw.replace(/^\s*[-*+]\s+/, ""), cfg);
+    return Boolean(parsed?.isAgent);
+  };
+  const extractManualClockSegs = (ownerLine) => {
+    const bWidth = indentWidth(lines[ownerLine]);
+    let childW = null;
+    const out = [];
+    for (let i = ownerLine + 1; i < lines.length; i++) {
+      if (!lines[i].trim()) continue;
+      const w = indentWidth(lines[i]);
+      if (w <= bWidth) break;
+      if (childW == null || w < childW) childW = w;
+      if (w === childW && /^\s*[-*+]\s+⏱/.test(lines[i]) && !isAgentClockLine(lines[i])) {
+        const parsed = parseClock(lines[i].replace(/^\s*[-*+]\s+/, ""), cfg);
+        if (parsed?.segs?.length) out.push(...parsed.segs);
+      }
+    }
+    return out;
+  };
+  if (hits.length > 1) {
+    const siblingSegs = [];
+    for (const h of hits) {
+      if (h !== it) siblingSegs.push(...extractManualClockSegs(h.line));
+    }
+    if (siblingSegs.length) {
+      const exclusive = merged.filter(([a, b]) => !siblingSegs.some(([sa, sb]) => sa <= a + 1 && sb >= b - 1));
+      if (exclusive.length) merged = exclusive;
+    }
+  }
+  const at = it.line;
+  const base = indentWidth(lines[at]);
+  let directChildIndentWidth = null;
+  let directChildIndent = null;
+  let insertAfter = at;
+  for (let i = at + 1; i < lines.length; i++) {
+    if (!lines[i].trim()) continue;
+    const rawWs = /^\s*/.exec(lines[i])[0];
+    const w = rawWs.replace(/\t/g, "    ").length;
+    if (w <= base) break;
+    if (directChildIndentWidth == null || w < directChildIndentWidth) {
+      directChildIndentWidth = w;
+      directChildIndent = rawWs;
+    }
+    insertAfter = i;
+  }
+  let hasManualClock = false;
+  let existingClockIdx = -1;
+  const incomingDur = merged.reduce((n, [a, b]) => n + b - a, 0);
+  let preservedExtraTotal = null;
+  for (let i = at + 1; i <= insertAfter; i++) {
+    if (!lines[i].trim()) continue;
+    const w = indentWidth(lines[i]);
+    if (w !== directChildIndentWidth) continue;
+    if (!/^\s*[-*+]\s+⏱/.test(lines[i]) || isAgentClockLine(lines[i])) continue;
+    hasManualClock = true;
+    existingClockIdx = i;
+    const mc = parseClock(lines[i].replace(/^\s*[-*+]\s+/, ""), cfg);
+    if (mc && !mc.partial && !/←\s*\S+\s*$/.test(it.label)) {
+      const extra = (mc.segs || []).filter(([ea, eb]) => merged.every(([a, b]) => eb <= a || ea >= b));
+      if (extra.length) {
+        if (mc.total != null && extra.length === (mc.segs || []).length) {
+          preservedExtraTotal = mc.total;
+        }
+        merged = unionSegs([...merged, ...extra]);
+      }
+    }
+    break;
+  }
+  if (!force && !hasManualClock && it.state === "done" && Array.isArray(it.actual) && merged.length === 1 && Math.abs(it.actual[0] - merged[0][0]) <= 1 && Math.abs(it.actual[1] - merged[0][1]) <= 1) {
+    return text;
+  }
+  const shown = [];
+  for (const [a, b] of merged) {
+    const last = shown[shown.length - 1];
+    if (last && a - last[1] <= 10) last[1] = Math.max(last[1], b);
+    else shown.push([a, b]);
+  }
+  const total = Math.round(preservedExtraTotal != null ? preservedExtraTotal + incomingDur : merged.reduce((n, [a, b]) => n + b - a, 0));
+  const indent = directChildIndent ?? /^\s*/.exec(lines[at])[0] + "	";
+  const line = t("plugin.total_tpl", {
+    v0: indent,
+    v1: shown.length > 8 ? "… " : "",
+    v2: shown.slice(-8).map(([a, b]) => `${clock(a)}–${clock(b)}`).join(isZh() ? "、" : ", "),
+    v3: durTag(total)
+  });
+  if (existingClockIdx >= 0) {
+    if (lines[existingClockIdx] === line) return text;
+    lines[existingClockIdx] = line;
+    return lines.join(eol);
+  }
+  lines.splice(insertAfter + 1, 0, line);
+  return lines.join(eol);
+}
+function settleDoneTasks(items, doneTimesForDay = {}, { playing = false } = {}) {
+  for (const tk of items) {
+    if (tk.kind === "task" && tk.state === "done") {
+      const at = tk.doneAt ?? tk.stamp ?? doneTimesForDay[tk.label];
+      const spent = tk.spentToday + tk.spentBefore;
+      if (!tk.explicitDur && !tk.actual && spent >= 1) tk.dur = Math.round(spent);
+      const workedEnd = tk.worked.length ? tk.worked.at(-1)[1] : null;
+      const staleDoneAt = Boolean(!tk.actual && tk.worked.length && at != null && at <= tk.worked[0][0]);
+      tk.doneAt = (!staleDoneAt ? at : null) ?? workedEnd ?? at ?? null;
+      if (tk.actual && tk.worked.length) {
+        const all = [...tk.worked, tk.actual].sort((a, b) => a[0] - b[0]);
+        tk.segments = [];
+        for (const [a, b] of all) {
+          const last = tk.segments.at(-1);
+          if (last && a <= last[1]) last[1] = Math.max(last[1], b);
+          else tk.segments.push([a, b]);
+        }
+        tk.dur = Math.round(unionMin(tk.segments) + tk.spentBefore);
+      } else {
+        tk.segments = tk.actual ? [tk.actual] : tk.worked.length ? tk.worked : at != null ? [[Math.max(0, at - tk.dur), at]] : [];
+      }
+      if (playing) tk._fullSegments = (tk.segments || []).map(([a, b]) => [a, b]);
+    } else if (playing && tk.worked) {
+      tk._fullWorked = tk.worked.map(([a, b]) => [a, b]);
+    }
+  }
+}
+function isAiSubtreeTask(lines, items, auto = /* @__PURE__ */ new Set()) {
+  const root = (n) => {
+    let cur = n;
+    while (cur > 0 && /^(\s|$)/.test(lines[cur])) cur -= 1;
+    return cur;
+  };
+  const roots = new Set(
+    items.filter((tk) => tk.kind === "task" && tk.state === "open" && (isAutoTask(tk, auto) || linkUnder(lines, tk.line) || tk.agentKw || /\((claude|codex|workbuddy|dsh|antigravity):[0-9a-f]{6,36}\)/i.test(lines[tk.line] || ""))).map((tk) => root(tk.line))
+  );
+  return (tk) => roots.has(root(tk.line));
+}
+function selectDoingOverflowVictims({ items, lines, prev, work = {}, cfg, auto = /* @__PURE__ */ new Set() }) {
+  const doing = items.filter((i) => i.kind === "task" && i.state === "open" && i.doing && !isAutoTask(i, auto));
+  const born = doing.filter((i) => !prev?.get(i.label)?.doing && !prev?.get(i.label)?.agentKw);
+  if (!born.length) return { born: [], victims: [] };
+  const ai = isAiSubtreeTask(lines, items, auto);
+  const mine = doing.filter((tk) => !ai(tk));
+  if (!(cfg.doingLimit > 0) || mine.length <= cfg.doingLimit) return { born, victims: [] };
+  const since = (tk) => (work[workKey(tk.label)] || []).find((x) => x[1] == null)?.[0] ?? tk.startedAt ?? 1e6 + tk.line;
+  const victims = mine.filter((tk) => !born.includes(tk)).sort((a, b) => since(a) - since(b)).slice(0, mine.length - cfg.doingLimit);
+  return { born, victims };
+}
+function reconcileStaleDoingTasks({ items, lines, touch = {}, cfg, auto = /* @__PURE__ */ new Set(), nowMs = Date.now() }) {
+  const seen = /* @__PURE__ */ new Set();
+  const stale = [];
+  let changed = false;
+  for (const tk of items) {
+    if (tk.kind !== "task" || tk.state !== "open" || !tk.doing || isAutoTask(tk, auto)) continue;
+    const k = workKey(tk.label);
+    const sig = subtree(lines, tk.line);
+    seen.add(k);
+    if (!touch[k] || touch[k].sig !== sig) {
+      touch[k] = { sig, at: touch[k] && touch[k].sig == null ? touch[k].at : nowMs };
+      changed = true;
+    }
+    if (cfg.staleHours > 0 && nowMs - touch[k].at > cfg.staleHours * 36e5) {
+      stale.push(tk);
+    }
+  }
+  for (const k of Object.keys(touch)) {
+    if (!seen.has(k)) {
+      delete touch[k];
+      changed = true;
+    }
+  }
+  return { stale, changed };
 }
 
 // src/core/spiral-math.js
@@ -4637,7 +5018,7 @@ function forEachSpiralSegment(items, plan, orphans, { hideDone, playing, now, da
       const segs = playing ? t2._fullSegments || t2.segments || [] : t2.segments || [];
       for (const [a, b] of segs) {
         const b1 = playing ? Math.min(b, now) : b;
-        if (b1 > a) drawSeg(a, b1, isRev(t2) ? "naut-done naut-review" : t2.mainA ? "naut-done naut-main-done" : "naut-done", t2);
+        if (b1 > a) drawSeg(a, b1, isRev(t2) ? "naut-done naut-review" : t2.game ? "naut-done naut-game-seg" : t2.mainA ? "naut-done naut-main-done" : "naut-done", t2);
       }
     }
   }
@@ -4747,6 +5128,9 @@ var SAFE_CONFIG_KEYS = [
   "uiSound",
   "widgets",
   "trackGames",
+  "trackNonSteamGames",
+  "gameAutoLog",
+  "gameAutoLogMinMinutes",
   "hideDoneOnSpiral",
   "spiralCollapsed",
   "showSpiralLabels",
@@ -4823,7 +5207,7 @@ function shouldAutoOpenWelcomeGuide(currentVersion, seenVersion, { floor = WELCO
   return false;
 }
 function spiralExtractHeadings(md) {
-  const lines = String(md || "").replace(/\r\n/g, "\n").split("\n");
+  const lines = splitLines(md);
   let start = 0;
   if ((lines[0] || "").trim() === "---") {
     for (let i = 1; i < lines.length; i++) {
@@ -4884,13 +5268,12 @@ function expandSpiralTemplateVars(raw, app, d, path = "", keepAiAnchor = false) 
     if (name === "title") return title;
     const format = String(fmt || "").trim() || (name === "date" ? dateFmt : timeFmt);
     if (name === "date") {
-      if (d && typeof d.format === "function") return d.format(format);
-      return fmtDate(now, format);
+      return fmtDate(d || now, format);
     }
     return format.replace(/\[[^\]]*\]|HH|H|mm|m|ss|s/g, (tk) => tk[0] === "[" ? tk.slice(1, -1) : tMap[tk]);
   });
   let inFence = false;
-  return expanded.replace(/\r\n/g, "\n").split("\n").map((line) => {
+  return splitLines(expanded).map((line) => {
     if (/^\s*(?:```|~~~)/.test(line)) {
       inFence = !inFence;
       return line;
@@ -5369,6 +5752,195 @@ function buildAgentDeckReadOnlySnapshot({ usageStore, autoLogState, taskBindings
   };
 }
 
+// src/core/ai-core.js
+var fmtKey = (d, cfg) => cfg.format.replace("YYYY", d.getFullYear()).replace("MM", pad(d.getMonth() + 1)).replace("DD", pad(d.getDate()));
+function aiDay(ms, cfg) {
+  const cutoff = journalDayCutoff(cfg);
+  const d = new Date(ms - cutoff * 36e5);
+  const mid = new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+  return { key: fmtKey(d, cfg), t: (ms - mid) / 6e4 };
+}
+var aiAgent = (x) => x && x.agent ? x.agent : "claude";
+var aiAgentName = (id, catalog = null) => AI_AGENTS[id] || catalog?.[id]?.short || catalog?.[id]?.name || String(id || "Claude");
+var aiAgentColor = (id, catalog = null) => AI_AGENT_COLORS[id] || catalog?.[id]?.color || "#6f86a8";
+var dayAgentKeys = (day) => {
+  if (!day) return [];
+  if (!day.by) return day.segs?.length ? ["claude"] : [];
+  const base = Object.keys(AI_AGENTS).filter((k) => day.by[k]);
+  const extra = Object.keys(day.by).filter((k) => !AI_AGENTS[k]).sort();
+  return [...base, ...extra];
+};
+var aiPrimary = (cfg) => cfg && AI_AGENTS[cfg.aiPrimary] ? cfg.aiPrimary : "claude";
+var aiOn = (cfg) => Object.keys(AI_AGENTS).filter((k) => !(cfg && cfg.aiAgents) || cfg.aiAgents[k] !== false || k === aiPrimary(cfg));
+var aiWhere = (x, catalog = null) => {
+  const a = aiAgent(x), app = x.app || "";
+  if (a === "claude") return app === "cli" ? t("ai.terminal") : t("ai.claude_desktop");
+  if (a === "codex") return /desktop/i.test(app) ? t("ai.codex_desktop") : /tui|cli|exec/i.test(app) ? t("ai.codex_terminal") : "Codex";
+  if (a === "dsh") return "DeepSeek Harness";
+  if (a === "antigravity") return "Antigravity";
+  return aiAgentName(a, catalog);
+};
+function aiPick(day, cfg) {
+  if (!day) return null;
+  if (day._fromDeck) return day;
+  const on = new Set(aiOn(cfg));
+  const by = day.by || { claude: { wall: day.wall, agent: day.agent, out: day.out, segs: day.segs } };
+  const keep = Object.keys(by).filter((k) => on.has(k));
+  if (keep.length === Object.keys(by).length) return day;
+  if (!keep.length) return null;
+  const list = (day.list || []).filter((x) => on.has(aiAgent(x)));
+  const segs = unionSegs(keep.flatMap((k) => by[k].segs.map(([a, b]) => [a, b])));
+  const sum = (f) => keep.every((k) => by[k][f] != null) ? keep.reduce((n, k) => n + by[k][f], 0) : day[f];
+  const proj = {};
+  for (const [name, p] of Object.entries(day.proj || {})) {
+    const agents = Object.fromEntries(Object.entries(p.agents || {}).filter(([k]) => on.has(k)));
+    const min = Object.values(agents).reduce((n, m) => n + m, 0), out = list.filter((x) => x.dir === name).reduce((n, x) => n + x.out, 0);
+    if (min || out) proj[name] = { min, out, agents };
+  }
+  const models = {};
+  if (keep.every((k) => by[k].models)) for (const k of keep) for (const [m, v] of Object.entries(by[k].models)) models[m] = (models[m] || 0) + v;
+  return {
+    ...day,
+    by: Object.fromEntries(keep.map((k) => [k, by[k]])),
+    list,
+    segs,
+    proj,
+    sessions: list.length,
+    wall: Math.round(segs.reduce((n, [a, b]) => n + b - a, 0)),
+    agent: sum("agent"),
+    out: sum("out"),
+    calls: sum("calls"),
+    fresh: sum("fresh"),
+    cached: sum("cached"),
+    prompts: sum("prompts"),
+    models: keep.every((k) => by[k].models) ? models : day.models
+  };
+}
+function projectAiDay(raw, cfg) {
+  const day = aiPick(raw, cfg);
+  if (!day) return null;
+  const start = cfg.dayStart * 60;
+  const project = (segs) => (segs || []).flatMap(([a, b]) => {
+    const shifted = normalize(a, cfg);
+    if (shifted === a) return [[a, b]];
+    const split = Math.min(b, start);
+    return [...split < b ? [[split, b]] : [], [shifted, split + shifted - a]];
+  });
+  const entry = (row) => ({ ...row, segs: project(row.segs) });
+  return {
+    ...entry(day),
+    by: day.by && Object.fromEntries(Object.entries(day.by).map(([agent, row]) => [agent, entry(row)])),
+    list: (day.list || []).map(entry)
+  };
+}
+function aiJoin(a, b) {
+  if (!a || !b) return a || b || null;
+  const segs = unionSegs([...a.segs || [], ...b.segs || []].map(([x, y]) => [x, y]));
+  const proj = JSON.parse(JSON.stringify(a.proj || {}));
+  for (const [n, p] of Object.entries(b.proj || {})) {
+    const q = proj[n] || (proj[n] = { min: 0, out: 0 });
+    q.min += p.min || 0;
+    q.out += p.out || 0;
+    for (const [k, m] of Object.entries(p.agents || {})) (q.agents || (q.agents = {}))[k] = (q.agents[k] || 0) + m;
+  }
+  const models = { ...a.models || {} };
+  for (const [m, v] of Object.entries(b.models || {})) models[m] = (models[m] || 0) + v;
+  const add = (f) => (a[f] || 0) + (b[f] || 0), list = [...a.list || [], ...b.list || []];
+  return {
+    ...a,
+    by: { ...a.by || {}, ...b.by || {} },
+    list,
+    sessions: list.length,
+    segs,
+    wall: Math.round(segs.reduce((n, [x, y]) => n + y - x, 0)),
+    proj,
+    models,
+    agent: add("agent"),
+    out: add("out"),
+    fresh: add("fresh"),
+    cached: add("cached"),
+    calls: add("calls"),
+    prompts: add("prompts")
+  };
+}
+function aiProject(cwd, homeDir = "") {
+  if (!cwd) return "?";
+  const norm = normPath(cwd);
+  if (/\/WorkBuddy\/\d{4}-\d\d-\d\d/.test(norm)) return "WorkBuddy";
+  const p = norm.split("/.claude/worktrees/")[0].replace(/\/+$/, "");
+  const resolvedHome = homeDir || getHooks().getHomeDir?.() || "";
+  const home = normPath(resolvedHome).replace(/\/+$/, "");
+  return home && p === home ? "~" : pathBase(p) || p;
+}
+function aiIsPrompt(d) {
+  if (d.isMeta || d.isSidechain) return false;
+  const c = d.message && d.message.content;
+  const text = typeof c === "string" ? c : Array.isArray(c) && !c.some((b) => b.type === "tool_result") ? c.filter((b) => b.type === "text").map((b) => b.text).join("") : "";
+  return text.trim() && !/^\s*(<(command-|local-command|system-reminder|task-notification|ci-monitor)|\[Request interrupted)/.test(text) ? text.trim() : "";
+}
+function aiStep(name, input) {
+  const i = input || {}, n = String(name || "");
+  const cut = (x) => {
+    x = String(x || "").replace(/\s+/g, " ").trim();
+    return x.length > 36 ? x.slice(0, 35) + "…" : x;
+  };
+  if (/^(Bash|shell|local_shell_call|exec_command|shell_command)$/i.test(n)) return cut(i.description || (Array.isArray(i.command) ? i.command[i.command.length - 1] : i.command || i.cmd) || t("ai.running_a_command"));
+  if (/^(Edit|MultiEdit|NotebookEdit|apply_patch|str_replace_editor)$/i.test(n)) return cut(t("ai.editing_tpl", { v0: pathBase(i.file_path || i.notebook_path || i.path) || t("ai.a_file") }));
+  if (/^(Write|create_file)$/i.test(n)) return cut(t("ai.writing_tpl", { v0: pathBase(i.file_path || i.path) }));
+  if (/^(Read|view)$/i.test(n)) return cut(t("ai.reading_tpl", { v0: pathBase(i.file_path || i.path) }));
+  if (/^(Grep|Glob|search)$/i.test(n)) return cut(t("ai.searching_tpl", { v0: i.pattern || i.query || "" }));
+  if (/^(Agent|Task|subagent)$/i.test(n)) return cut(t("ai.delegating_tpl", { v0: i.description || "" }));
+  if (/^(WebSearch|web_search)$/i.test(n)) return cut(t("ai.searching_the_web_for_tpl", { v0: i.query || "" }));
+  if (/^(WebFetch|web_fetch)$/i.test(n)) return t("ai.reading_a_web_page");
+  if (n === "Skill") return cut(t("ai.using_skill_tpl", { v0: i.skill || "" }));
+  if (/^todo/i.test(n)) return t("ai.updating_to_dos");
+  return cut(n.startsWith("mcp__") ? n.split("__").pop() : n);
+}
+var todoOf = (pairs) => {
+  if (!pairs.length) return null;
+  const cur = (pairs.find(([st]) => st === "in_progress") || [])[1] || "";
+  return { done: pairs.filter(([st]) => st === "completed").length, total: pairs.length, cur: String(cur).replace(/\s+/g, " ").slice(0, 36) };
+};
+var fmtTok = (n) => n >= 1e6 ? (n / 1e6).toFixed(1) + "M" : n >= 1e3 ? Math.round(n / 1e3) + "k" : String(n);
+var tokUsed = (x) => x ? (x.out || 0) + (x.fresh || 0) : 0;
+function aiFor(segs, list, label = "") {
+  const words = /* @__PURE__ */ new Set([...label.toLowerCase().match(/[a-z0-9][a-z0-9.+-]{2,}/g) || []]);
+  for (const run2 of label.match(/\p{Script=Han}+/gu) || []) for (let i = 0; i + 1 < run2.length; i++) words.add(run2.slice(i, i + 2));
+  const out = [];
+  for (const x of list || []) {
+    let ov = 0;
+    for (const [a, b] of segs || []) for (const [c, d] of x.segs || []) ov += Math.max(0, Math.min(b, d) - Math.max(a, c));
+    if (ov < 2) continue;
+    const hay = `${x.title || ""} ${x.text || ""}`.toLowerCase();
+    let hit = 0;
+    for (const w of words) if (hay.includes(w)) hit++;
+    out.push({ ...x, overlap: Math.round(ov), related: words.size > 0 && hit >= Math.min(2, words.size) });
+  }
+  return out.sort((a, b) => b.related - a.related || b.overlap - a.overlap);
+}
+function aiSegmentSessions(list, agent, start, end) {
+  return (list || []).filter((x) => aiAgent(x) === agent).map((x) => ({
+    ...x,
+    overlap: unionMin((x.segs || []).map(([a, b]) => [Math.max(start, a), Math.min(end, b)]).filter(([a, b]) => b > a))
+  })).filter((x) => x.overlap > 0).sort((a, b) => b.overlap - a.overlap || (b.min || 0) - (a.min || 0));
+}
+function aiHoverSession(x, meta = {}, current = true) {
+  const clean = (v, max = 160) => String(v || "").replace(/```[\s\S]*?(?:```|$)/g, " ").replace(/\*\*/g, "").replace(/\[([^\]]+)\]\([^)]+\)/g, "$1").replace(/^\s*[-*+]\s+/gm, "").replace(/\s*\^[a-z0-9-]+\s*$/i, "").replace(/\s+/g, " ").trim().slice(0, max);
+  const m = current ? meta : {};
+  const rounds = Array.isArray(m.rounds) ? m.rounds : [];
+  const done = rounds.filter((r) => r.summary || r.doneAt && r.said).slice(-1)[0];
+  const todo = aiAgent(x) === "claude" && m.todo;
+  return {
+    title: clean(m.title || x.title || (x.text || "").split(" / ")[0] || x.dir, 400),
+    state: m.state || null,
+    progress: todo?.total ? t("ai.steps_tpl", { v0: todo.done, v1: todo.total, v2: todo.cur ? ` · ${clean(todo.cur, 70)}` : "" }) : m.turns > 0 ? t("ai.turn_tpl", { v0: m.turns }) : "",
+    step: clean(m.step, 100),
+    model: clean(m.model || x.model, 100),
+    cwd: m.cwd || x.cwd || "",
+    reply: current ? clean(done?.summary || done?.said || m.lastText, 100) : ""
+  };
+}
+
 // src/core/spiral-scene.js
 var truncText = (s, n) => {
   const str = String(s || "");
@@ -5378,6 +5950,7 @@ var POMO_RING_OFFSET = 11.5;
 function resolveToneClass(item, deckState = null) {
   if (item.kind === "event") return item.prio ? "is-prio" : "is-event";
   if (isReviewItem(item) && item.state === "done") return "is-review";
+  if (item.game && item.state === "done") return "is-game";
   if (item.main || item.mainA) return "is-main";
   if (item.prio) return "is-prio";
   const st = taskStatus(item, deckState);
@@ -5977,6 +6550,80 @@ function createNautilusSpiralApi(plugin, { schemaVersion = 2 } = {}) {
 // src/protocol/contracts.js
 var CLIENT_BRIDGE_SCHEMA_VERSION = 1;
 var WIDGETS_SCHEMA_VERSION = 1;
+var HOST_CAPABILITY_KEYS = Object.freeze([
+  "platform",
+  "desktop",
+  "macDesktop",
+  "windows",
+  "mobile",
+  "hasNode",
+  "hasFs",
+  "hasChildProcess",
+  "hasHttp",
+  "hasCrypto",
+  "hasZlib",
+  "hasElectronShell",
+  "macCalendar",
+  "gameTracking",
+  "terminalLaunch",
+  "dshPortDiscovery",
+  "widgets",
+  "localAiScan",
+  "localAudioFile",
+  "googleOAuthLoopback",
+  "homedir"
+]);
+var HOST_ADAPTER_METHODS = Object.freeze([
+  "safeNode",
+  "isDesktop",
+  "isMacDesktop",
+  "env",
+  "platform",
+  "homedir",
+  "expandHome",
+  "quoteShellPath",
+  "isPidAlive",
+  "systemBootTimeMs",
+  "pathJoin",
+  "pathDirname",
+  "pathBasename",
+  "appCacheDir",
+  "appDataDir",
+  "pathExists",
+  "stat",
+  "readdir",
+  "mkdirp",
+  "readFileBuffer",
+  "readTextFile",
+  "writeTextFile",
+  "readFileTailBuffer",
+  "unlink",
+  "readJsonFile",
+  "writeJsonFileAtomic",
+  "readGzipJson",
+  "writeGzipJsonAtomicSync",
+  "writeGzipJsonAtomic",
+  "readVaultJson",
+  "writeVaultJson",
+  "watchDirectory",
+  "run",
+  "openExternalUrl",
+  "openUrlScheme",
+  "writeClipboard",
+  "openInMacTerminal",
+  "openInTerminal",
+  "openAppleCalendarApp",
+  "activateObsidianApp",
+  "triggerWidgetReload",
+  "playMacSound",
+  "playSystemSound",
+  "pollGames",
+  "pollMacGames",
+  "compileSwiftBinary",
+  "ensureSignedSwiftApp",
+  "listDshPorts",
+  "httpGetLocalJson"
+]);
 var TODAY_API_CONTRACT = Object.freeze({
   version: 1,
   cutoffRangeHours: { minInclusive: 0, maxExclusive: 24 },
@@ -6105,6 +6752,412 @@ var JournalWriteQueue = class {
   }
 };
 
+// src/core/game-core.js
+var STEAM_LOG_LINE_RE = /^\[(\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2})\]\s+(.*)$/;
+var CLIENT_VERSION_RE = /^Client version:\s*(\d+)/;
+var ADD_PID_RE = /^AppID\s+(\d+)\s+adding PID\s+(\d+)\s+as a tracked process(?:\s+(.*))?$/;
+var REMOVE_PID_RE = /^AppID\s+(\d+)\s+no longer tracking PID\s+(\d+)/;
+var REMOVE_LIST_RE = /^Remove\s+(\d+)\s+from running list/;
+var SSGL_APP_RE = /^SSGL:.*\[(\d+)\]/;
+function stripOuterQuotes(raw) {
+  let s = String(raw || "").trim();
+  while (s.length >= 2 && (s.startsWith('"') && s.endsWith('"') || s.startsWith("'") && s.endsWith("'"))) {
+    s = s.slice(1, -1).trim();
+  }
+  return s;
+}
+function unescapeVdf(raw) {
+  return String(raw || "").replace(/\\\\/g, "\\").replace(/\\"/g, '"').trim();
+}
+function parseSteamVdfLibraryPaths(vdfText) {
+  const out = [];
+  const seen = /* @__PURE__ */ new Set();
+  const pushPath = (raw) => {
+    const val = unescapeVdf(raw);
+    if (!val || seen.has(val)) return;
+    seen.add(val);
+    out.push(val);
+  };
+  for (const m of String(vdfText || "").matchAll(/"path"\s+"((?:[^"\\]|\\.)*)"/gi)) {
+    pushPath(m[1]);
+  }
+  for (const m of String(vdfText || "").matchAll(/^\s*"\d+"\s+"((?:[^"\\]|\\.)*)"/gm)) {
+    const val = unescapeVdf(m[1]);
+    if (/[\\/]/.test(val)) pushPath(val);
+  }
+  return out;
+}
+function parseSteamAppManifest(acfText) {
+  const text = String(acfText || "");
+  const readField = (key) => {
+    const re = new RegExp(`"${key}"\\s+"((?:[^"\\\\]|\\\\.)*)"`, "i");
+    const m = re.exec(text);
+    return m ? unescapeVdf(m[1]) : "";
+  };
+  const appId = readField("appid");
+  const name = readField("name");
+  if (!appId || !name) return null;
+  const installDir = readField("installdir");
+  const lastPlayedRaw = Number(readField("LastPlayed") || 0);
+  return {
+    appId,
+    name,
+    installDir,
+    lastPlayed: Number.isFinite(lastPlayedRaw) && lastPlayedRaw > 0 ? lastPlayedRaw : 0
+  };
+}
+function extractSteamFolderName(exePath) {
+  const m = /steamapps[\\/](?:common)[\\/]([^\\/]+)/i.exec(String(exePath || ""));
+  return m && m[1] ? m[1].trim() : "";
+}
+function parseSteamTimestamp(tsStr) {
+  const m = /^(\d{4})-(\d{2})-(\d{2}) (\d{2}):(\d{2}):(\d{2})$/.exec(String(tsStr || "").trim());
+  if (!m) return null;
+  const dt = new Date(+m[1], +m[2] - 1, +m[3], +m[4], +m[5], +m[6], 0);
+  const ms = dt.getTime();
+  return Number.isFinite(ms) ? ms : null;
+}
+function parseSteamGameProcessLog(text, {
+  appNames = {},
+  nowMs = null,
+  bootMs = null,
+  isPidAlive = null,
+  mergeGapSec = 120,
+  minDurationSec = 60
+} = {}) {
+  const rawSessions = [];
+  const open = /* @__PURE__ */ new Map();
+  const flushAsAbnormal = (entry) => {
+    const endMs = Math.max(entry.startMs, entry.lastSeenMs);
+    rawSessions.push({
+      appId: entry.appId,
+      startMs: entry.startMs,
+      endMs,
+      active: false,
+      abnormal: true,
+      exePath: entry.exePath
+    });
+  };
+  for (const rawLine of splitLines(text)) {
+    const lineMatch = STEAM_LOG_LINE_RE.exec(rawLine);
+    if (!lineMatch) continue;
+    const ts = parseSteamTimestamp(lineMatch[1]);
+    if (ts == null) continue;
+    const body = lineMatch[2];
+    if (CLIENT_VERSION_RE.test(body)) {
+      for (const entry of open.values()) flushAsAbnormal(entry);
+      open.clear();
+      continue;
+    }
+    let m;
+    if (m = ADD_PID_RE.exec(body)) {
+      const appId = m[1];
+      const pid = Number(m[2]);
+      const exePath = m[3] ? stripOuterQuotes(m[3]) : "";
+      const existing = open.get(appId);
+      if (existing) {
+        if (pid > 0) existing.pids.add(pid);
+        if (ts > existing.lastSeenMs) existing.lastSeenMs = ts;
+        if (!existing.exePath && exePath) existing.exePath = exePath;
+      } else {
+        const pids = /* @__PURE__ */ new Set();
+        if (pid > 0) pids.add(pid);
+        open.set(appId, {
+          appId,
+          startMs: ts,
+          lastSeenMs: ts,
+          pids,
+          exePath
+        });
+      }
+      continue;
+    }
+    if (m = REMOVE_PID_RE.exec(body)) {
+      const entry = open.get(m[1]);
+      if (entry) {
+        entry.pids.delete(Number(m[2]));
+        if (ts > entry.lastSeenMs) entry.lastSeenMs = ts;
+      }
+      continue;
+    }
+    if (m = REMOVE_LIST_RE.exec(body)) {
+      const appId = m[1];
+      const entry = open.get(appId);
+      if (entry) {
+        open.delete(appId);
+        rawSessions.push({
+          appId,
+          startMs: entry.startMs,
+          endMs: Math.max(entry.startMs, ts),
+          active: false,
+          abnormal: false,
+          exePath: entry.exePath
+        });
+      }
+      continue;
+    }
+    if (m = SSGL_APP_RE.exec(body)) {
+      const entry = open.get(m[1]);
+      if (entry && ts > entry.lastSeenMs) entry.lastSeenMs = ts;
+      continue;
+    }
+    if (body.startsWith("SSGL:") && open.size > 0) {
+      for (const entry of open.values()) {
+        if (ts > entry.lastSeenMs) entry.lastSeenMs = ts;
+      }
+    }
+  }
+  for (const entry of open.values()) {
+    if (bootMs != null && entry.startMs < bootMs - 6e4) {
+      flushAsAbnormal(entry);
+      continue;
+    }
+    if (typeof isPidAlive === "function") {
+      const alive = [...entry.pids].some((pid) => isPidAlive(pid));
+      if (alive) {
+        rawSessions.push({
+          appId: entry.appId,
+          startMs: entry.startMs,
+          endMs: Math.max(entry.lastSeenMs, nowMs ?? entry.lastSeenMs),
+          active: true,
+          abnormal: false,
+          exePath: entry.exePath
+        });
+      } else {
+        flushAsAbnormal(entry);
+      }
+      continue;
+    }
+    if (nowMs != null) {
+      rawSessions.push({
+        appId: entry.appId,
+        startMs: entry.startMs,
+        endMs: Math.max(entry.lastSeenMs, nowMs),
+        active: true,
+        abnormal: false,
+        exePath: entry.exePath
+      });
+    } else {
+      flushAsAbnormal(entry);
+    }
+  }
+  rawSessions.sort((a, b) => a.startMs - b.startMs || Number(a.appId) - Number(b.appId));
+  const mergeGapMs = Math.max(0, Number(mergeGapSec) || 0) * 1e3;
+  const merged = [];
+  for (const cur of rawSessions) {
+    let prevIdx = -1;
+    for (let i = merged.length - 1; i >= 0; i--) {
+      if (merged[i].appId === cur.appId) {
+        prevIdx = i;
+        break;
+      }
+    }
+    if (prevIdx >= 0 && cur.startMs - merged[prevIdx].endMs <= mergeGapMs) {
+      const prev = merged[prevIdx];
+      prev.endMs = Math.max(prev.endMs, cur.endMs);
+      prev.active = prev.active || cur.active;
+      prev.abnormal = cur.abnormal && !prev.active;
+      if (!prev.exePath && cur.exePath) prev.exePath = cur.exePath;
+    } else {
+      merged.push({ ...cur });
+    }
+  }
+  const minMs = Math.max(0, Number(minDurationSec) || 0) * 1e3;
+  return merged.filter((s) => s.active || s.endMs - s.startMs >= minMs).map((s) => {
+    const folder = extractSteamFolderName(s.exePath);
+    const name = appNames && appNames[s.appId] || folder || `Steam #${s.appId}`;
+    return {
+      id: `steam:${s.appId}:${Math.floor(s.startMs / 1e3)}`,
+      appId: s.appId,
+      name,
+      source: "steam",
+      startMs: s.startMs,
+      endMs: s.endMs,
+      active: s.active,
+      abnormal: s.abnormal,
+      exePath: s.exePath
+    };
+  });
+}
+function logicalDayWindow(ms, cfg) {
+  const cutoff = journalDayCutoff(cfg);
+  const shifted = new Date(ms - cutoff * 36e5);
+  const midDate = new Date(shifted.getFullYear(), shifted.getMonth(), shifted.getDate(), 0, 0, 0, 0);
+  const nextMidDate = new Date(shifted.getFullYear(), shifted.getMonth(), shifted.getDate() + 1, 0, 0, 0, 0);
+  const midMs = midDate.getTime();
+  return {
+    dayKey: fmtDate(midDate, cfg?.format || "YYYY-MM-DD"),
+    midMs,
+    dayStartMs: midMs + cutoff * 36e5,
+    dayEndMs: nextMidDate.getTime() + cutoff * 36e5
+  };
+}
+function splitGameSessionsByDay(sessions, cfg = {}) {
+  const days = {};
+  const daySessions = {};
+  for (const s of sessions || []) {
+    if (!s || !Number.isFinite(s.startMs) || !Number.isFinite(s.endMs)) continue;
+    if (s.endMs <= s.startMs && !s.active) continue;
+    let cursorMs = s.startMs;
+    const endTarget = Math.max(s.startMs + (s.active ? 6e4 : 0), s.endMs);
+    const slices = [];
+    while (cursorMs < endTarget) {
+      const win = logicalDayWindow(cursorMs, cfg);
+      const sliceEndMs = Math.min(endTarget, win.dayEndMs);
+      const startMin = Math.round((cursorMs - win.midMs) / 6e4);
+      let endMin = Math.round((sliceEndMs - win.midMs) / 6e4);
+      if (endMin <= startMin && s.active && sliceEndMs === endTarget) {
+        endMin = startMin + 1;
+      }
+      if (endMin > startMin) {
+        slices.push({
+          win,
+          startMs: cursorMs,
+          endMs: sliceEndMs,
+          startMin,
+          endMin
+        });
+      }
+      if (sliceEndMs >= endTarget) break;
+      cursorMs = sliceEndMs;
+    }
+    const multiDay = slices.length > 1;
+    for (const sl of slices) {
+      const dk = sl.win.dayKey;
+      const sliceId = multiDay ? `${s.id}:${dk}` : s.id;
+      (daySessions[dk] || (daySessions[dk] = [])).push({
+        id: sliceId,
+        appId: s.appId || "",
+        name: s.name,
+        source: s.source || "steam",
+        startMin: sl.startMin,
+        endMin: sl.endMin,
+        startMs: sl.startMs,
+        endMs: sl.endMs,
+        active: Boolean(s.active && sl.endMs === endTarget),
+        abnormal: Boolean(s.abnormal)
+      });
+      const list = days[dk] || (days[dk] = []);
+      list.push([sl.startMin, sl.endMin, s.name]);
+    }
+  }
+  for (const dk of Object.keys(days)) {
+    const raw = days[dk].sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+    const compact = [];
+    for (const seg of raw) {
+      const prev = [...compact].reverse().find((x) => x[2] === seg[2]);
+      if (prev && seg[0] - prev[1] <= 2) prev[1] = Math.max(prev[1], seg[1]);
+      else compact.push([...seg]);
+    }
+    days[dk] = compact;
+    if (daySessions[dk]) {
+      daySessions[dk].sort((a, b) => a.startMin - b.startMin || a.endMin - b.endMin);
+    }
+  }
+  return { days, daySessions };
+}
+function extractNonSteamKeywords(gameProcs) {
+  return splitList(gameProcs).filter((kw) => !/^steamapps[\\/]common$/i.test(kw.trim()));
+}
+function hasNonSteamPollingConfig(gameProcs, gameFrontApps) {
+  return extractNonSteamKeywords(gameProcs).length > 0 || splitList(gameFrontApps).length > 0;
+}
+var normGameName = (s) => String(s || "").toLowerCase().replace(/[^a-z0-9\u4e00-\u9fff]+/g, "");
+function mergeGameDays(steamDays = {}, procDays = {}) {
+  const keys = /* @__PURE__ */ new Set([...Object.keys(steamDays || {}), ...Object.keys(procDays || {})]);
+  const out = {};
+  for (const dk of keys) {
+    const steamSegs = Array.isArray(steamDays?.[dk]) ? steamDays[dk].map((s) => [...s]) : [];
+    const procSegs = Array.isArray(procDays?.[dk]) ? procDays[dk] : [];
+    const merged = [...steamSegs];
+    for (const p of procSegs) {
+      if (!Array.isArray(p) || p.length < 3 || !(p[1] > p[0])) continue;
+      const [pa, pb, pn] = p;
+      const pNorm = normGameName(pn);
+      const pLen = pb - pa;
+      const covered = steamSegs.some(([sa, sb, sn]) => {
+        const ov = Math.min(sb, pb) - Math.max(sa, pa);
+        if (ov >= pLen * 0.8) return true;
+        const looseOv = Math.min(sb + 2, pb) - Math.max(sa - 2, pa);
+        if (looseOv <= 0) return false;
+        const sNorm = normGameName(sn);
+        return Boolean(pNorm && sNorm && (pNorm === sNorm || sNorm.includes(pNorm) || pNorm.includes(sNorm)));
+      });
+      if (!covered) merged.push([pa, pb, pn]);
+    }
+    if (merged.length) {
+      merged.sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+      out[dk] = merged;
+    }
+  }
+  return out;
+}
+function formatGameClock(min, allow24 = false) {
+  const m = Math.round(min);
+  if (allow24 && m === 1440) return "24:00";
+  return clock(m);
+}
+function formatGameJournalLine(seg) {
+  const start = formatGameClock(seg.startMin, false);
+  const end = formatGameClock(seg.endMin, seg.startMin < 1440);
+  const name = String(seg.name || "").replace(/[\r\n]+/g, " ").trim();
+  return `- DONE ${start}-${end} ${GAME_MARK}${name}`;
+}
+function findExistingGameLine(lines, seg, cfg = {}) {
+  const mark = GAME_MARK.trim();
+  const targetNorm = normGameName(seg.name);
+  let inCode = false;
+  for (let i = 0; i < lines.length; i++) {
+    const raw = lines[i];
+    if (/^\s*```/.test(raw)) {
+      inCode = !inCode;
+      continue;
+    }
+    if (inCode) continue;
+    const lm = LIST_RE.exec(raw);
+    if (!lm || !lm[2].includes(mark)) continue;
+    const rmRaw = RANGE_RE.exec(lm[2]);
+    const rm = rmRaw ? parseRangeMatch(rmRaw) : null;
+    if (!rm) continue;
+    const start = normalize(rm.start, cfg);
+    let end = normalize(rm.end, cfg);
+    if (end <= start) end += 1440;
+    if (Math.min(end, seg.endMin) + 2 < Math.max(start, seg.startMin)) continue;
+    const rawName = lm[2].slice(lm[2].indexOf(mark) + mark.length).replace(/\s*\^[A-Za-z0-9-]+\s*$/, "").replace(/<!--[\s\S]*?-->/g, "");
+    const lineGameNorm = normGameName(rawName);
+    if (lineGameNorm && targetNorm && lineGameNorm === targetNorm) return i;
+  }
+  return -1;
+}
+function upsertGameJournalLines(lines, segs, cfg = {}) {
+  const sorted = [...segs || []].sort((a, b) => a.startMin - b.startMin || a.endMin - b.endMin);
+  let added = 0;
+  const addedIds = [];
+  const skippedIds = [];
+  for (const seg of sorted) {
+    if (!seg || !(seg.endMin > seg.startMin) || !seg.name) continue;
+    if (findExistingGameLine(lines, seg, cfg) >= 0) {
+      if (seg.id) skippedIds.push(seg.id);
+      continue;
+    }
+    let insertAt = lines.length;
+    while (insertAt > 0 && !String(lines[insertAt - 1] || "").trim()) insertAt--;
+    let inCode = false;
+    for (let i = 0; i < insertAt; i++) {
+      if (/^\s*```/.test(lines[i])) inCode = !inCode;
+    }
+    if (inCode) insertAt = lines.length;
+    if (insertAt > 0 && String(lines[insertAt - 1] || "").trim() === "---") {
+      lines.splice(insertAt, 0, "");
+      insertAt++;
+    }
+    lines.splice(insertAt, 0, formatGameJournalLine(seg));
+    added++;
+    if (seg.id) addedIds.push(seg.id);
+  }
+  return { added, addedIds, skippedIds };
+}
+
 // src/storage/settings-store.js
 var SETTINGS_SCHEMA_VERSION = 2;
 var STATE_KEYS = Object.freeze([
@@ -6163,6 +7216,9 @@ function migrateSettingsPayload(raw, defaults = createDefaults()) {
   if (rawConfig && !("journalAuto" in rawConfig) && !("journalAuto" in (src || {}))) {
     const f = trimSlash(mergedFlat.folder);
     mergedFlat.journalAuto = (f === "日记" || f === "Journal") && (mergedFlat.format === "YYYY_MM_DD" || mergedFlat.format === "YYYY-MM-DD");
+  }
+  if (rawConfig && !("trackNonSteamGames" in rawConfig) && !("trackNonSteamGames" in (src || {}))) {
+    mergedFlat.trackNonSteamGames = hasNonSteamPollingConfig(mergedFlat.gameProcs, mergedFlat.gameFrontApps);
   }
   const removedKeys = REMOVED_SETTINGS.filter((key) => key in mergedFlat);
   for (const key of removedKeys) delete mergedFlat[key];
@@ -6304,6 +7360,14 @@ var OB2 = __toESM(require("obsidian"), 1);
 function hostManagesPluginUpdates(app) {
   return app?.hostBridge?.managesPluginUpdates === true;
 }
+function setHostTimeout(fn, ms) {
+  const host = typeof window !== "undefined" && typeof window.setTimeout === "function" ? window : globalThis;
+  return host.setTimeout(fn, ms);
+}
+function clearHostTimeout(id) {
+  const host = typeof window !== "undefined" && typeof window.clearTimeout === "function" ? window : globalThis;
+  return host.clearTimeout(id);
+}
 function resolvePlatformName(platform = null, fallback = typeof process !== "undefined" ? process.platform : "web") {
   if (platform?.isWin) return "win32";
   if (platform?.isMacOS) return "darwin";
@@ -6399,6 +7463,21 @@ function buildWindowsTerminalArgs(cmd, cwd = "") {
   const wtArgs = cleanCwd ? ["-d", cleanCwd, "cmd", "/k", cmd] : ["cmd", "/k", cmd];
   const cmdArgs = cleanCwd ? ["/c", "start", "", "/D", cleanCwd, "cmd", "/k", cmd] : ["/c", "start", "", "cmd", "/k", cmd];
   return { wtArgs, cmdArgs };
+}
+function needsWindowsFullProcessPaths(gameProcs) {
+  return splitList(gameProcs).some((kw) => /[\\/]/.test(kw));
+}
+function parseWindowsTasklistCsv(stdout) {
+  const out = [];
+  for (const raw of splitLines(stdout)) {
+    const line = raw.trim();
+    if (!line.startsWith('"')) continue;
+    const endQuote = line.indexOf('","');
+    const col = endQuote > 0 ? line.slice(1, endQuote) : /^"((?:[^"]|"")*)"/.exec(line)?.[1] || "";
+    const name = col.replace(/""/g, '"').trim();
+    if (name && !/^Image Name$/i.test(name)) out.push(name);
+  }
+  return out;
 }
 function matchGameProcesses(procLines, gameProcs) {
   const names = /* @__PURE__ */ new Set();
@@ -6507,10 +7586,11 @@ function openInTerminal(cmd, cwd = "") {
   return defaultHost.openInTerminal(cmd, cwd);
 }
 var HostAdapter = class {
-  constructor({ platform = OB2.Platform, nodeRequire = typeof require === "function" ? require : null, platformStr = null } = {}) {
+  constructor({ platform = OB2.Platform, nodeRequire = typeof require === "function" ? require : null, platformStr = null, urlScheme = "" } = {}) {
     this._require = nodeRequire;
     this._platform = platform;
     this._platformStr = platformStr || resolvePlatformName(platform);
+    this._urlScheme = String(urlScheme || "").trim();
     this.capabilities = createHostCapabilities({
       platform,
       platformStr: this._platformStr,
@@ -6550,6 +7630,21 @@ var HostAdapter = class {
   }
   quoteShellPath(p) {
     return quoteShellPath(p, this.platform());
+  }
+  isPidAlive(pid) {
+    if (!Number.isInteger(pid) || pid <= 0 || typeof process === "undefined" || typeof process.kill !== "function") return false;
+    try {
+      process.kill(pid, 0);
+      return true;
+    } catch (e) {
+      return e?.code === "EPERM";
+    }
+  }
+  systemBootTimeMs(nowMs = Date.now()) {
+    const os = this.safeNode("os");
+    if (!os || typeof os.uptime !== "function") return null;
+    const up = os.uptime();
+    return Number.isFinite(up) && up >= 0 ? nowMs - Math.floor(up * 1e3) : null;
   }
   pathJoin(...parts) {
     const p = this.safeNode("path");
@@ -6727,9 +7822,16 @@ var HostAdapter = class {
   }
   watchDirectory(dir, onChange) {
     const fs = this.safeNode("fs");
-    if (!fs || !dir) return null;
+    if (!fs || !this.capabilities.hasFs || !dir || !this.pathExists(dir)) return null;
     try {
-      const watcher = fs.watch(dir, () => onChange?.());
+      const watcher = fs.watch(dir, { persistent: false }, (eventType, filename) => {
+        try {
+          onChange?.(eventType, filename ? String(filename) : "");
+        } catch {
+        }
+      });
+      watcher.on?.("error", () => {
+      });
       return () => {
         try {
           watcher.close();
@@ -6769,6 +7871,9 @@ var HostAdapter = class {
     } catch (e) {
       onError?.(e);
     }
+  }
+  openUrlScheme(fallback = WIDGETS_JSON_SCHEMA.urlScheme) {
+    return this._urlScheme || fallback;
   }
   async writeClipboard(text) {
     const value = String(text ?? "");
@@ -6860,18 +7965,29 @@ end tell`]);
   }
   async pollGames(gameProcs, gameFrontApps = "") {
     if (!this.capabilities.gameTracking) return /* @__PURE__ */ new Set();
+    const procTerms = splitList(gameProcs);
     if (this.isMacDesktop()) {
-      const procs = splitLines((await this.run("/bin/ps", ["-axo", "comm="])).stdout);
-      const names = matchGameProcesses(procs, gameProcs);
+      const procs = procTerms.length ? splitLines((await this.run("/bin/ps", ["-axo", "comm="])).stdout) : [];
+      const names = procTerms.length ? matchGameProcesses(procs, gameProcs) : /* @__PURE__ */ new Set();
       const fronts = splitList(gameFrontApps);
       if (fronts.length) {
-        const m = /"LSDisplayName"="([^"]*)"/.exec((await this.run("/bin/sh", ["-c", 'lsappinfo info -only name "$(lsappinfo front)"'])).stdout);
-        const f = m && fronts.find((x) => x.toLowerCase() === m[1].toLowerCase());
-        if (f) names.add(f);
+        const frontRes = await this.run("/usr/bin/lsappinfo", ["front"], 5e3);
+        const asn = frontRes.code === 0 ? String(frontRes.stdout || "").trim() : "";
+        if (asn) {
+          const infoRes = await this.run("/usr/bin/lsappinfo", ["info", "-only", "name", asn], 5e3);
+          const m = /"LSDisplayName"="([^"]*)"/.exec(infoRes.stdout);
+          const f = m && fronts.find((x) => x.toLowerCase() === m[1].toLowerCase());
+          if (f) names.add(f);
+        }
       }
       return names;
     }
     if (this.capabilities.windows) {
+      if (!procTerms.length) return /* @__PURE__ */ new Set();
+      if (!needsWindowsFullProcessPaths(gameProcs)) {
+        const csv = await this.run("tasklist.exe", ["/FO", "CSV", "/NH"], 5e3);
+        if (csv.code === 0) return matchGameProcesses(parseWindowsTasklistCsv(csv.stdout), gameProcs);
+      }
       const r = await this.run(
         "powershell.exe",
         ["-NoProfile", "-NonInteractive", "-Command", "[System.Diagnostics.Process]::GetProcesses() | ForEach-Object { try { $_.MainModule.FileName } catch { $_.ProcessName } }"],
@@ -7734,7 +8850,8 @@ function createMainSliderExtension(plugin) {
   const { RangeSetBuilder } = cmState;
   const isJournal = (view) => {
     const info = view.state.field(OB7.editorInfoField, false), f = info && info.file, cfg = plugin.settings;
-    return !!f && inJournalDir(f.path, cfg.folder) && OB7.moment(f.basename, cfg.format, true).isValid();
+    const key = f ? plugin.journalKey?.(f) || f.basename : "";
+    return !!f && inJournalDir(f.path, cfg.folder, cfg.format) && OB7.moment(key, cfg.format, true).isValid();
   };
   const commit = (view, label, pct) => {
     const doc = view.state.doc, tk = mainOf(doc.toString()).tasks.find((x) => x.label === label);
@@ -8194,263 +9311,14 @@ var GoalModal = class extends OB10.Modal {
   }
 };
 
-// src/ui/modals/journal-setup-modal.js
-var OB11 = __toESM(require("obsidian"), 1);
-function getSharedJournalPromptState(app) {
-  const store = globalThis.__obSharedJournalPromptState || (globalThis.__obSharedJournalPromptState = {});
-  const key = app?.vault?.getName?.() || "__default__";
-  return store[key] || (store[key] = { modalPromise: null, dismissedDay: "" });
-}
-var VaultTemplatePickerModal = class extends OB11.FuzzySuggestModal {
-  constructor(app, onChoose) {
-    super(app);
-    this.onChoose = onChoose;
-    this.setPlaceholder(t("modals.type_template_path_or_note"));
-  }
-  getItems() {
-    const files = this.app?.vault?.getMarkdownFiles?.() || [];
-    return [...files].sort((a, b) => a.path.localeCompare(b.path));
-  }
-  getItemText(file) {
-    return file.path;
-  }
-  onChooseItem(file) {
-    this.onChoose?.(file);
-  }
-};
-var SpiralJournalSetupModal = class extends OB11.Modal {
-  constructor(app, plugin, { day = "", targetPath = "", initialPolicy = null, onResolve = null } = {}) {
-    super(app);
-    this.plugin = plugin;
-    this.day = normalizeSpiralPromptDay(day);
-    this.targetPath = targetPath;
-    this.onResolve = onResolve;
-    this._settled = false;
-    this._userPickedPlacement = false;
-    this._headings = [];
-    this._hasAiToken = false;
-    this._headingsReq = 0;
-    const base = initialPolicy || plugin?.getJournalPolicy?.() || {};
-    this.state = normalizeSpiralJournalPolicy(base, { legacyAutoCreate: plugin?.settings?.autoCreateJournal !== false });
-    if (this.state.configured && base?.aiPlacement) this._userPickedPlacement = true;
-  }
-  noteExists() {
-    return Boolean(this.targetPath && this.app?.vault?.getAbstractFileByPath?.(this.targetPath));
-  }
-  onOpen() {
-    this.modalEl?.addClass?.("naut-jsetup");
-    this.render();
-    this.refreshHints();
-  }
-  onClose() {
-    this.contentEl.empty();
-    if (!this._settled) {
-      this._settled = true;
-      const shared = getSharedJournalPromptState(this.app);
-      if (this.day && !this.noteExists()) shared.dismissedDay = this.day;
-      this.onResolve?.({ saved: false, dismissed: true });
-    }
-  }
-  settle(res) {
-    if (this._settled) return;
-    this._settled = true;
-    this.onResolve?.(res);
-    this.close();
-  }
-  async refreshHints({ autoSuggestPlaceholder = true } = {}) {
-    const req = ++this._headingsReq;
-    let raw = "";
-    if (this.state.templateSource === "custom") {
-      raw = this.state.templateText || "";
-    } else if (this.state.templateSource === "file" || this.state.templateSource === "obsidian") {
-      const p = this.state.templateSource === "file" ? this.state.templatePath : detectObsidianDailyTemplatePath(this.app);
-      const f = p ? resolveSpiralTemplateFile(this.app, p) : null;
-      if (f) {
-        try {
-          raw = await this.app.vault.read(f);
-        } catch {
-          raw = "";
-        }
-      }
-    }
-    if (req !== this._headingsReq) return;
-    this._headings = spiralExtractHeadings(raw);
-    this._hasAiToken = /\{\{\s*ai\s*\}\}|<!--\s*agent-deck:ai-anchor\s*-->/i.test(raw);
-    if (autoSuggestPlaceholder && !this._userPickedPlacement && this.state.mode === "auto") {
-      if (this._hasAiToken) this.state.aiPlacement = "placeholder";
-      else if (this.state.aiPlacement === "placeholder") this.state.aiPlacement = "bottom";
-    }
-    this.renderPlacement();
-  }
-  render() {
-    const el = this.contentEl;
-    el.empty();
-    const hasDeck = !!this.plugin?.agentDeck?.();
-    const obsTpl = detectObsidianDailyTemplatePath(this.app);
-    const exists = this.noteExists();
-    const head = el.createDiv({ cls: "naut-jsetup-head" });
-    head.createEl("h3", { text: exists ? t("modals.configure_daily_note_creation") : t("modals.today_s_daily_note_doesn") });
-    head.createEl("p", {
-      cls: "naut-jsetup-why",
-      text: hasDeck ? t("modals.nautilus_spiral_uses_today_s") : t("modals.nautilus_spiral_needs_today_s")
-    });
-    if (this.targetPath) head.createDiv({ cls: "naut-jsetup-path", text: t("modals.today_s_note_path_tpl", { v0: this.targetPath }) });
-    const s1 = el.createDiv({ cls: "naut-jsetup-sec" });
-    s1.createDiv({ cls: "naut-jsetup-lbl", text: t("modals.1_when_today_s_note") });
-    const grid = s1.createDiv({ cls: "naut-jsetup-choices" });
-    const addChoice = (mode, title, desc) => {
-      const b = grid.createEl("button", { cls: "naut-jsetup-choice" + (this.state.mode === mode ? " is-on" : ""), attr: { type: "button" } });
-      b.createDiv({ cls: "naut-jsetup-choice-t", text: title });
-      b.createDiv({ cls: "naut-jsetup-choice-d", text: desc });
-      b.onclick = () => {
-        if (this.state.mode !== mode) {
-          this.state.mode = mode;
-          this.render();
-          this.refreshHints();
-        }
-      };
-    };
-    addChoice("auto", t("modals.create_automatically"), t("modals.create_today_s_note_using"));
-    addChoice("manual", t("modals.i_ll_create_it_manually"), t("modals.don_t_pre_create_a"));
-    if (this.state.mode === "auto") {
-      const s2 = el.createDiv({ cls: "naut-jsetup-sec" });
-      s2.createDiv({ cls: "naut-jsetup-lbl", text: t("modals.2_template_for_auto_created") });
-      const seg = s2.createDiv({ cls: "naut-jsetup-seg" });
-      const opts = [
-        ["obsidian", obsTpl ? t("modals.obsidian_template_tpl", { v0: obsTpl }) : t("modals.obsidian_template_none")],
-        ["file", t("modals.pick_vault_file")],
-        ["custom", t("modals.custom_text")],
-        ["none", t("modals.blank_default")]
-      ];
-      for (const [id, lbl] of opts) {
-        const b = seg.createEl("button", { cls: "naut-jsetup-segbtn" + (this.state.templateSource === id ? " is-on" : ""), text: lbl, attr: { type: "button" } });
-        b.onclick = () => {
-          this.state.templateSource = id;
-          this.render();
-          this.refreshHints();
-        };
-      }
-      if (this.state.templateSource === "obsidian") {
-        s2.createDiv({ cls: "naut-jsetup-hint", text: obsTpl ? t("modals.reads_and_expands_tpl", { v0: obsTpl }) : t("modals.no_daily_notes_or_periodic") });
-      } else if (this.state.templateSource === "file") {
-        const row = s2.createDiv({ cls: "naut-jsetup-filerow" });
-        const inp = row.createEl("input", { type: "text", value: this.state.templatePath, attr: { placeholder: t("modals.template_path_e_g_templates") } });
-        inp.oninput = () => {
-          this.state.templatePath = inp.value.trim();
-          this.refreshHints();
-        };
-        const pick = row.createEl("button", { text: t("modals.choose_file"), attr: { type: "button" } });
-        pick.onclick = () => new VaultTemplatePickerModal(this.app, (f) => {
-          this.state.templatePath = f.path;
-          this.render();
-          this.refreshHints();
-        }).open();
-      } else if (this.state.templateSource === "custom") {
-        const ta = s2.createEl("textarea", { cls: "naut-jsetup-ta", attr: { rows: "5", placeholder: t("modals.date_date_yyyy_mm_dd") } });
-        ta.value = this.state.templateText || "";
-        ta.oninput = () => {
-          this.state.templateText = ta.value;
-          this.refreshHints();
-        };
-        s2.createDiv({ cls: "naut-jsetup-hint", text: t("modals.supports_title_date_date_yyyy") });
-      }
-    }
-    this._placeSec = el.createDiv({ cls: "naut-jsetup-sec" });
-    this.renderPlacement();
-    const foot = el.createDiv({ cls: "naut-jsetup-foot" });
-    const later = foot.createEl("button", { text: exists ? t("modals.cancel") : t("modals.not_today"), attr: { type: "button" } });
-    later.onclick = () => {
-      const shared = getSharedJournalPromptState(this.app);
-      if (this.day && !exists) shared.dismissedDay = this.day;
-      this.settle({ saved: false, dismissed: true });
-    };
-    const ok = foot.createEl("button", {
-      cls: "mod-cta",
-      text: this.state.mode === "auto" ? exists ? t("modals.save_settings") : t("modals.save_create_today_s_note") : t("modals.remember_choice"),
-      attr: { type: "button" }
-    });
-    ok.onclick = async () => {
-      if (this.state.mode === "auto" && this.state.templateSource === "file" && !this.state.templatePath.trim()) this.state.templateSource = "none";
-      const shared = getSharedJournalPromptState(this.app);
-      shared.dismissedDay = "";
-      const saved = await this.plugin?.updateJournalPolicy?.({ ...this.state, configured: true });
-      this.settle({ saved: true, policy: saved || { ...this.state, configured: true } });
-    };
-  }
-  renderPlacement() {
-    const sec = this._placeSec;
-    if (!sec) return;
-    sec.empty();
-    const hasDeck = !!this.plugin?.agentDeck?.();
-    if (!hasDeck) {
-      sec.style.display = "none";
-      return;
-    }
-    sec.style.display = "";
-    const step = this.state.mode === "auto" ? "3" : "2";
-    sec.createDiv({
-      cls: "naut-jsetup-lbl",
-      text: this.state.mode === "auto" ? t("modals.where_should_agent_deck_s_tpl", { v0: step }) : t("modals.where_should_ai_logs_go_tpl", { v0: step })
-    });
-    const seg = sec.createDiv({ cls: "naut-jsetup-seg" });
-    for (const [id, lbl] of [
-      ["bottom", t("modals.bottom")],
-      ["top", t("modals.top")],
-      ["after-heading", t("modals.under_heading")],
-      ["placeholder", this._hasAiToken ? t("modals.at_ai_detected") : t("modals.at_ai")]
-    ]) {
-      const b = seg.createEl("button", { cls: "naut-jsetup-segbtn" + (this.state.aiPlacement === id ? " is-on" : ""), text: lbl, attr: { type: "button" } });
-      b.onclick = () => {
-        this._userPickedPlacement = true;
-        this.state.aiPlacement = id;
-        this.renderPlacement();
-      };
-    }
-    if (this.state.aiPlacement === "after-heading") {
-      if (this._headings.length) {
-        const sel = sec.createEl("select", { cls: "naut-jsetup-select" });
-        if (!this.state.aiAnchorHeading) this.state.aiAnchorHeading = this._headings[0].raw;
-        for (const h of this._headings) {
-          const opt = sel.createEl("option", { value: h.raw, text: h.raw });
-          if (h.raw === this.state.aiAnchorHeading || h.text === this.state.aiAnchorHeading) opt.selected = true;
-        }
-        sel.onchange = () => {
-          this.state.aiAnchorHeading = sel.value;
-        };
-      } else {
-        const inp = sec.createEl("input", { cls: "naut-jsetup-input", type: "text", value: this.state.aiAnchorHeading || "", attr: { placeholder: t("modals.heading_name_e_g_ai") } });
-        inp.oninput = () => {
-          this.state.aiAnchorHeading = inp.value.trim();
-        };
-      }
-      sec.createDiv({ cls: "naut-jsetup-hint", text: t("modals.falls_back_to_the_bottom") });
-    }
-  }
-};
-async function openStandaloneJournalSetupModal(plugin, { day = "", targetPath = "", manualTrigger = false } = {}) {
-  const app = plugin?.app;
-  if (!app) return { saved: false, dismissed: false };
-  const shared = getSharedJournalPromptState(app);
-  if (shared.modalPromise) return shared.modalPromise;
-  const dayKey = normalizeSpiralPromptDay(day);
-  if (!manualTrigger && dayKey && normalizeSpiralPromptDay(shared.dismissedDay) === dayKey) return { saved: false, dismissed: true };
-  const initialPolicy = plugin.getJournalPolicy?.();
-  shared.modalPromise = new Promise((resolve) => {
-    new SpiralJournalSetupModal(app, plugin, { day: dayKey, targetPath, initialPolicy, onResolve: resolve }).open();
-  }).finally(() => {
-    shared.modalPromise = null;
-  });
-  return shared.modalPromise;
-}
-
 // src/ui/modals/quick-panel.js
-var OB12 = __toESM(require("obsidian"), 1);
-var QuickPanel = class extends OB12.FuzzySuggestModal {
+var OB11 = __toESM(require("obsidian"), 1);
+var QuickPanel = class extends OB11.FuzzySuggestModal {
   constructor(app, plugin) {
     super(app);
     this.plugin = plugin;
     this.setPlaceholder(t("modals.nautilus_spiral_what_to_do"));
-    this.view = app.workspace.getActiveViewOfType(OB12.MarkdownView);
+    this.view = app.workspace.getActiveViewOfType(OB11.MarkdownView);
   }
   getItems() {
     return this.plugin.actions().filter((a) => !a.hidden && (!a.when || a.when()) && (!a.editor || this.view));
@@ -8471,8 +9339,8 @@ var QuickPanel = class extends OB12.FuzzySuggestModal {
 };
 
 // src/ui/modals/status-modal.js
-var OB13 = __toESM(require("obsidian"), 1);
-var StatusModal = class extends OB13.Modal {
+var OB12 = __toESM(require("obsidian"), 1);
+var StatusModal = class extends OB12.Modal {
   constructor(app, plugin, data) {
     super(app);
     this.plugin = plugin;
@@ -8494,7 +9362,7 @@ var StatusModal = class extends OB13.Modal {
     };
     const short = (label) => label.replace(/\[\[(?:[^\]|]*\|)?([^\]]+)\]\]/g, "$1").replace(/\s*←\s*\S+\s*$/, "");
     const head = rise(contentEl.createDiv({ cls: "naut-st-head" }));
-    this.clockEl = head.createDiv({ cls: "naut-st-clock", text: OB13.moment().format("HH:mm") });
+    this.clockEl = head.createDiv({ cls: "naut-st-clock", text: OB12.moment().format("HH:mm") });
     const hr = head.createDiv({ cls: "naut-st-headright" });
     hr.createDiv({ cls: "naut-st-date", text: d.date.format(t("modals.dddd_mmm_d")) });
     const frac = Math.max(0, Math.min(1, (d.now - d.S) / (d.E - d.S)));
@@ -8595,7 +9463,7 @@ var StatusModal = class extends OB13.Modal {
     btn(t("modals.open_spiral"), plugin.hotkeyText("open"), () => plugin.activate(), true);
     if (!plugin.agentDeck?.()) btn(t("modals.agent_sessions"), plugin.hotkeyText("doing-ai"), () => plugin.showDoingAi());
     const tick = () => {
-      this.clockEl.setText(OB13.moment().format("HH:mm"));
+      this.clockEl.setText(OB12.moment().format("HH:mm"));
       for (const f of this.timers || []) f();
     };
     tick();
@@ -8608,7 +9476,7 @@ var StatusModal = class extends OB13.Modal {
 };
 
 // src/ui/review/review-view.js
-var OB14 = __toESM(require("obsidian"), 1);
+var OB13 = __toESM(require("obsidian"), 1);
 
 // src/core/review.js
 function extractCats(rawLine) {
@@ -8716,8 +9584,7 @@ function correlateDayAgentSessions(items = [], lines = [], aiDay2 = null, deckBi
   }
   const isPlannedTask = (tk) => {
     if (!tk || tk.kind !== "task" && tk.kind !== "event") return false;
-    const isAuto = Boolean(tk.auto || autoSet?.has(workKey(tk.label)));
-    return !isAuto;
+    return !isAutoTask(tk, autoSet);
   };
   const sessionAlignments = sessions.map((s) => {
     const linked = sessionTasks.get(s.sid) || [];
@@ -8891,7 +9758,7 @@ function buildPeriodReview(daySnapshots = [], cfg = DEFAULTS, opts = {}) {
         eventCount++;
         const eSegs = [[tk.start, tk.end]].filter(([a, b]) => b > a);
         eventSegs.push(...eSegs);
-        const actual = Math.round((useClockTotal(tk) ? tk.clock.total : tk.spentToday || unionMin(tk.worked || [])) + (tk.spentBefore || 0));
+        const actual = resolveTaskActualMinutes(tk);
         if ((tk.clock || tk._hasChildAiWork) && actual >= 1) {
           const est = Math.max(1, Math.round((tk.end || 0) - (tk.start || 0)));
           const cats2 = extractCats(lines[tk.line] || "");
@@ -8935,8 +9802,13 @@ function buildPeriodReview(daySnapshots = [], cfg = DEFAULTS, opts = {}) {
         reviewSegs.push(...rSegs);
         continue;
       }
+      if (tk.game && tk.state === "done" && !(tk.est > 0)) {
+        const gSegs = tk.actual ? [tk.actual] : tk.worked || [];
+        gameSegs.push(...gSegs);
+        continue;
+      }
       if (!tk.container && !isReviewItem(tk)) {
-        const isAuto = tk.auto || autoSet.has(workKey(tk.label));
+        const isAuto = isAutoTask(tk, autoSet);
         const isPlanned = !isAuto && (tk.explicitDur || tk.est > 0 || tk.main || tk.mainA || tk.prio);
         if (tk.state === "done") {
           totalDoneTasks++;
@@ -8979,8 +9851,8 @@ function buildPeriodReview(daySnapshots = [], cfg = DEFAULTS, opts = {}) {
         else taskSegs.push(...workSegs);
       }
       const clockTot = useClockTotal(tk);
-      const segs = [...tk.worked || [], ...tk.state === "done" && tk.actual ? [tk.actual] : []];
-      const spentAny = Math.round((clockTot ? tk.clock.total : tk._hasChildAiWork ? Math.max(tk.spentToday || 0, unionMin(segs)) : unionMin(segs)) + (tk.spentBefore || 0));
+      const segs = resolveTaskWorkSegments(tk);
+      const spentAny = resolveTaskActualMinutes(tk);
       const cats = extractCats(lines[tk.line] || "");
       let hMin = Math.round(tk._humanMin || 0), aMin = Math.round(tk._aiMin || 0);
       const aTok = Math.max(tk._aiTok || 0, ta.tokens || 0);
@@ -9429,6 +10301,41 @@ function formatReviewMarkdown(review, _cfg = DEFAULTS) {
   lines.push(`- ${t("review.one_adjustment_for_next_period")} `);
   return lines.join("\n");
 }
+function summarizeEstimateRows(rows = [], days = 0) {
+  if (!rows.length) return { n: 0, days, catMap: {}, worstUnder: [], worst: [], cats: [] };
+  const sumE = rows.reduce((n, r) => n + r.est, 0);
+  const sumA = rows.reduce((n, r) => n + r.actual, 0);
+  const ratios = rows.map((r) => r.actual / r.est).sort((a, b) => a - b);
+  const byCat = /* @__PURE__ */ new Map();
+  for (const r of rows) {
+    for (const c of r.cats || []) {
+      const v = byCat.get(c) || { n: 0, e: 0, a: 0 };
+      v.n++;
+      v.e += r.est;
+      v.a += r.actual;
+      byCat.set(c, v);
+    }
+  }
+  const catMap = {};
+  for (const [cat, v] of byCat) if (v.e > 0) catMap[cat] = { cat, ...v, ratio: v.a / v.e };
+  const cats = [...byCat].filter(([, v]) => v.n >= 2).map(([cat, v]) => ({ cat, ...v, ratio: v.a / v.e })).sort((x, y) => Math.abs(Math.log(y.ratio)) - Math.abs(Math.log(x.ratio))).slice(0, 5);
+  const worst = rows.filter((r) => r.actual > r.est * 1.2).sort((x, y) => y.actual - y.est - (x.actual - x.est)).slice(0, 3);
+  const worstUnder = rows.filter((r) => r.actual < r.est * 0.8).sort((x, y) => x.actual - x.est - (y.actual - y.est)).slice(0, 3);
+  return {
+    n: rows.length,
+    days,
+    sumE,
+    sumA,
+    ratio: sumA / sumE,
+    median: ratios[Math.floor(ratios.length / 2)],
+    over: rows.filter((r) => r.actual > r.est * 1.2).length,
+    under: rows.filter((r) => r.actual < r.est * 0.8).length,
+    cats,
+    catMap,
+    worst,
+    worstUnder
+  };
+}
 function formatReviewAiPrompt(review, cfg = DEFAULTS) {
   const md = formatReviewMarkdown(review, cfg);
   return [
@@ -9442,7 +10349,7 @@ function formatReviewAiPrompt(review, cfg = DEFAULTS) {
 }
 
 // src/ui/review/review-view.js
-var SpiralReviewView = class extends OB14.ItemView {
+var SpiralReviewView = class extends OB13.ItemView {
   constructor(leaf, plugin) {
     super(leaf);
     this.plugin = plugin;
@@ -9472,7 +10379,7 @@ var SpiralReviewView = class extends OB14.ItemView {
       let policy = typeof this.plugin.getJournalPolicy === "function" ? this.plugin.getJournalPolicy() : { configured: true, mode: this.plugin.settings.autoCreateJournal === false ? "manual" : "auto" };
       if (!policy.configured && typeof this.plugin.promptJournalPolicyIfNeeded === "function") {
         const res = await this.plugin.promptJournalPolicyIfNeeded({
-          day: typeof d?.format === "function" ? d.format("YYYY-MM-DD") : fmtDate(d, "YYYY-MM-DD"),
+          day: fmtDate(d, "YYYY-MM-DD"),
           targetPath: path,
           manualTrigger: true
         });
@@ -9481,7 +10388,7 @@ var SpiralReviewView = class extends OB14.ItemView {
       }
       if (!isVaultFile(file)) {
         if (policy.mode !== "auto" || !policy.configured) {
-          new OB14.Notice(t("reviewView.today_s_daily_note_does"));
+          new OB13.Notice(t("reviewView.today_s_daily_note_does"));
           return null;
         }
         const dir = path.includes("/") ? path.slice(0, path.lastIndexOf("/")) : "";
@@ -9505,15 +10412,15 @@ var SpiralReviewView = class extends OB14.ItemView {
       return 1;
     });
     await this.plugin.openLine(file, targetLine);
-    new OB14.Notice(t("reviewView.appended_review_card_to_today"));
+    new OB13.Notice(t("reviewView.appended_review_card_to_today"));
   }
   async _delegateToAgent(data) {
     const promptText = formatReviewAiPrompt(data, this.plugin.settings);
     const deck = this.plugin.agentDeck();
     if (!deck || typeof deck.delegateDrop !== "function") {
       try {
-        await navigator.clipboard?.writeText(promptText);
-        new OB14.Notice(t("reviewView.agent_deck_delegation_unavailable_copied"));
+        if (!await this.plugin.host.writeClipboard(promptText)) throw new Error("clipboard unavailable");
+        new OB13.Notice(t("reviewView.agent_deck_delegation_unavailable_copied"));
       } catch (e) {
         console.error("[nautilus-spiral] clipboard copy failed", e);
       }
@@ -9588,8 +10495,8 @@ var SpiralReviewView = class extends OB14.ItemView {
     const copyBtn = actions.createEl("button", { text: t("reviewView.copy_markdown") });
     copyBtn.onclick = async () => {
       try {
-        await navigator.clipboard?.writeText(formatReviewMarkdown(data, cfg));
-        new OB14.Notice(t("reviewView.copied_markdown_review"));
+        if (!await this.plugin.host.writeClipboard(formatReviewMarkdown(data, cfg))) throw new Error("clipboard unavailable");
+        new OB13.Notice(t("reviewView.copied_markdown_review"));
       } catch (e2) {
         console.error("[nautilus-spiral] clipboard copy failed", e2);
       }
@@ -11098,7 +12005,8 @@ var AiUsage = class _AiUsage {
     }
     let text;
     try {
-      text = Buffer.from(dshUnzstd(await this.host.readFileBuffer(p))).toString("utf8");
+      const rawBuf = await this.host.readFileBuffer(p);
+      text = /\.(?:zst|zstd)$/i.test(p) ? Buffer.from(dshUnzstd(rawBuf)).toString("utf8") : rawBuf.toString("utf8");
     } catch {
       return;
     }
@@ -11497,6 +12405,437 @@ var AiUsage = class _AiUsage {
     return changed;
   }
 };
+
+// src/host/game-tracker.js
+function candidateSteamRoots(host, customSteamDir = "") {
+  const roots = [];
+  const seen = /* @__PURE__ */ new Set();
+  const push = (p) => {
+    const val = String(p || "").trim();
+    if (!val || seen.has(val)) return;
+    seen.add(val);
+    roots.push(val);
+  };
+  const custom = String(customSteamDir || "").trim();
+  if (custom) push(host.expandHome(custom));
+  const plat = host.platform();
+  const home = host.homedir();
+  if (plat === "darwin") {
+    if (home) push(host.pathJoin(home, "Library", "Application Support", "Steam"));
+  } else if (plat === "win32") {
+    const pf86 = host.env("ProgramFiles(x86)");
+    const pf = host.env("ProgramFiles");
+    if (pf86) push(host.pathJoin(pf86, "Steam"));
+    if (pf) push(host.pathJoin(pf, "Steam"));
+    push("C:\\Program Files (x86)\\Steam");
+    push("C:\\Program Files\\Steam");
+    push("D:\\Steam");
+    push("E:\\Steam");
+    push("D:\\Program Files (x86)\\Steam");
+    push("E:\\Program Files (x86)\\Steam");
+  } else {
+    if (home) {
+      push(host.pathJoin(home, ".local", "share", "Steam"));
+      push(host.pathJoin(home, ".steam", "steam"));
+      push(host.pathJoin(home, ".var", "app", "com.valvesoftware.Steam", ".local", "share", "Steam"));
+    }
+  }
+  return roots;
+}
+function discoverSteamRoot(host, customSteamDir = "") {
+  if (!host?.capabilities?.hasFs) return "";
+  for (const root of candidateSteamRoots(host, customSteamDir)) {
+    const logFile = host.pathJoin(root, "logs", "gameprocess_log.txt");
+    const vdfFile = host.pathJoin(root, "steamapps", "libraryfolders.vdf");
+    if (host.pathExists(logFile) || host.pathExists(vdfFile)) return root;
+  }
+  return "";
+}
+async function readSteamAppNames(host, steamRoot) {
+  const names = {};
+  if (!host?.capabilities?.hasFs || !steamRoot) return names;
+  const libs = [steamRoot];
+  const seenLibs = /* @__PURE__ */ new Set([steamRoot]);
+  const vdfPath = host.pathJoin(steamRoot, "steamapps", "libraryfolders.vdf");
+  try {
+    const vdfText = await host.readTextFile(vdfPath);
+    for (const p of parseSteamVdfLibraryPaths(vdfText)) {
+      if (!seenLibs.has(p)) {
+        seenLibs.add(p);
+        libs.push(p);
+      }
+    }
+  } catch {
+  }
+  for (const lib of libs) {
+    const appsDir = host.pathJoin(lib, "steamapps");
+    let entries = [];
+    try {
+      entries = await host.readdir(appsDir);
+    } catch {
+      continue;
+    }
+    for (const ent of entries) {
+      const fname = typeof ent === "string" ? ent : ent?.name;
+      if (!fname || !/^appmanifest_\d+\.acf$/i.test(fname)) continue;
+      try {
+        const acfText = await host.readTextFile(host.pathJoin(appsDir, fname));
+        const parsed = parseSteamAppManifest(acfText);
+        if (parsed && parsed.appId && parsed.name) {
+          names[parsed.appId] = parsed.name;
+        }
+      } catch {
+      }
+    }
+  }
+  return names;
+}
+async function safeFileSig(host, filePath) {
+  try {
+    const st = await host.stat(filePath);
+    if (!st) return null;
+    return [Math.round(st.mtimeMs || 0), Number(st.size || 0)];
+  } catch {
+    return null;
+  }
+}
+async function safeReadOptionalText(host, filePath, existed = false) {
+  try {
+    return { text: await host.readTextFile(filePath), failed: false };
+  } catch (e) {
+    if (!existed || e?.code === "ENOENT") return { text: "", failed: false };
+    return { text: "", failed: true };
+  }
+}
+async function readSteamGameLog(host, { steamDir = "", prevCache = null, nowMs = Date.now() } = {}) {
+  const steamRoot = discoverSteamRoot(host, steamDir);
+  if (!steamRoot) {
+    return {
+      found: false,
+      changed: false,
+      steamRoot: "",
+      logPath: "",
+      sessions: [],
+      appNames: {},
+      hasActive: false,
+      cache: null
+    };
+  }
+  const prevLogPath = host.pathJoin(steamRoot, "logs", "gameprocess_log.previous.txt");
+  const curLogPath = host.pathJoin(steamRoot, "logs", "gameprocess_log.txt");
+  const vdfPath = host.pathJoin(steamRoot, "steamapps", "libraryfolders.vdf");
+  const fileSig = {
+    prev: await safeFileSig(host, prevLogPath),
+    cur: await safeFileSig(host, curLogPath),
+    vdf: await safeFileSig(host, vdfPath)
+  };
+  if (prevCache && prevCache.root === steamRoot && !prevCache.hasActive && JSON.stringify(prevCache.fileSig) === JSON.stringify(fileSig)) {
+    return {
+      found: true,
+      changed: false,
+      steamRoot,
+      logPath: curLogPath,
+      sessions: null,
+      appNames: prevCache.appNames || {},
+      hasActive: false,
+      cache: prevCache
+    };
+  }
+  const needNames = !prevCache?.appNames || prevCache.root !== steamRoot || JSON.stringify(prevCache.fileSig?.vdf) !== JSON.stringify(fileSig.vdf);
+  const appNames = needNames ? await readSteamAppNames(host, steamRoot) : prevCache.appNames;
+  const [prevRead, curRead] = await Promise.all([
+    safeReadOptionalText(host, prevLogPath, Boolean(fileSig.prev)),
+    safeReadOptionalText(host, curLogPath, Boolean(fileSig.cur))
+  ]);
+  if (prevRead.failed || curRead.failed) {
+    return {
+      found: true,
+      changed: false,
+      readError: true,
+      steamRoot,
+      logPath: curLogPath,
+      sessions: null,
+      appNames,
+      hasActive: Boolean(prevCache?.hasActive),
+      cache: prevCache
+    };
+  }
+  const combined = prevRead.text && curRead.text ? `${prevRead.text}
+${curRead.text}` : prevRead.text || curRead.text;
+  const bootMs = typeof host.systemBootTimeMs === "function" ? host.systemBootTimeMs(nowMs) : null;
+  const sessions = parseSteamGameProcessLog(combined, {
+    appNames,
+    nowMs,
+    bootMs,
+    isPidAlive: typeof host.isPidAlive === "function" ? (pid) => host.isPidAlive(pid) : null
+  });
+  const hasActive = sessions.some((s) => s.active);
+  const cache = {
+    root: steamRoot,
+    fileSig,
+    appNames,
+    hasActive
+  };
+  return {
+    found: true,
+    changed: true,
+    steamRoot,
+    logPath: curLogPath,
+    sessions,
+    appNames,
+    hasActive,
+    cache
+  };
+}
+
+// src/ui/modals/journal-setup-modal.js
+var OB14 = __toESM(require("obsidian"), 1);
+function getSharedJournalPromptState(app) {
+  const store = globalThis.__obSharedJournalPromptState || (globalThis.__obSharedJournalPromptState = {});
+  const key = app?.vault?.getName?.() || "__default__";
+  return store[key] || (store[key] = { modalPromise: null, dismissedDay: "" });
+}
+var VaultTemplatePickerModal = class extends OB14.FuzzySuggestModal {
+  constructor(app, onChoose) {
+    super(app);
+    this.onChoose = onChoose;
+    this.setPlaceholder(t("modals.type_template_path_or_note"));
+  }
+  getItems() {
+    const files = this.app?.vault?.getMarkdownFiles?.() || [];
+    return [...files].sort((a, b) => a.path.localeCompare(b.path));
+  }
+  getItemText(file) {
+    return file.path;
+  }
+  onChooseItem(file) {
+    this.onChoose?.(file);
+  }
+};
+var SpiralJournalSetupModal = class extends OB14.Modal {
+  constructor(app, plugin, { day = "", targetPath = "", initialPolicy = null, onResolve = null } = {}) {
+    super(app);
+    this.plugin = plugin;
+    this.day = normalizeSpiralPromptDay(day);
+    this.targetPath = targetPath;
+    this.onResolve = onResolve;
+    this._settled = false;
+    this._userPickedPlacement = false;
+    this._headings = [];
+    this._hasAiToken = false;
+    this._headingsReq = 0;
+    const base = initialPolicy || plugin?.getJournalPolicy?.() || {};
+    this.state = normalizeSpiralJournalPolicy(base, { legacyAutoCreate: plugin?.settings?.autoCreateJournal !== false });
+    if (this.state.configured && base?.aiPlacement) this._userPickedPlacement = true;
+  }
+  noteExists() {
+    return Boolean(this.targetPath && this.app?.vault?.getAbstractFileByPath?.(this.targetPath));
+  }
+  onOpen() {
+    this.modalEl?.addClass?.("naut-jsetup");
+    this.render();
+    this.refreshHints();
+  }
+  onClose() {
+    this.contentEl.empty();
+    if (!this._settled) {
+      this._settled = true;
+      const shared = getSharedJournalPromptState(this.app);
+      if (this.day && !this.noteExists()) shared.dismissedDay = this.day;
+      this.onResolve?.({ saved: false, dismissed: true });
+    }
+  }
+  settle(res) {
+    if (this._settled) return;
+    this._settled = true;
+    this.onResolve?.(res);
+    this.close();
+  }
+  async refreshHints({ autoSuggestPlaceholder = true } = {}) {
+    const req = ++this._headingsReq;
+    let raw = "";
+    if (this.state.templateSource === "custom") {
+      raw = this.state.templateText || "";
+    } else if (this.state.templateSource === "file" || this.state.templateSource === "obsidian") {
+      const p = this.state.templateSource === "file" ? this.state.templatePath : detectObsidianDailyTemplatePath(this.app);
+      const f = p ? resolveSpiralTemplateFile(this.app, p) : null;
+      if (f) {
+        try {
+          raw = await this.app.vault.read(f);
+        } catch {
+          raw = "";
+        }
+      }
+    }
+    if (req !== this._headingsReq) return;
+    this._headings = spiralExtractHeadings(raw);
+    this._hasAiToken = /\{\{\s*ai\s*\}\}|<!--\s*agent-deck:ai-anchor\s*-->/i.test(raw);
+    if (autoSuggestPlaceholder && !this._userPickedPlacement && this.state.mode === "auto") {
+      if (this._hasAiToken) this.state.aiPlacement = "placeholder";
+      else if (this.state.aiPlacement === "placeholder") this.state.aiPlacement = "bottom";
+    }
+    this.renderPlacement();
+  }
+  render() {
+    const el = this.contentEl;
+    el.empty();
+    const hasDeck = !!this.plugin?.agentDeck?.();
+    const obsTpl = detectObsidianDailyTemplatePath(this.app);
+    const exists = this.noteExists();
+    const head = el.createDiv({ cls: "naut-jsetup-head" });
+    head.createEl("h3", { text: exists ? t("modals.configure_daily_note_creation") : t("modals.today_s_daily_note_doesn") });
+    head.createEl("p", {
+      cls: "naut-jsetup-why",
+      text: hasDeck ? t("modals.nautilus_spiral_uses_today_s") : t("modals.nautilus_spiral_needs_today_s")
+    });
+    if (this.targetPath) head.createDiv({ cls: "naut-jsetup-path", text: t("modals.today_s_note_path_tpl", { v0: this.targetPath }) });
+    const s1 = el.createDiv({ cls: "naut-jsetup-sec" });
+    s1.createDiv({ cls: "naut-jsetup-lbl", text: t("modals.1_when_today_s_note") });
+    const grid = s1.createDiv({ cls: "naut-jsetup-choices" });
+    const addChoice = (mode, title, desc) => {
+      const b = grid.createEl("button", { cls: "naut-jsetup-choice" + (this.state.mode === mode ? " is-on" : ""), attr: { type: "button" } });
+      b.createDiv({ cls: "naut-jsetup-choice-t", text: title });
+      b.createDiv({ cls: "naut-jsetup-choice-d", text: desc });
+      b.onclick = () => {
+        if (this.state.mode !== mode) {
+          this.state.mode = mode;
+          this.render();
+          this.refreshHints();
+        }
+      };
+    };
+    addChoice("auto", t("modals.create_automatically"), t("modals.create_today_s_note_using"));
+    addChoice("manual", t("modals.i_ll_create_it_manually"), t("modals.don_t_pre_create_a"));
+    if (this.state.mode === "auto") {
+      const s2 = el.createDiv({ cls: "naut-jsetup-sec" });
+      s2.createDiv({ cls: "naut-jsetup-lbl", text: t("modals.2_template_for_auto_created") });
+      const seg = s2.createDiv({ cls: "naut-jsetup-seg" });
+      const opts = [
+        ["obsidian", obsTpl ? t("modals.obsidian_template_tpl", { v0: obsTpl }) : t("modals.obsidian_template_none")],
+        ["file", t("modals.pick_vault_file")],
+        ["custom", t("modals.custom_text")],
+        ["none", t("modals.blank_default")]
+      ];
+      for (const [id, lbl] of opts) {
+        const b = seg.createEl("button", { cls: "naut-jsetup-segbtn" + (this.state.templateSource === id ? " is-on" : ""), text: lbl, attr: { type: "button" } });
+        b.onclick = () => {
+          this.state.templateSource = id;
+          this.render();
+          this.refreshHints();
+        };
+      }
+      if (this.state.templateSource === "obsidian") {
+        s2.createDiv({ cls: "naut-jsetup-hint", text: obsTpl ? t("modals.reads_and_expands_tpl", { v0: obsTpl }) : t("modals.no_daily_notes_or_periodic") });
+      } else if (this.state.templateSource === "file") {
+        const row = s2.createDiv({ cls: "naut-jsetup-filerow" });
+        const inp = row.createEl("input", { type: "text", value: this.state.templatePath, attr: { placeholder: t("modals.template_path_e_g_templates") } });
+        inp.oninput = () => {
+          this.state.templatePath = inp.value.trim();
+          this.refreshHints();
+        };
+        const pick = row.createEl("button", { text: t("modals.choose_file"), attr: { type: "button" } });
+        pick.onclick = () => new VaultTemplatePickerModal(this.app, (f) => {
+          this.state.templatePath = f.path;
+          this.render();
+          this.refreshHints();
+        }).open();
+      } else if (this.state.templateSource === "custom") {
+        const ta = s2.createEl("textarea", { cls: "naut-jsetup-ta", attr: { rows: "5", placeholder: t("modals.date_date_yyyy_mm_dd") } });
+        ta.value = this.state.templateText || "";
+        ta.oninput = () => {
+          this.state.templateText = ta.value;
+          this.refreshHints();
+        };
+        s2.createDiv({ cls: "naut-jsetup-hint", text: t("modals.supports_title_date_date_yyyy") });
+      }
+    }
+    this._placeSec = el.createDiv({ cls: "naut-jsetup-sec" });
+    this.renderPlacement();
+    const foot = el.createDiv({ cls: "naut-jsetup-foot" });
+    const later = foot.createEl("button", { text: exists ? t("modals.cancel") : t("modals.not_today"), attr: { type: "button" } });
+    later.onclick = () => {
+      const shared = getSharedJournalPromptState(this.app);
+      if (this.day && !exists) shared.dismissedDay = this.day;
+      this.settle({ saved: false, dismissed: true });
+    };
+    const ok = foot.createEl("button", {
+      cls: "mod-cta",
+      text: this.state.mode === "auto" ? exists ? t("modals.save_settings") : t("modals.save_create_today_s_note") : t("modals.remember_choice"),
+      attr: { type: "button" }
+    });
+    ok.onclick = async () => {
+      if (this.state.mode === "auto" && this.state.templateSource === "file" && !this.state.templatePath.trim()) this.state.templateSource = "none";
+      const shared = getSharedJournalPromptState(this.app);
+      shared.dismissedDay = "";
+      const saved = await this.plugin?.updateJournalPolicy?.({ ...this.state, configured: true });
+      this.settle({ saved: true, policy: saved || { ...this.state, configured: true } });
+    };
+  }
+  renderPlacement() {
+    const sec = this._placeSec;
+    if (!sec) return;
+    sec.empty();
+    const hasDeck = !!this.plugin?.agentDeck?.();
+    if (!hasDeck) {
+      sec.style.display = "none";
+      return;
+    }
+    sec.style.display = "";
+    const step = this.state.mode === "auto" ? "3" : "2";
+    sec.createDiv({
+      cls: "naut-jsetup-lbl",
+      text: this.state.mode === "auto" ? t("modals.where_should_agent_deck_s_tpl", { v0: step }) : t("modals.where_should_ai_logs_go_tpl", { v0: step })
+    });
+    const seg = sec.createDiv({ cls: "naut-jsetup-seg" });
+    for (const [id, lbl] of [
+      ["bottom", t("modals.bottom")],
+      ["top", t("modals.top")],
+      ["after-heading", t("modals.under_heading")],
+      ["placeholder", this._hasAiToken ? t("modals.at_ai_detected") : t("modals.at_ai")]
+    ]) {
+      const b = seg.createEl("button", { cls: "naut-jsetup-segbtn" + (this.state.aiPlacement === id ? " is-on" : ""), text: lbl, attr: { type: "button" } });
+      b.onclick = () => {
+        this._userPickedPlacement = true;
+        this.state.aiPlacement = id;
+        this.renderPlacement();
+      };
+    }
+    if (this.state.aiPlacement === "after-heading") {
+      if (this._headings.length) {
+        const sel = sec.createEl("select", { cls: "naut-jsetup-select" });
+        if (!this.state.aiAnchorHeading) this.state.aiAnchorHeading = this._headings[0].raw;
+        for (const h of this._headings) {
+          const opt = sel.createEl("option", { value: h.raw, text: h.raw });
+          if (h.raw === this.state.aiAnchorHeading || h.text === this.state.aiAnchorHeading) opt.selected = true;
+        }
+        sel.onchange = () => {
+          this.state.aiAnchorHeading = sel.value;
+        };
+      } else {
+        const inp = sec.createEl("input", { cls: "naut-jsetup-input", type: "text", value: this.state.aiAnchorHeading || "", attr: { placeholder: t("modals.heading_name_e_g_ai") } });
+        inp.oninput = () => {
+          this.state.aiAnchorHeading = inp.value.trim();
+        };
+      }
+      sec.createDiv({ cls: "naut-jsetup-hint", text: t("modals.falls_back_to_the_bottom") });
+    }
+  }
+};
+async function openStandaloneJournalSetupModal(plugin, { day = "", targetPath = "", manualTrigger = false } = {}) {
+  const app = plugin?.app;
+  if (!app) return { saved: false, dismissed: false };
+  const shared = getSharedJournalPromptState(app);
+  if (shared.modalPromise) return shared.modalPromise;
+  const dayKey = normalizeSpiralPromptDay(day);
+  if (!manualTrigger && dayKey && normalizeSpiralPromptDay(shared.dismissedDay) === dayKey) return { saved: false, dismissed: true };
+  const initialPolicy = plugin.getJournalPolicy?.();
+  shared.modalPromise = new Promise((resolve) => {
+    new SpiralJournalSetupModal(app, plugin, { day: dayKey, targetPath, initialPolicy, onResolve: resolve }).open();
+  }).finally(() => {
+    shared.modalPromise = null;
+  });
+  return shared.modalPromise;
+}
 
 // src/ui/modals/schedule-preset-modal.js
 var OB15 = __toESM(require("obsidian"), 1);
@@ -12299,7 +13638,7 @@ var SpiralSettings = class extends OB16.PluginSettingTab {
     containerEl.createEl("h3", { text: t("settings.timing_review") });
     this.toggleSetting(containerEl, t("settings.estimate_vs_actual"), t("settings.at_the_bottom_of_the"), "showReview", { defaultOn: true });
     this.toggleSetting(containerEl, t("settings.day_review"), t("settings.today_s_review_in_the"), "showDayReview", { defaultOn: true });
-    this.toggleSetting(containerEl, t("settings.write_actual_time_into_the"), t("settings.when_a_task_you_did"), "clockToNote");
+    this.toggleSetting(containerEl, t("settings.write_actual_time_into_the"), t("settings.when_a_task_you_did"), "clockToNote", { defaultOn: true });
     {
       const options = this.advancedSettings(containerEl, t("settings.estimate_calibration_range"));
       this.numberSetting(options, t("settings.review_the_last_n_days"), t("settings.the_plugin_keeps_its_own"), "reviewDays", 7, 365);
@@ -12418,18 +13757,59 @@ var SpiralSettings = class extends OB16.PluginSettingTab {
     }
     if (host.capabilities.gameTracking) {
       containerEl.createEl("h3", { text: t("config.gaming") });
-      this.toggleSetting(containerEl, t("settings.track_gaming_time"), t("settings.optional_macos_only_checks_running"), "trackGames", { redraw: true });
-      if (s.trackGames) {
-        const options = this.advancedSettings(containerEl, t("settings.customize_game_detection"));
-        this.chipListSetting(options, t("settings.game_process_keywords"), t("settings.playing_counts_when_a_process"), "gameProcs", {
-          defaultValue: DEFAULTS.gameProcs,
-          placeholder: "steamapps/common, Minecraft"
-        });
-        if (macOS) {
-          this.chipListSetting(options, t("settings.apps_that_count_only_in"), t("settings.these_apps_stay_running_in"), "gameFrontApps", {
-            placeholder: "Steam"
-          });
+      this.toggleSetting(containerEl, t("settings.track_gaming_time"), t("settings.optional_macos_only_checks_running"), "trackGames", {
+        redraw: true,
+        after: async (v) => {
+          if (v) await this.plugin.pollGames?.({ force: true });
+          else this.plugin.stopGameWatcher?.();
         }
+      });
+      if (s.trackGames) {
+        const steamStatusEl = containerEl.createDiv({ cls: "setting-item-description" });
+        const updateSteamStatus = () => {
+          const foundRoot = discoverSteamRoot(host, s.steamDir || "");
+          steamStatusEl.setText(foundRoot ? t("settings.steam_status_found_tpl", { v0: foundRoot }) : t("settings.steam_status_not_found"));
+        };
+        updateSteamStatus();
+        this.toggleSetting(containerEl, t("settings.game_auto_log"), t("settings.game_auto_log_desc"), "gameAutoLog", {
+          defaultOn: true,
+          redraw: true,
+          after: async (v) => {
+            if (v) await this.plugin.pollGames?.({ force: true });
+          }
+        });
+        if (s.gameAutoLog !== false) {
+          this.numberSetting(containerEl, t("settings.game_auto_log_min"), t("settings.game_auto_log_min_desc"), "gameAutoLogMinMinutes", 1, 240);
+        }
+        this.toggleSetting(containerEl, t("settings.track_non_steam_games"), t("settings.track_non_steam_games_desc"), "trackNonSteamGames", {
+          redraw: true,
+          after: async (v) => {
+            if (v) await this.plugin.pollGames?.({ force: true });
+          }
+        });
+        if (s.trackNonSteamGames) {
+          this.chipListSetting(containerEl, t("settings.game_process_keywords"), t("settings.playing_counts_when_a_process"), "gameProcs", {
+            defaultValue: DEFAULTS.gameProcs,
+            placeholder: "Minecraft, Genshin"
+          });
+          if (macOS) {
+            this.chipListSetting(containerEl, t("settings.apps_that_count_only_in"), t("settings.these_apps_stay_running_in"), "gameFrontApps", {
+              placeholder: "Steam"
+            });
+          }
+        }
+        const options = this.advancedSettings(containerEl, t("settings.customize_game_detection"));
+        new OB16.Setting(options).setName(t("settings.steam_dir")).setDesc(t("settings.steam_dir_desc")).addText((inp) => {
+          inp.setPlaceholder("~/Library/Application Support/Steam").setValue(s.steamDir || "").onChange(async (v) => {
+            s.steamDir = String(v || "").trim();
+            await this.plugin.saveData(s);
+            updateSteamStatus();
+          });
+          inp.inputEl.addEventListener("blur", async () => {
+            await this.plugin.pollGames?.({ force: true });
+            updateSteamStatus();
+          });
+        });
       }
     }
   }
@@ -13348,8 +14728,7 @@ var AiSessionsModal = class extends OB20.Modal {
     }
     const copyText = async (text) => {
       try {
-        if (!navigator.clipboard?.writeText) throw new Error("clipboard unavailable");
-        await navigator.clipboard.writeText(text);
+        if (!await this.plugin.host.writeClipboard(text)) throw new Error("clipboard unavailable");
         new OB20.Notice(t("modals.copied") + text);
       } catch (e) {
         console.error("[nautilus-spiral] clipboard copy failed", e);
@@ -14637,19 +16016,21 @@ var SpiralView = class extends OB21.ItemView {
   }
   _showDotTip(el, text) {
     this._hideDotTip();
-    const tip = document.body.createDiv({ cls: "naut-dot-tip", text });
+    const doc = el?.ownerDocument || this.containerEl?.ownerDocument || document;
+    const win = doc.defaultView || window;
+    const tip = doc.body.createDiv({ cls: "naut-dot-tip", text });
     this._dotTip = tip;
     const r = el.getBoundingClientRect();
     const tw = tip.offsetWidth, th = tip.offsetHeight;
-    const left = Math.min(Math.max(8, r.left), Math.max(8, window.innerWidth - tw - 8));
-    const top = r.bottom + 6 + th <= window.innerHeight - 8 ? r.bottom + 6 : Math.max(8, r.top - th - 6);
+    const left = Math.min(Math.max(8, r.left), Math.max(8, win.innerWidth - tw - 8));
+    const top = r.bottom + 6 + th <= win.innerHeight - 8 ? r.bottom + 6 : Math.max(8, r.top - th - 6);
     tip.style.left = `${left}px`;
     tip.style.top = `${top}px`;
     const ac = this._dotTipAc = new AbortController();
     const hide = () => this._hideDotTip();
-    window.addEventListener("scroll", hide, { capture: true, once: true, signal: ac.signal });
-    window.addEventListener("blur", hide, { once: true, signal: ac.signal });
-    window.addEventListener("pointerdown", hide, { capture: true, once: true, signal: ac.signal });
+    win.addEventListener("scroll", hide, { capture: true, once: true, signal: ac.signal });
+    win.addEventListener("blur", hide, { once: true, signal: ac.signal });
+    win.addEventListener("pointerdown", hide, { capture: true, once: true, signal: ac.signal });
   }
   _clearPomoTimer() {
     if (this._pomoTimer) {
@@ -14901,8 +16282,8 @@ var SpiralView = class extends OB21.ItemView {
       svgCtl.paintTimed(now);
       svgCtl.paintNow(now);
       if (playing && svgCtl.setHoverStatus) {
-        const moment12 = scene.describeMoment(now, plan);
-        svgCtl.setHoverStatus(moment12?.time || "", moment12?.text || "", moment12?.sub || "");
+        const moment14 = scene.describeMoment(now, plan);
+        svgCtl.setHoverStatus(moment14?.time || "", moment14?.text || "", moment14?.sub || "");
       }
     }
     const list = root.createDiv({ cls: "naut-list" });
@@ -14967,8 +16348,8 @@ var SpiralView = class extends OB21.ItemView {
             svgCtl.centerSubEl.textContent = scene.fmtCenterCap(curC);
           }
           if (svgCtl?.setHoverStatus) {
-            const moment12 = scene.describeMoment(curMin, curPlan);
-            svgCtl.setHoverStatus(moment12?.time || "", moment12?.text || "", moment12?.sub || "");
+            const moment14 = scene.describeMoment(curMin, curPlan);
+            svgCtl.setHoverStatus(moment14?.time || "", moment14?.text || "", moment14?.sub || "");
           }
         }
         if (svgCtl) {
@@ -15034,8 +16415,879 @@ var SpiralView = class extends OB21.ItemView {
   }
 };
 
-// src/plugin/ai-cache.js
+// src/plugin/journal-service.js
 var OB22 = __toESM(require("obsidian"), 1);
+function getParsedSpiralJournal(plugin, path, content, cfg = plugin.settings) {
+  const cache = plugin.spiralJournalCache || (plugin.spiralJournalCache = /* @__PURE__ */ new Map());
+  const sig = JSON.stringify([cfg.dayStart, cfg.dayEnd, cfg.dayCutoff, cfg.defaultDur, cfg.priorityMarkers, cfg.showMain !== false]);
+  const entry = cache.get(path);
+  if (entry?.content === content && entry.sig === sig) return entry;
+  const items = parseJournal(content, cfg);
+  const M = mainOf(cfg.showMain !== false ? content : "");
+  markMain(items, M);
+  const parsed = { content, sig, items, M };
+  cache.delete(path);
+  cache.set(path, parsed);
+  if (cache.size > 8) cache.delete(cache.keys().next().value);
+  return parsed;
+}
+function prepareSpiralDayData(plugin, file, date, { content, mirrorMap, dayKey, realNow, realRel, now, dayRel, bounds, playing = false }) {
+  const cfg = plugin.settings;
+  const parsed = getParsedSpiralJournal(plugin, file.path, content, cfg);
+  const items = parsed.items.map((item) => {
+    const mirror = mirrorMap.get(item.line);
+    return mirror ? { ...item, mirror } : { ...item };
+  });
+  const cal = plugin.withCalendar(items, date);
+  const done = cfg.doneTimes[dayKey] || {};
+  const orphans = applyWork(items, cfg, dayKey, realNow, realRel, bounds);
+  settleDoneTasks(items, done, { playing });
+  if (playing) {
+    for (const o of orphans) o._fullSegs = o.segs.map(([a, b]) => [a, b]);
+    for (const tk of items) if (tk._fullWorked) {
+      tk.worked = tk._fullWorked.map(([a, b]) => [a, Math.min(b, now)]).filter(([a, b]) => b > a);
+      tk.spentToday = tk.worked.reduce((k, [a, b]) => k + b - a, 0);
+    }
+    for (const o of orphans) if (o._fullSegs) o.segs = o._fullSegs.map(([a, b]) => [a, Math.min(b, now)]).filter(([a, b]) => b > a);
+  }
+  const plan = schedule(items, cfg, now, dayRel, bounds);
+  return { items, M: parsed.M, cal, orphans, plan };
+}
+async function resolveJournalMirrorLines(plugin, content, sourcePath = "") {
+  const lines = splitLines(content);
+  const resolvedByLine = /* @__PURE__ */ new Map();
+  let inCode = false;
+  const embeds = [];
+  for (let i = 0; i < lines.length; i++) {
+    if (/^\s*```/.test(lines[i])) {
+      inCode = !inCode;
+      continue;
+    }
+    if (inCode) continue;
+    const m = parseMirrorEmbed(lines[i]);
+    if (m) embeds.push([i, lines[i], m]);
+  }
+  if (!embeds.length) return { content: String(content || ""), mirrorMap: /* @__PURE__ */ new Map(), sig: "" };
+  const deck = plugin.agentDeck();
+  const textCache = /* @__PURE__ */ new Map();
+  for (const [idx, raw, m] of embeds) {
+    let rec = null;
+    if (deck && typeof deck.resolveMirrorLine === "function") {
+      try {
+        rec = await deck.resolveMirrorLine(raw, sourcePath);
+      } catch {
+        rec = null;
+      }
+    }
+    if (!rec) {
+      const dest = plugin.app?.metadataCache?.getFirstLinkpathDest?.(m.target, sourcePath || "");
+      if (isVaultFile(dest) || dest?.path) {
+        try {
+          let txt = textCache.get(dest.path);
+          if (txt === void 0) {
+            txt = typeof plugin.readLiveContent === "function" ? await plugin.readLiveContent(dest) : await plugin.app.vault.cachedRead(dest);
+            textCache.set(dest.path, txt);
+          }
+          const srcLines = splitLines(txt);
+          const idRe = new RegExp(`\\^${m.blockId.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\s*$`);
+          let srcCode = false;
+          const found = srcLines.findIndex((l) => {
+            if (/^\s*```/.test(l)) {
+              srcCode = !srcCode;
+              return false;
+            }
+            return !srcCode && idRe.test(l.trimEnd());
+          });
+          if (found >= 0) rec = { path: dest.path, line: found, blockId: m.blockId, rawLine: srcLines[found] };
+        } catch {
+        }
+      }
+    }
+    if (rec) resolvedByLine.set(idx, rec);
+  }
+  if (!resolvedByLine.size) return { content: String(content || ""), mirrorMap: /* @__PURE__ */ new Map(), sig: "" };
+  const applied = applyMirrorLines(content, resolvedByLine);
+  if (!plugin._mirrorSources) plugin._mirrorSources = /* @__PURE__ */ new Set();
+  for (const mr of applied.mirrorMap.values()) {
+    if (mr?.path) plugin._mirrorSources.add(mr.path);
+  }
+  const sig = [...applied.mirrorMap.entries()].sort((a, b) => a[0] - b[0]).map(([ln, mr]) => `${ln}:${mr.path}:${mr.line}:${fastHash(mr.rawLine || "")}`).join("|");
+  return { content: applied.content, mirrorMap: applied.mirrorMap, sig };
+}
+function openSpiralItem(plugin, file, item, leaf) {
+  if (item.cal && item.cal.url) plugin.host.openExternalUrl(item.cal.url);
+  else if (item.cal && plugin.host.isMacDesktop()) plugin.host.openAppleCalendarApp();
+  else if (item?.mirror?.path) {
+    const mf = plugin.app.vault.getAbstractFileByPath(item.mirror.path);
+    if (isVaultFile(mf)) return plugin.openLine(mf, item.mirror.line, leaf);
+    return plugin.openLine(file, item.line, leaf);
+  } else return plugin.openLine(file, item.line, leaf);
+}
+async function readLiveJournalContent(plugin, file) {
+  const view = findJournalSourceView(plugin, file);
+  return view ? view.editor.getValue() : plugin.app.vault.cachedRead(file);
+}
+async function editJournalFile(plugin, file, fn) {
+  return plugin.journalQueue.enqueue(file, async () => {
+    const view = findJournalSourceView(plugin, file);
+    if (view) {
+      const ed = view.editor;
+      const beforeText = ed.getValue();
+      const before = splitLines(beforeText);
+      const lines = [...before];
+      const n2 = fn(lines);
+      if (!n2) return 0;
+      if (lines.length === before.length) {
+        const changes = [];
+        lines.forEach((l, i) => {
+          if (l !== before[i]) changes.push({ from: { line: i, ch: 0 }, to: { line: i, ch: before[i].length }, text: l });
+        });
+        if (changes.length) ed.transaction({ changes });
+      } else {
+        const ch = diffLines(beforeText, lines.join("\n"));
+        if (ch) ed.transaction({ changes: [ch] });
+      }
+      return n2;
+    }
+    let n = 0;
+    await plugin.app.vault.process(file, (text) => {
+      const eol = text.includes("\r\n") ? "\r\n" : "\n";
+      const lines = splitLines(text);
+      n = fn(lines);
+      return n ? lines.join(eol) : text;
+    });
+    return n;
+  }, { tag: "edit-file" });
+}
+async function editJournalTasks(plugin, path, keys, fn, hint) {
+  const file = plugin.app.vault.getAbstractFileByPath(path);
+  if (!isVaultFile(file)) return 0;
+  return editJournalFile(plugin, file, (lines) => {
+    const open = parseJournal(lines.join("\n"), plugin.settings).filter((i) => i.kind === "task" && i.state === "open");
+    let n = 0;
+    for (const k of keys) {
+      const hits = open.filter((i) => workKey(i.label) === k).map((i) => i.line);
+      const at = hits.includes(hint) ? hint : hits[0];
+      if (at == null) continue;
+      const next = fn(lines[at]);
+      if (next !== lines[at]) {
+        lines[at] = next;
+        n++;
+      }
+    }
+    return n;
+  });
+}
+async function setDayBounds(plugin, dayKey, kind, tm) {
+  var _a;
+  const all = (_a = plugin.settings).dayBounds || (_a.dayBounds = {});
+  const b = all[dayKey] || (all[dayKey] = {});
+  if (tm == null) delete b[kind];
+  else b[kind] = tm;
+  if (!Object.keys(b).length) delete all[dayKey];
+  await plugin.saveData(plugin.settings);
+  plugin.refresh();
+}
+async function applyDaySchedule(plugin, next, label = "") {
+  const s = plugin.settings;
+  const cutoffChanged = Number(s.dayCutoff ?? 4) !== Number(next.dayCutoff ?? 4);
+  s.dayStart = next.dayStart;
+  s.dayEnd = next.dayEnd;
+  s.dayCutoff = next.dayCutoff;
+  plugin.pastDayCache?.clear();
+  await plugin.saveData(s);
+  if (cutoffChanged) plugin.app.workspace.trigger("nautilus-spiral:day-cutoff-changed");
+  plugin.refresh();
+  plugin.refreshCapacity();
+  if (label) new OB22.Notice(t("plugin.schedule_switched_tpl", { v0: label }));
+}
+function findJournalSourceView(plugin, file) {
+  if (!plugin.app?.workspace?.iterateAllLeaves) return null;
+  let view = null;
+  plugin.app.workspace.iterateAllLeaves((l) => {
+    if (!view && isMarkdownView(l.view) && l.view.file?.path === file.path && l.view.getMode() === "source") view = l.view;
+  });
+  return view;
+}
+async function readJournalContent(plugin, file) {
+  const v = findJournalSourceView(plugin, file);
+  return v ? v.editor.getValue() : plugin.app.vault.read(file);
+}
+async function writeJournalUnlocked(plugin, file, base, next) {
+  if (base === next) return true;
+  const v = findJournalSourceView(plugin, file);
+  if (v) {
+    if (v.editor.getValue() !== base) return false;
+    const ch = diffLines(base, next);
+    if (ch) v.editor.transaction({ changes: [ch] });
+    return true;
+  }
+  let ok = false;
+  await plugin.app.vault.process(file, (cur) => {
+    ok = cur === base;
+    return ok ? next : cur;
+  });
+  return ok;
+}
+async function writeJournalContent(plugin, file, base, next) {
+  if (base === next) return true;
+  return plugin.journalQueue.enqueue(file, () => writeJournalUnlocked(plugin, file, base, next), { tag: "write-journal" });
+}
+function getTodayMoment(plugin) {
+  const m = OB22.moment();
+  const cutoff = journalDayCutoff(plugin.settings);
+  if (m.hours() * 60 + m.minutes() < cutoff * 60) m.subtract(1, "day");
+  return m.startOf("day");
+}
+function getJournalPath(plugin, m) {
+  return joinFolder(plugin.settings.folder, `${m.format(plugin.settings.format)}.md`);
+}
+function getJournalKey(plugin, file) {
+  const prefix = plugin.settings.folder ? plugin.settings.folder + "/" : "";
+  return file.path?.startsWith(prefix) ? file.path.slice(prefix.length, -3) : "";
+}
+function detectAndSyncJournalConfig(plugin) {
+  const cfg = plugin.settings;
+  if (cfg.journalAuto === false) return { folder: cfg.folder, format: cfg.format, from: t("journal.set_manually") };
+  const det = detectJournal(plugin.app, cfg);
+  if (det.folder !== cfg.folder || det.format !== cfg.format) {
+    cfg.folder = det.folder;
+    cfg.format = det.format;
+    plugin.saveSoon();
+  }
+  return det;
+}
+function getJournalSeed(plugin, d) {
+  return getHooks().journalSeedProvider?.(d) ?? `---
+date: ${d.format("YYYY-MM-DD")}
+---
+`;
+}
+function getOwnSpiralJournalPolicy(plugin) {
+  return normalizeSpiralJournalPolicy(plugin.settings.journalPolicy, {
+    legacyAutoCreate: plugin.settings.autoCreateJournal !== false
+  });
+}
+function getEffectiveJournalPolicy(plugin) {
+  const own = getOwnSpiralJournalPolicy(plugin);
+  const deck = typeof plugin.agentDeck === "function" ? plugin.agentDeck() : null;
+  const peerRaw = typeof deck?.getOwnJournalPolicy === "function" ? deck.getOwnJournalPolicy() : null;
+  if (!peerRaw) return own;
+  const peer = normalizeSpiralJournalPolicy(peerRaw);
+  const peerWins = peer.configured && !own.configured || peer.updatedAt > own.updatedAt && (peer.configured || !own.configured);
+  if (peerWins && !isSameJournalPolicy(own, peer)) {
+    plugin.settings.journalPolicy = { ...peer };
+    plugin.settings.autoCreateJournal = peer.mode === "auto";
+    if (plugin.saveSoon) plugin.saveSoon();
+    else plugin.saveData?.(plugin.settings)?.catch?.(() => {
+    });
+    return peer;
+  }
+  return peerWins ? peer : own;
+}
+async function applySharedSpiralJournalPolicy(plugin, policy, { from = "" } = {}) {
+  if (from === "nautilus-spiral" || !policy) return;
+  const incoming = normalizeSpiralJournalPolicy(policy);
+  const own = getOwnSpiralJournalPolicy(plugin);
+  if (own.configured && incoming.updatedAt > 0 && own.updatedAt > incoming.updatedAt) return;
+  if (isSameJournalPolicy(own, incoming)) return;
+  plugin.settings.journalPolicy = { ...incoming };
+  plugin.settings.autoCreateJournal = incoming.mode === "auto";
+  await plugin.saveData?.(plugin.settings);
+  if (plugin.app.setting?.activeTab === plugin.settingTab && plugin.settingTab?.containerEl?.isConnected) {
+    plugin.settingTab.display();
+  }
+}
+async function updateSpiralJournalPolicy(plugin, patch = {}) {
+  const cur = getEffectiveJournalPolicy(plugin);
+  const next = normalizeSpiralJournalPolicy({
+    ...SPIRAL_DEFAULT_JOURNAL_POLICY,
+    ...cur,
+    ...patch,
+    configured: patch.configured ?? true,
+    updatedAt: Number(patch.updatedAt) || Date.now()
+  });
+  plugin.settings.journalPolicy = { ...next };
+  plugin.settings.autoCreateJournal = next.mode === "auto";
+  await plugin.saveData?.(plugin.settings);
+  const deck = typeof plugin.agentDeck === "function" ? plugin.agentDeck() : null;
+  try {
+    await deck?.applySharedJournalPolicy?.(next, { from: "nautilus-spiral" });
+  } catch {
+  }
+  try {
+    plugin.app?.workspace?.trigger?.("shared:journal-policy-changed", { from: "nautilus-spiral", policy: next });
+  } catch {
+  }
+  return next;
+}
+async function promptSpiralJournalPolicyIfNeeded(plugin, { day = "", targetPath = "", manualTrigger = false } = {}) {
+  const policy = getEffectiveJournalPolicy(plugin);
+  if (policy.configured && !manualTrigger) return { saved: true, policy };
+  const todayM = plugin.today();
+  const dayStr = day || fmtDate(todayM, "YYYY-MM-DD");
+  const pathStr = targetPath || plugin.journalPath(todayM);
+  const deck = typeof plugin.agentDeck === "function" ? plugin.agentDeck() : null;
+  if (typeof deck?.promptJournalPolicyIfNeeded === "function") {
+    return deck.promptJournalPolicyIfNeeded({
+      day: dayStr,
+      targetPath: pathStr,
+      caller: "nautilus-spiral",
+      manualTrigger
+    });
+  }
+  return openStandaloneJournalSetupModal(plugin, {
+    day: dayStr,
+    targetPath: pathStr,
+    manualTrigger
+  });
+}
+async function buildJournalInitialContent(plugin, d, path = "") {
+  const app = plugin.app;
+  const policy = getEffectiveJournalPolicy(plugin);
+  if (policy.templateSource === "none") return getJournalSeed(plugin, d);
+  const cleanPath = String(path || plugin.journalPath(d) || "");
+  const keepAiAnchor = !!(typeof plugin.agentDeck === "function" && plugin.agentDeck());
+  if (policy.templateSource === "custom") {
+    return expandSpiralTemplateVars(policy.templateText || "", app, d, cleanPath, keepAiAnchor);
+  }
+  const tplPath = policy.templateSource === "file" ? policy.templatePath : detectObsidianDailyTemplatePath(app);
+  if (tplPath) {
+    const tplFile = resolveSpiralTemplateFile(app, tplPath);
+    if (tplFile) {
+      try {
+        const raw = await app.vault.read(tplFile);
+        return expandSpiralTemplateVars(raw, app, d, cleanPath, keepAiAnchor);
+      } catch {
+      }
+    }
+  }
+  return getJournalSeed(plugin, d);
+}
+async function ensureTodayJournal(plugin) {
+  if (plugin._ensuringToday || !plugin.views().length) return;
+  const d = plugin.today();
+  const path = plugin.journalPath(d);
+  if (plugin.app.vault.getAbstractFileByPath(path)) return;
+  plugin._ensuringToday = true;
+  try {
+    let policy = getEffectiveJournalPolicy(plugin);
+    if (!policy.configured) {
+      const res = await promptSpiralJournalPolicyIfNeeded(plugin, {
+        day: fmtDate(d, "YYYY-MM-DD"),
+        targetPath: path,
+        manualTrigger: false
+      });
+      policy = res?.policy || getEffectiveJournalPolicy(plugin);
+    }
+    if (!policy.configured || policy.mode !== "auto") return;
+    if (plugin.app.vault.getAbstractFileByPath(path)) return;
+    const dir = path.includes("/") ? path.slice(0, path.lastIndexOf("/")) : "";
+    if (dir && !plugin.app.vault.getAbstractFileByPath(dir)) await plugin.app.vault.createFolder(dir);
+    await plugin.app.vault.create(path, await buildJournalInitialContent(plugin, d, path));
+  } catch (e) {
+    console.error("[螺旋日程] 新建今天的日记失败", e);
+  } finally {
+    plugin._ensuringToday = false;
+  }
+}
+async function openTodayJournal(plugin, reuse = false) {
+  const d = plugin.today();
+  const path = plugin.journalPath(d);
+  let file = plugin.app.vault.getAbstractFileByPath(path);
+  if (!isVaultFile(file)) {
+    let policy = getEffectiveJournalPolicy(plugin);
+    if (!policy.configured) {
+      const res = await promptSpiralJournalPolicyIfNeeded(plugin, {
+        day: fmtDate(d, "YYYY-MM-DD"),
+        targetPath: path,
+        manualTrigger: !reuse
+      });
+      file = plugin.app.vault.getAbstractFileByPath(path);
+      policy = res?.policy || getEffectiveJournalPolicy(plugin);
+    }
+    if (!isVaultFile(file)) {
+      if (!policy.configured || policy.mode !== "auto") {
+        if (!reuse) new OB22.Notice(t("plugin.today_s_daily_note_does"));
+        return;
+      }
+      const dir = path.includes("/") ? path.slice(0, path.lastIndexOf("/")) : "";
+      if (dir && !plugin.app.vault.getAbstractFileByPath(dir)) await plugin.app.vault.createFolder(dir);
+      file = plugin.app.vault.getAbstractFileByPath(path);
+      if (!isVaultFile(file)) file = await plugin.app.vault.create(path, await buildJournalInitialContent(plugin, d, path));
+    }
+  }
+  let open = null;
+  if (reuse) plugin.app.workspace.iterateRootLeaves((l) => {
+    if (!open && l.view?.file?.path === path) open = l;
+  });
+  const cur = plugin.app.workspace.getMostRecentLeaf(plugin.app.workspace.rootSplit);
+  const target = open || (cur && !cur.getViewState().pinned ? cur : plugin.app.workspace.getLeaf("tab"));
+  if (target.view?.file?.path !== path) await target.openFile(file);
+  plugin.app.workspace.setActiveLeaf(target, { focus: true });
+}
+
+// src/plugin/notifier.js
+var OB23 = __toESM(require("obsidian"), 1);
+async function buildCapacityText(plugin) {
+  const cfg = plugin.settings;
+  const date = plugin.today();
+  const dayKey = date.format(cfg.format);
+  const file = plugin.app.vault.getAbstractFileByPath(plugin.journalPath(date));
+  if (!isVaultFile(file)) return t("modals.no_daily_note_for_today_tpl", { v0: dayKey });
+  const items = parseJournal(await plugin.app.vault.read(file), cfg);
+  plugin.withCalendar(items, date);
+  const nowM = OB23.moment();
+  const now = normalize(nowM.hours() * 60 + nowM.minutes(), cfg);
+  const bounds = (cfg.dayBounds || {})[dayKey] || {};
+  applyWork(items, cfg, dayKey, now, 0, bounds);
+  const plan = schedule(items, cfg, now, 0, bounds);
+  const C = capacity(items, plan, cfg, now, 0, bounds);
+  const lines = [
+    `${C.tone === "warning" ? "⚠️ " : ""}${capSummary(C)}`,
+    t("plugin.schedulable_events_tpl", {
+      v0: dur(C.available),
+      v1: dur(C.totalAvailable),
+      v2: dur(C.fixed),
+      v3: dur(C.totalFixed)
+    })
+  ];
+  const next = plan.queue.filter((tk) => tk.segments.length > tk.workedN).sort((a, b) => a.segments[a.workedN][0] - b.segments[b.workedN][0]).slice(0, 5);
+  if (next.length) {
+    lines.push(
+      "",
+      t("plugin.up_next"),
+      ...next.map((tk) => t("plugin.msg_tpl", {
+        v0: tk.doing ? t("spiral.doing") : clock(tk.segments[tk.workedN][0]),
+        v1: tk.label,
+        v2: tk.remaining < tk.dur - 1 ? t("spiral.left_tpl", { v0: dur(tk.remaining) }) : dur(tk.dur)
+      }))
+    );
+  }
+  const over = plan.queue.filter((tk) => tk.overflow);
+  if (over.length) lines.push("", t("plugin.won_t_fit"), ...over.map((tk) => `· ${tk.label}`));
+  if (plan.suspended.length) lines.push("", t("plugin.on_hold") + plan.suspended.map((tk) => tk.label).join(t("modals.list_sep")));
+  const tail = await buildDayTail(plugin, dayKey, items);
+  if (tail.length) lines.push("", ...tail);
+  return lines.join("\n");
+}
+async function buildTelegramReport(plugin, title = t("ai.nautilus_spiral")) {
+  const cfg = plugin.settings;
+  const date = plugin.today();
+  const dayKey = date.format(cfg.format);
+  const H = (s) => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+  const nowM = OB23.moment();
+  const weekdayNames = "日一二三四五六";
+  const head = t("plugin.b_b_tpl", {
+    v0: H(title),
+    v1: date.format(t("plugin.tg_date_fmt")),
+    v2: weekdayNames[date.day()],
+    v3: nowM.format("HH:mm")
+  });
+  const file = plugin.app.vault.getAbstractFileByPath(plugin.journalPath(date));
+  if (!isVaultFile(file)) return t("plugin.no_daily_note_for_today_tpl", { v0: head });
+  const items = parseJournal(await plugin.app.vault.read(file), cfg);
+  plugin.withCalendar(items, date);
+  const now = normalize(nowM.hours() * 60 + nowM.minutes(), cfg);
+  const bounds = (cfg.dayBounds || {})[dayKey] || {};
+  applyWork(items, cfg, dayKey, now, 0, bounds);
+  const plan = schedule(items, cfg, now, 0, bounds);
+  const S = bounds.start ?? cfg.dayStart * 60;
+  const E = bounds.end ?? cfg.dayEnd * 60;
+  const bar = (p, n = 10) => {
+    const k = Math.round(Math.max(0, Math.min(1, p)) * n);
+    return "▓".repeat(k) + "░".repeat(n - k);
+  };
+  const pct = (p) => `${Math.round(Math.max(0, Math.min(1, p)) * 100)}%`;
+  const clockIcon = (tm) => {
+    const norm = (tm % 1440 + 1440) % 1440;
+    const h = Math.floor(norm / 60) % 12 || 12;
+    return String.fromCodePoint((norm % 60 >= 30 ? 128348 : 128336) + h - 1);
+  };
+  const L = (tk, n = 36) => {
+    let s = tk.label.replace(/\s*←\s*\[*(\d{4})_(\d{2})_(\d{2})\]*/, " ↩ $2-$3").replace(/\[\[(?:[^\]|]*\|)?([^\]]+)\]\]/g, "$1").replace(/\[([^\]]+)\]\([^)]*\)/g, "$1");
+    if ([...s].length > n) s = [...s].slice(0, n).join("") + "…";
+    return (tk.prio ? "‼️ " : "") + H(s);
+  };
+  const spent = (tk) => (tk.spentToday || 0) + (tk.spentBefore || 0);
+  const lines = [head, "━━━━━━━━━━━━━━━"];
+  const goneFrac = (now - S) / (E - S);
+  lines.push(t("plugin.of_today_gone_tpl", {
+    v0: clock(S),
+    v1: E >= 1440 ? t("modals.next_day_space") : "",
+    v2: clock(E),
+    v3: bar(goneFrac),
+    v4: pct(goneFrac)
+  }));
+  const C = capacity(items, plan, cfg, now, 0, bounds);
+  lines.push(
+    t("plugin.schedulable_b_b_planned_b_tpl", { v0: dur(C.available), v1: dur(C.demand) }) + t("plugin.b_b_free_tpl", {
+      v0: C.status.key === "overload" ? "🔴" : C.status.key === "fragmented" ? "🟠" : "🟢",
+      v1: C.status.label,
+      v2: dur(C.status.value),
+      v3: C.left
+    })
+  );
+  const tasks = items.filter((i) => i.kind === "task" && !i.container);
+  const done = tasks.filter((i) => i.state === "done");
+  const openN = tasks.filter((i) => i.state === "open").length;
+  const doneFrac = done.length / (done.length + openN || 1);
+  lines.push(t("plugin.done_b_b_open_b_tpl", {
+    v0: done.length,
+    v1: openN,
+    v2: bar(doneFrac),
+    v3: pct(doneFrac)
+  }));
+  const doing = plan.queue.filter((tk) => tk.doing);
+  if (doing.length) {
+    lines.push("", t("plugin.b_doing_b"));
+    for (const tk of doing) {
+      const p = tk.progress != null ? tk.progress : spent(tk) / (spent(tk) + tk.remaining || 1);
+      lines.push(
+        `⭐ <b>${L(tk)}</b>`,
+        t("plugin.left_tpl", {
+          v0: bar(p, 8),
+          v1: spent(tk) >= 1 ? t("plugin.tg_done_part_tpl", { v0: dur(spent(tk)) }) : "",
+          v2: dur(tk.remaining)
+        })
+      );
+    }
+  }
+  const paused = tasks.filter((tk) => tk.state === "open" && tk.paused);
+  if (paused.length) {
+    lines.push(t("plugin.paused_tpl", { v0: paused.map((tk) => L(tk, 16)).join(t("modals.list_sep")) }));
+  }
+  const next = plan.queue.filter((tk) => !tk.doing && tk.segments.length > tk.workedN).sort((a, c) => a.segments[a.workedN][0] - c.segments[c.workedN][0]).slice(0, 5);
+  if (next.length) {
+    lines.push("", t("plugin.b_up_next_b"));
+    for (const tk of next) {
+      const at = tk.segments[tk.workedN][0];
+      const rightDur = tk.remaining < tk.dur - 1 ? t("spiral.left_tpl", { v0: dur(tk.remaining) }) : dur(tk.dur);
+      lines.push(`${clockIcon(at)} <code>${clock(at)}</code> ${L(tk)} · ${rightDur}`);
+    }
+  }
+  const events = items.filter((i) => i.kind === "event" && i.state !== "done" && !i.pinned && i.end > now).sort((a, c) => a.start - c.start).slice(0, 4);
+  if (events.length) {
+    lines.push("", t("plugin.b_fixed_events_b"));
+    for (const ev of events) lines.push(`${ev.start <= now ? "🔴" : "🔔"} <code>${clockRange(ev.start, ev.end)}</code> ${L(ev)}`);
+  }
+  const over = plan.queue.filter((tk) => tk.overflow);
+  if (over.length) {
+    lines.push("", t("plugin.b_won_t_fit_b_tpl", { v0: over.length }));
+    lines.push(...over.slice(0, 5).map((tk) => `▫️ ${L(tk)}`));
+    if (over.length > 5) lines.push(t("plugin.and_more_tpl", { v0: over.length - 5 }));
+  }
+  if (plan.suspended.length) {
+    lines.push("", t("plugin.parked_tpl", {
+      v0: plan.suspended.length,
+      v1: plan.suspended.slice(0, 4).map((tk) => L(tk, 14)).join(t("modals.list_sep")),
+      v2: plan.suspended.length > 4 ? "…" : ""
+    }));
+  }
+  const recent = done.filter((tk) => tk.stamp != null).sort((a, c) => c.stamp - a.stamp).slice(0, 3);
+  if (recent.length) {
+    lines.push("", t("plugin.just_finished_tpl", { v0: recent.map((tk) => L(tk, 16)).join(t("modals.list_sep")) }));
+  }
+  const tail = (await buildDayTail(plugin, dayKey, items)).slice(1);
+  if (tail.length) lines.push("", ...tail.map(H));
+  lines.push("", t("plugin.i_send_now_anytime_to"));
+  return lines.join("\n");
+}
+async function renderSpiralPng(plugin, offset = 0, px = 1080) {
+  if (typeof document === "undefined" || !document.body) return null;
+  const hostEl = document.body.createDiv({ cls: "naut-snap" });
+  hostEl.setAttr("style", "position:fixed;left:-10000px;top:0;width:420px;pointer-events:none;");
+  hostEl.createDiv();
+  hostEl.createDiv({ cls: "naut-root" });
+  try {
+    const v = Object.create(SpiralView.prototype);
+    Object.assign(v, { app: plugin.app, plugin, offset, containerEl: hostEl });
+    await v.render();
+    const svg = hostEl.querySelector("svg.naut-svg");
+    if (!svg) return null;
+    const props = ["fill", "stroke", "stroke-width", "stroke-opacity", "stroke-linecap", "stroke-dasharray", "opacity", "font-size", "font-weight", "font-family", "text-anchor", "dominant-baseline"];
+    for (const el of [svg, ...svg.querySelectorAll("*")]) {
+      if (el.tagName === "title") continue;
+      const cs = getComputedStyle(el);
+      el.setAttribute("style", props.map((k) => `${k}:${cs.getPropertyValue(k)}`).join(";"));
+    }
+    svg.querySelectorAll("title").forEach((el) => el.remove());
+    const bg = getComputedStyle(hostEl.children[1]).getPropertyValue("--background-primary").trim() || "#fff";
+    svg.setAttribute("width", px);
+    svg.setAttribute("height", px);
+    svg.setAttribute("xmlns", "http://www.w3.org/2000/svg");
+    const img = new Image();
+    await new Promise((ok, bad) => {
+      img.onload = ok;
+      img.onerror = () => bad(new Error(t("plugin.could_not_draw_the_spiral")));
+      img.src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(new XMLSerializer().serializeToString(svg));
+    });
+    const pad2 = Math.round(px * 0.04);
+    const canvas = document.createElement("canvas");
+    canvas.width = canvas.height = px + pad2 * 2;
+    const g = canvas.getContext("2d");
+    g.fillStyle = bg;
+    g.fillRect(0, 0, canvas.width, canvas.height);
+    g.drawImage(img, pad2, pad2, px, px);
+    const blob = await new Promise((ok) => canvas.toBlob(ok, "image/png"));
+    return new Uint8Array(await blob.arrayBuffer());
+  } finally {
+    hostEl.remove();
+  }
+}
+async function sendTelegramWithSpiral(plugin, token, chatId, text, { html = true } = {}) {
+  const api = (m) => `https://api.telegram.org/bot${token}/${m}`;
+  const plain = html ? text.replace(/<[^>]+>/g, "").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&amp;/g, "&") : text;
+  const fits = [...plain].length <= 1e3;
+  let sentPhoto = false;
+  try {
+    const png = await plugin.spiralPng(0);
+    if (png) {
+      const boundary = "----naut" + Date.now().toString(16);
+      const enc = new TextEncoder();
+      const field = (k, v) => enc.encode(`--${boundary}\r
+Content-Disposition: form-data; name="${k}"\r
+\r
+${v}\r
+`);
+      const parts = [field("chat_id", chatId)];
+      if (fits && text) {
+        parts.push(field("caption", text));
+        if (html) parts.push(field("parse_mode", "HTML"));
+      }
+      parts.push(
+        enc.encode(`--${boundary}\r
+Content-Disposition: form-data; name="photo"; filename="spiral.png"\r
+Content-Type: image/png\r
+\r
+`),
+        png,
+        enc.encode(`\r
+--${boundary}--\r
+`)
+      );
+      const body = new Uint8Array(parts.reduce((n, p) => n + p.length, 0));
+      let o = 0;
+      for (const p of parts) {
+        body.set(p, o);
+        o += p.length;
+      }
+      await OB23.requestUrl({
+        url: api("sendPhoto"),
+        method: "POST",
+        contentType: `multipart/form-data; boundary=${boundary}`,
+        body: body.buffer
+      });
+      sentPhoto = true;
+      if (fits) return true;
+    }
+  } catch (e) {
+    console.error("[nautilus-spiral] 螺旋图发不出去，只发文字", e);
+  }
+  if (!text) return sentPhoto;
+  await OB23.requestUrl({
+    url: api("sendMessage"),
+    method: "POST",
+    contentType: "application/json",
+    body: JSON.stringify({ chat_id: chatId, text, ...html ? { parse_mode: "HTML" } : {} })
+  });
+  return true;
+}
+async function buildDayTail(plugin, dayKey, items) {
+  const out = [];
+  const done = items.filter((i) => i.kind === "task" && i.state === "done").length;
+  const open = items.filter((i) => i.kind === "task" && i.state === "open" && !i.container).length;
+  out.push(t("plugin.done_unfinished_tpl", { v0: done, v1: open }));
+  const mf = plugin.settings.showMain !== false && plugin.app.vault.getAbstractFileByPath(plugin.journalPath(OB23.moment(dayKey, plugin.settings.format)));
+  if (isVaultFile(mf)) {
+    const M = mainOf(await plugin.app.vault.cachedRead(mf));
+    const left = M.tasks.filter((tk) => tk.state !== "done");
+    if (M.total) {
+      const suffix = left.length ? t("plugin.tg_unfinished_part_tpl", { v0: left.map((tk) => tk.label).join(t("modals.list_sep")) }) : t("plugin.tg_all_done_part");
+      out.push(t("plugin.mainline_tpl", {
+        v0: M.done,
+        v1: M.total,
+        v2: Math.round(M.done / M.total * 100),
+        v3: suffix
+      }));
+    }
+  }
+  if (plugin.settings.showDayReview !== false) {
+    const isToday = dayKey === plugin.today().format(plugin.settings.format);
+    if (items.some((i) => i.kind === "task" && i.worked === void 0)) {
+      const m = OB23.moment();
+      applyWork(items, plugin.settings, dayKey, normalize(m.hours() * 60 + m.minutes(), plugin.settings), isToday ? 0 : -1, (plugin.settings.dayBounds || {})[dayKey] || {});
+    }
+    const s = dayReview(items, plugin.settings, { live: isToday, auto: plugin.autoKeys(dayKey) }).summary;
+    if (s.comparedCount) {
+      out.push(t("plugin.compared_estimated_actual_off_by_tpl", {
+        v0: s.comparedCount,
+        v1: dur(s.plannedMinutes),
+        v2: dur(s.actualMinutes),
+        v3: signed(s.varianceMinutes)
+      }));
+    }
+  }
+  const ai = plugin.settings.showAi !== false && aiPick((await plugin.aiUsage()).days[dayKey], plugin.settings);
+  if (ai) {
+    out.push(t("plugin.agents_agent_hours_output_tok_tpl", {
+      v0: dur(ai.wall),
+      v1: dur(ai.agent),
+      v2: fmtTok(ai.out)
+    }));
+  }
+  const games = Boolean(plugin.settings.trackGames) && (await plugin.gameLog()).days[dayKey];
+  if (games && games.length) out.push(t("plugin.game_tpl", { v0: dur(unionMin(games)) }));
+  return out;
+}
+async function markDayBoundary(plugin, kind, ms = Date.now()) {
+  const cfg = plugin.settings;
+  const S = cfg.dayStart * 60;
+  const d = new Date(ms);
+  if (kind === "wake") {
+    const dayKey2 = fmtDate(d, cfg.format);
+    const wakeMin = Math.max(0, Math.round((d.getHours() * 60 + d.getMinutes()) / 5) * 5);
+    await plugin.setBounds(dayKey2, "start", wakeMin);
+    const pe = ((cfg.dayBounds || {})[fmtDate(new Date(ms - 864e5), cfg.format)] || {}).end;
+    const slept = pe != null ? d.getHours() * 60 + d.getMinutes() + 1440 - pe : null;
+    const sleepLine = slept != null && slept >= 60 && slept <= 20 * 60 ? t("plugin.slept_up_of_sleep_tpl", {
+      v0: clock(pe),
+      v1: clock(d.getHours() * 60 + d.getMinutes()),
+      v2: dur(slept),
+      v3: slept < 6 * 60 ? t("plugin.sleep_short") : slept >= 8 * 60 ? t("plugin.sleep_good") : ""
+    }) : "";
+    return t("plugin.started_at_tpl", { v0: clock(wakeMin), v1: sleepLine }) + await buildCapacityText(plugin);
+  }
+  const { key: dayKey, t: raw } = aiDay(ms, cfg);
+  const work = (cfg.workLog || {})[dayKey] || {};
+  for (const segs of Object.values(work)) for (const seg of segs) if (seg[1] == null) seg[1] = Math.max(seg[0], Math.round(raw));
+  const startBound = ((cfg.dayBounds || {})[dayKey] || {}).start ?? S;
+  const endMin = Math.min(36 * 60, Math.max(startBound + 30, Math.round(raw / 5) * 5));
+  await plugin.setBounds(dayKey, "end", endMin);
+  const file = plugin.app.vault.getAbstractFileByPath(joinFolder(cfg.folder, `${dayKey}.md`));
+  const items = isVaultFile(file) ? parseJournal(await plugin.app.vault.read(file), cfg) : [];
+  const b = cfg.dayBounds[dayKey] || {};
+  return [
+    t("plugin.done_for_the_day_at_tpl", { v0: clockDay(endMin), v1: clockDay(b.start ?? S), v2: clockDay(endMin) }),
+    ...await buildDayTail(plugin, dayKey, items)
+  ].join("\n");
+}
+async function sendDiscordNotification(plugin, text) {
+  const webhook = String(plugin.secret("discord-webhook") || "").trim();
+  if (isValidDiscordWebhook(webhook)) {
+    try {
+      const r = await OB23.requestUrl({
+        url: webhook,
+        method: "POST",
+        contentType: "application/json",
+        body: JSON.stringify({ username: t("ai.nautilus_spiral"), content: String(text || "").slice(0, 1950) }),
+        throw: false
+      });
+      if (r.status >= 200 && r.status < 300) return true;
+      console.error("[螺旋日程] Discord Webhook 发送失败", r.status);
+      return false;
+    } catch (e) {
+      console.error("[螺旋日程] Discord Webhook 发送失败", e);
+      return false;
+    }
+  }
+  const localFallback = getHooks().discordFallbackSender;
+  if (localFallback) return localFallback(plugin, text);
+  return false;
+}
+function queueNotification(plugin, title, body, file, line, actions = {}) {
+  (plugin._nq || (plugin._nq = [])).push({ title, body, file, line, actions });
+  clearHostTimeout(plugin._nqTimer);
+  plugin._nqTimer = setHostTimeout(() => plugin.flushNotify(), 4e3);
+}
+function flushNotifications(plugin) {
+  const q = plugin._nq || [];
+  plugin._nq = [];
+  const groups = /* @__PURE__ */ new Map();
+  for (const x of q) (groups.get(x.title) || groups.set(x.title, []).get(x.title)).push(x);
+  for (const [title, list] of groups) {
+    const body = [...new Set(list.map((x) => x.body))].join("\n");
+    const actions = Object.assign({}, ...list.map((x) => x.actions));
+    const keys = Object.keys(actions);
+    const { file, line } = list[0];
+    const sendPromise = keys.length ? Promise.resolve(false) : sendDiscordNotification(plugin, `**${title}**
+${body}`);
+    sendPromise.then(async (sent) => {
+      if (sent && !keys.length) return;
+      const askHook = getHooks().interactiveNotifyPrompter;
+      if (keys.length && askHook) {
+        const r = await askHook(plugin, title, body, keys, 600);
+        if (r && actions[r]) return actions[r]();
+        if (r === "__click__" && file) {
+          if (plugin.app?.isDesktopHost) window?.focus?.();
+          else plugin.host.activateObsidianApp();
+          plugin.openLine(file, line ?? 0);
+          return;
+        }
+        if (r != null) return;
+      }
+      showLocalNotification(plugin, title, body, file, line, actions);
+    });
+  }
+}
+function playNotificationSound(plugin) {
+  return Boolean(plugin.host.playSystemSound(plugin.settings.notifySound ?? "Pop"));
+}
+function showLocalNotification(plugin, title, body, file, line, actions = {}) {
+  const playedSound = playNotificationSound(plugin);
+  const wantSilent = playedSound || !String(plugin.settings.notifySound ?? "Pop").trim();
+  let notified = false;
+  try {
+    const n = new Notification(title, { body: body.replace(/\*\*/g, ""), silent: wantSilent });
+    if (file) n.onclick = () => {
+      window.focus();
+      plugin.openLine(file, line ?? 0);
+    };
+    notified = true;
+  } catch {
+  }
+  const actionKeys = Object.keys(actions || {});
+  if (actionKeys.length && typeof document !== "undefined" && typeof document.createDocumentFragment === "function") {
+    const frag = document.createDocumentFragment();
+    const wrap = frag.appendChild(document.createElement("div"));
+    wrap.className = "naut-notice-actions";
+    const head = wrap.appendChild(document.createElement("div"));
+    head.style.fontWeight = "600";
+    head.textContent = title;
+    if (body) {
+      const desc = wrap.appendChild(document.createElement("div"));
+      desc.textContent = body.replace(/\*\*/g, "");
+    }
+    const row = wrap.appendChild(document.createElement("div"));
+    row.style.marginTop = "6px";
+    row.style.display = "flex";
+    row.style.gap = "6px";
+    const notice = new OB23.Notice(frag, 15e3);
+    for (const k of actionKeys) {
+      const btn = row.appendChild(document.createElement("button"));
+      btn.textContent = k;
+      btn.onclick = async () => {
+        try {
+          await actions[k]();
+        } finally {
+          notice.hide?.();
+        }
+      };
+    }
+    return;
+  }
+  if (!notified) new OB23.Notice(`${title}
+${body}`, 8e3);
+}
+function sayNotification(plugin, title, body, file, line) {
+  sendDiscordNotification(plugin, `**${title}**
+${body}`).then((sent) => {
+    if (!sent) showLocalNotification(plugin, title, body, file, line);
+  });
+}
+
+// src/plugin/ai-cache.js
+var OB24 = __toESM(require("obsidian"), 1);
 function aiCalendarSig(cfg) {
   return `${journalDayCutoff(cfg)}|${cfg.format}`;
 }
@@ -15082,7 +17334,7 @@ async function loadAiFileCache(plugin, ai) {
   }
 }
 function buildAiCachePayload(ai) {
-  const cut = OB22.moment().subtract(AI_FRESH_DAYS + 7, "days").format("YYYY_MM_DD");
+  const cut = OB24.moment().subtract(AI_FRESH_DAYS + 7, "days").format("YYYY_MM_DD");
   const files = [];
   for (const [p, fc] of ai.files) {
     const days = [...fc.days].filter(([k]) => k >= cut).map(([k, d]) => [k, { prompts: d.prompts || 0, sess: [...d.sess] }]);
@@ -15202,41 +17454,247 @@ async function runAiUsageScan(plugin) {
     if (reindex) plugin.refresh();
   }
 }
+
+// src/plugin/game-cache.js
+var AUTO_LOG_SETTLE_MS = 120 * 1e3;
+var RETENTION_DAYS = 90;
+var STEAM_IDLE_FALLBACK_MS = 5 * 60 * 1e3;
+var NON_STEAM_IDLE_MS = 3 * 60 * 1e3;
+var NON_STEAM_ACTIVE_MS = 60 * 1e3;
+var STEAM_WATCH_DEBOUNCE_MS = 2e3;
+function gameCalendarSig(cfg) {
+  return `${journalDayCutoff(cfg)}|${cfg.format || "YYYY-MM-DD"}`;
+}
+function recentDayKeySet(cfg, nowMs) {
+  const cutoff = journalDayCutoff(cfg);
+  const keys = /* @__PURE__ */ new Set();
+  const fmt = cfg.format || "YYYY-MM-DD";
+  for (let i = -1; i <= RETENTION_DAYS + 2; i++) {
+    const dt = new Date(nowMs - cutoff * 36e5 - i * 864e5);
+    keys.add(fmtDate(dt, fmt));
+  }
+  return keys;
+}
+function normalizeStore(raw) {
+  const store = raw && typeof raw === "object" ? raw : {};
+  if (store.v !== GAME_LOG_V) {
+    if (!store.procDays && store.days && typeof store.days === "object") {
+      store.procDays = JSON.parse(JSON.stringify(store.days));
+    }
+    store.v = GAME_LOG_V;
+  }
+  if (!store.days || typeof store.days !== "object") store.days = {};
+  if (!store.steamDays || typeof store.steamDays !== "object") store.steamDays = {};
+  if (!store.procDays || typeof store.procDays !== "object") store.procDays = {};
+  if (!store.daySessions || typeof store.daySessions !== "object") store.daySessions = {};
+  if (!Array.isArray(store.sessions)) store.sessions = [];
+  if (!store.logged || typeof store.logged !== "object") store.logged = {};
+  if (store.steamCache === void 0) store.steamCache = null;
+  if (typeof store.calendar !== "string") store.calendar = "";
+  return store;
+}
+function stopSteamLogWatcher(plugin) {
+  if (!plugin) return;
+  if (plugin._steamWatchTimer) {
+    clearTimeout(plugin._steamWatchTimer);
+    plugin._steamWatchTimer = null;
+  }
+  if (typeof plugin._steamWatcher === "function") {
+    try {
+      plugin._steamWatcher();
+    } catch {
+    }
+  }
+  plugin._steamWatcher = null;
+  plugin._steamWatchDir = "";
+}
+function ensureSteamLogWatcher(plugin) {
+  const cfg = plugin?.settings;
+  if (!cfg?.trackGames || !plugin?.host?.capabilities?.gameTracking || typeof plugin.host.watchDirectory !== "function") {
+    stopSteamLogWatcher(plugin);
+    return false;
+  }
+  const steamRoot = discoverSteamRoot(plugin.host, cfg.steamDir || "");
+  if (!steamRoot) {
+    stopSteamLogWatcher(plugin);
+    return false;
+  }
+  const logsDir = plugin.host.pathJoin(steamRoot, "logs");
+  if (plugin._steamWatcher && plugin._steamWatchDir === logsDir) return true;
+  stopSteamLogWatcher(plugin);
+  const close = plugin.host.watchDirectory(logsDir, (_ev, fname) => {
+    if (fname && !/gameprocess_log/i.test(fname)) return;
+    if (plugin._steamWatchTimer) clearTimeout(plugin._steamWatchTimer);
+    plugin._steamWatchTimer = setTimeout(() => {
+      plugin._steamWatchTimer = null;
+      if (plugin._unloaded || !plugin.settings?.trackGames) return;
+      plugin.pollGames?.({ fromWatch: true }).catch?.(() => {
+      });
+    }, STEAM_WATCH_DEBOUNCE_MS);
+    if (typeof plugin._steamWatchTimer?.unref === "function") plugin._steamWatchTimer.unref();
+  });
+  plugin._steamWatcher = close;
+  plugin._steamWatchDir = close ? logsDir : "";
+  return Boolean(close);
+}
 async function readGameLogStore(plugin) {
   if (!plugin._games) {
-    plugin._games = await plugin.host.readVaultJson(plugin.app?.vault?.adapter, plugin.gameLogPath, { days: {} });
+    const raw = await plugin.host.readVaultJson(
+      plugin.app?.vault?.adapter,
+      plugin.gameLogPath,
+      { v: GAME_LOG_V, days: {} }
+    );
+    plugin._games = normalizeStore(raw);
   }
   return plugin._games;
 }
-async function pollActiveGames(plugin) {
+async function pollActiveGames(plugin, { force = false, fromWatch = false, nowMs = Date.now() } = {}) {
   var _a;
-  if (!plugin.settings.trackGames || !plugin.host.capabilities.gameTracking) return;
+  const cfg = plugin?.settings;
+  if (!cfg?.trackGames || !plugin?.host?.capabilities?.gameTracking) {
+    stopSteamLogWatcher(plugin);
+    return null;
+  }
+  if (!plugin.app?.vault?.adapter || !plugin.gameLogPath || plugin._gameBusy) return null;
+  plugin._gameBusy = true;
   try {
-    const names = await plugin.host.pollGames(plugin.settings.gameProcs, plugin.settings.gameFrontApps);
-    if (!names.size && !splitList(plugin.settings.gameProcs).length && !splitList(plugin.settings.gameFrontApps).length) return;
-    if (!names.size) return;
-    const { key, t: tMin } = aiDay(Date.now(), plugin.settings);
-    const log = await readGameLogStore(plugin);
-    const day = (_a = log.days)[key] || (_a[key] = []);
-    const now = Math.round(tMin);
-    for (const n of names) {
-      const last = day.filter((s) => s[2] === n).at(-1);
-      if (last && now - last[1] <= 3) last[1] = now + 1;
-      else day.push([now, now + 1, n]);
+    const store = await readGameLogStore(plugin);
+    const calSig = gameCalendarSig(cfg);
+    const hasMalformedSteamKeys = Object.keys(store.steamDays || {}).some((k) => /[\s:]/.test(k));
+    const calChanged = store.calendar !== calSig || hasMalformedSteamKeys;
+    const watching = ensureSteamLogWatcher(plugin);
+    let dirty = false;
+    let daysChanged = false;
+    const shouldCheckSteam = force || fromWatch || calChanged || !plugin._steamPollAt || Boolean(store.steamCache?.hasActive) || !watching || nowMs - plugin._steamPollAt >= STEAM_IDLE_FALLBACK_MS - 5e3;
+    if (shouldCheckSteam) {
+      plugin._steamPollAt = nowMs;
+      const steamRes = await readSteamGameLog(plugin.host, {
+        steamDir: cfg.steamDir || "",
+        prevCache: force || calChanged ? null : store.steamCache,
+        nowMs
+      });
+      plugin._steamStatus = {
+        found: Boolean(steamRes.found),
+        root: steamRes.steamRoot || "",
+        logPath: steamRes.logPath || "",
+        watching,
+        checkedAt: nowMs
+      };
+      if (steamRes.found && (steamRes.changed || force || calChanged)) {
+        const keepSinceMs = nowMs - RETENTION_DAYS * 864e5;
+        const keepKeys = recentDayKeySet(cfg, nowMs);
+        const byId = /* @__PURE__ */ new Map();
+        for (const old of store.sessions || []) {
+          if (old && !old.active && old.id && Number(old.endMs) >= keepSinceMs) {
+            byId.set(old.id, old);
+          }
+        }
+        for (const cur of steamRes.sessions || []) {
+          if (cur?.id) byId.set(cur.id, cur);
+        }
+        const mergedSessions = [...byId.values()].filter((s) => s.active || s.endMs >= keepSinceMs);
+        const split = splitGameSessionsByDay(mergedSessions, cfg);
+        store.steamDays = split.days;
+        store.daySessions = Object.fromEntries(
+          Object.entries(split.daySessions).filter(([dk, list]) => keepKeys.has(dk) || list.some((s) => s.endMs >= keepSinceMs))
+        );
+        store.sessions = mergedSessions.map(({ id, appId, name, source, startMs, endMs, active, abnormal }) => ({
+          id,
+          appId,
+          name,
+          source,
+          startMs,
+          endMs,
+          active,
+          abnormal
+        }));
+        for (const [id, dk] of Object.entries(store.logged)) {
+          if (!keepKeys.has(dk)) delete store.logged[id];
+        }
+        store.steamCache = steamRes.cache;
+        store.calendar = calSig;
+        dirty = true;
+      } else if (!steamRes.found && store.steamCache) {
+        store.steamCache = null;
+        dirty = true;
+      }
     }
-    await plugin.host.writeVaultJson(plugin.app?.vault?.adapter, plugin.gameLogPath, log);
-    plugin.refresh();
+    const nonSteamEnabled = Boolean(cfg.trackNonSteamGames) && hasNonSteamPollingConfig(cfg.gameProcs, cfg.gameFrontApps);
+    if (!nonSteamEnabled) {
+      plugin._nonSteamActive = false;
+    } else {
+      const intervalMs = plugin._nonSteamActive ? NON_STEAM_ACTIVE_MS - 5e3 : NON_STEAM_IDLE_MS - 5e3;
+      if (force || !plugin._nonSteamPollAt || nowMs - plugin._nonSteamPollAt >= intervalMs) {
+        plugin._nonSteamPollAt = nowMs;
+        const nonSteamKw = extractNonSteamKeywords(cfg.gameProcs).join(", ");
+        const names = await plugin.host.pollGames(nonSteamKw, cfg.gameFrontApps || "");
+        plugin._nonSteamActive = Boolean(names && names.size > 0);
+        if (names && names.size) {
+          const { key, t: tMin } = aiDay(nowMs, cfg);
+          const day = (_a = store.procDays)[key] || (_a[key] = []);
+          const now = Math.round(tMin);
+          for (const n of names) {
+            const last = day.filter((s) => s[2] === n).at(-1);
+            if (last && now - last[1] <= 3) last[1] = Math.max(last[1], now + 1);
+            else day.push([now, now + 1, n]);
+          }
+          dirty = true;
+        }
+      }
+    }
+    const nextDays = mergeGameDays(store.steamDays, store.procDays);
+    if (JSON.stringify(nextDays) !== JSON.stringify(store.days)) {
+      store.days = nextDays;
+      dirty = true;
+      daysChanged = true;
+    }
+    if (cfg.gameAutoLog !== false && typeof plugin.editFile === "function") {
+      const todayM = typeof plugin.today === "function" ? plugin.today() : null;
+      const targetKeys = todayM ? [todayM.clone().subtract(1, "day").format(cfg.format), todayM.format(cfg.format)] : [aiDay(nowMs - 864e5, cfg).key, aiDay(nowMs, cfg).key];
+      const uniqueTargetKeys = [...new Set(targetKeys.filter(Boolean))];
+      const minMin = Math.max(1, Number(cfg.gameAutoLogMinMinutes ?? 5) || 5);
+      const folder = typeof plugin.journalDetect === "function" ? plugin.journalDetect()?.folder ?? cfg.folder ?? "" : cfg.folder ?? "";
+      for (const dk of uniqueTargetKeys) {
+        const list = (store.daySessions[dk] || []).filter(
+          (s) => s && !s.active && !store.logged[s.id] && s.endMin - s.startMin >= minMin && nowMs - s.endMs >= AUTO_LOG_SETTLE_MS
+        );
+        if (!list.length) continue;
+        const notePath = joinFolder(folder, `${dk}.md`);
+        const file = plugin.app?.vault?.getAbstractFileByPath?.(notePath);
+        if (!isVaultFile(file)) continue;
+        let res = { added: 0, addedIds: [], skippedIds: [] };
+        await plugin.editFile(file, (lines) => {
+          res = upsertGameJournalLines(lines, list, cfg);
+          return res.added;
+        });
+        for (const id of [...res.addedIds, ...res.skippedIds]) {
+          store.logged[id] = dk;
+          dirty = true;
+        }
+      }
+    }
+    if (dirty) {
+      await plugin.host.writeVaultJson(plugin.app.vault.adapter, plugin.gameLogPath, store);
+    }
+    if (daysChanged) {
+      plugin.pastDayCache?.clear();
+      plugin.refresh?.();
+    }
+    return store;
   } catch (e) {
     console.error("[螺旋日程] 游戏时间记录失败", e);
+    return null;
+  } finally {
+    plugin._gameBusy = false;
   }
 }
 
 // src/plugin/pomodoro-controller.js
-var OB24 = __toESM(require("obsidian"), 1);
+var OB26 = __toESM(require("obsidian"), 1);
 
 // src/ui/modals/pomodoro-done-modal.js
-var OB23 = __toESM(require("obsidian"), 1);
-var PomodoroDoneModal = class extends OB23.Modal {
+var OB25 = __toESM(require("obsidian"), 1);
+var PomodoroDoneModal = class extends OB25.Modal {
   constructor(app, plugin, rec, opts = {}) {
     super(app);
     this.plugin = plugin;
@@ -15320,7 +17778,7 @@ async function findActiveDoingTaskRef(plugin, dayKey) {
     if (item.kind !== "task" || item.state !== "open" || !item.doing || isAutoTask(item, auto)) continue;
     const label2 = item.inheritedFrom != null ? item.inheritedLabel || workKey(item.label) : workKey(item.label);
     const key2 = workKey(label2);
-    if (!key2 || seen.has(key2) || auto.has(key2)) continue;
+    if (!key2 || seen.has(key2) || isAutoKey(key2, auto)) continue;
     seen.add(key2);
     const openStart = ((work[key2] || []).find((s) => s[1] == null) || [])[0];
     candidates.push({ path: file.path, key: key2, label: label2, openStart: openStart ?? -1 });
@@ -15352,7 +17810,7 @@ async function recordPomodoroWorkSpan(plugin, active, endMs) {
     if (isVaultFile(file)) {
       await plugin.editFile(file, (lines) => {
         const base = lines.join("\n");
-        const next = plugin.autoClock(base, active.task.key, closed);
+        const next = plugin.autoClock(base, active.task.key, closed, { force: true });
         if (next === base) return 0;
         lines.splice(0, lines.length, ...splitLines(next));
         return 1;
@@ -15400,7 +17858,7 @@ async function startPomodoroSession(plugin, minutes = null, taskSpec = null) {
         }
         const cur = lines[ln];
         if (cur == null) return 0;
-        const next = toKeyword(cur, "DOING", OB24.moment().format("HH:mm"));
+        const next = toKeyword(cur, "DOING", OB26.moment().format("HH:mm"));
         if (next === cur) return 0;
         lines[ln] = next;
         nextRaw = next;
@@ -15435,14 +17893,14 @@ async function startPomodoroSessionAtCursor(plugin, editor, view) {
   const file = view?.file;
   const todayPath = plugin.journalPath(plugin.today());
   if (!isVaultFile(file) || file.path !== todayPath) {
-    new OB24.Notice(t("plugin.use_this_on_a_task"));
+    new OB26.Notice(t("plugin.use_this_on_a_task"));
     return null;
   }
   const line = editor.getCursor().line;
   const dayKey = plugin.today().format(plugin.settings.format);
   const item = parseJournal(editor.getValue(), plugin.settings).find((i) => i.kind === "task" && i.line === line);
   if (!item || item.state === "done" || isAutoTask(item, plugin.autoKeys(dayKey))) {
-    new OB24.Notice(t("plugin.current_line_is_not_an"));
+    new OB26.Notice(t("plugin.current_line_is_not_an"));
     return null;
   }
   return startPomodoroSession(plugin, null, { file, dayKey, item });
@@ -15503,7 +17961,7 @@ async function completePomodoroSession(plugin) {
   if (!done) return;
   if (!done.task) plugin._pomoModalTask = null;
   const doneLabel = done.task?.label || done.label || "";
-  new OB24.Notice(
+  new OB26.Notice(
     t("plugin.pomodoro_done_tpl", {
       v0: dur(done.minutes),
       v1: doneLabel ? ` · ${doneLabel}` : ""
@@ -15525,7 +17983,7 @@ async function setPomodoroTaskKeywordState(plugin, taskRef, kw) {
   const n = await plugin.editFile(file, (lines) => {
     const cur = lines[targetLine];
     if (cur == null) return 0;
-    const next = toKeyword(cur, kw, OB24.moment().format("HH:mm"), { hasClock });
+    const next = toKeyword(cur, kw, OB26.moment().format("HH:mm"), { hasClock });
     if (next === cur) return 0;
     lines[targetLine] = next;
     nextRaw = next;
@@ -15549,12 +18007,12 @@ async function openPomodoroTaskLine(plugin, taskRef) {
 }
 
 // src/plugin/review-runner.js
-var OB25 = __toESM(require("obsidian"), 1);
+var OB27 = __toESM(require("obsidian"), 1);
 async function buildDayReviewStatusData(plugin) {
   const cfg = plugin.settings;
   const date = plugin.today();
   const dayKey = date.format(cfg.format);
-  const m = OB25.moment();
+  const m = OB27.moment();
   const now = normalize(m.hours() * 60 + m.minutes(), cfg);
   const bounds = (cfg.dayBounds || {})[dayKey] || {};
   const S = bounds.start ?? cfg.dayStart * 60;
@@ -15585,12 +18043,12 @@ async function buildDayReviewStatusData(plugin) {
   const plan = schedule(items, cfg, now, 0, bounds);
   d.C = capacity(items, plan, cfg, now, 0, bounds);
   const auto = plugin.autoKeys(dayKey);
-  const base = OB25.moment(dayKey, cfg.format).valueOf();
+  const base = OB27.moment(dayKey, cfg.format).valueOf();
   const work = (cfg.workLog || {})[dayKey] || {};
   const open = items.filter((tk) => tk.kind === "task" && tk.state === "open" && !tk.container);
   d.doing = open.filter((tk) => tk.doing).map((tk) => {
     const seg = (work[workKey(tk.label)] || []).find((s) => s[1] == null);
-    return { item: tk, auto: auto.has(workKey(tk.label)), since: seg ? base + seg[0] * 6e4 : null, spent: tk.spentToday };
+    return { item: tk, auto: isAutoTask(tk, auto), since: seg ? base + seg[0] * 6e4 : null, spent: tk.spentToday };
   });
   d.suspended = plan.suspended;
   d.next = plan.queue.filter((tk) => !tk.doing && tk.segments.length > tk.workedN).sort((a, b) => a.segments[a.workedN][0] - b.segments[b.workedN][0]).slice(0, 5);
@@ -15609,14 +18067,14 @@ async function showDoingAiModal(plugin) {
   const cfg = plugin.settings;
   const file = plugin.todayFile();
   if (!file) {
-    new OB25.Notice(t("plugin.no_daily_note_for_today"));
+    new OB27.Notice(t("plugin.no_daily_note_for_today"));
     return;
   }
   if (plugin.host.capabilities.desktop && !plugin._aiBusy) await plugin.scanAi();
   const key = plugin.today().format(cfg.format);
   const ai = projectAiDay((await plugin.aiUsage()).days[key], cfg);
   const items = parseJournal(await plugin.readLiveContent(file), cfg);
-  const m = OB25.moment();
+  const m = OB27.moment();
   const now = normalize(m.hours() * 60 + m.minutes(), cfg);
   applyWork(items, cfg, key, now, 0, (cfg.dayBounds || {})[key] || {});
   const doing = items.filter((tk) => tk.kind === "task" && tk.state === "open" && tk.doing);
@@ -15633,7 +18091,7 @@ async function showDoingAiModal(plugin) {
     groups.push({ name: t("plugin.sessions_running_now_that_match"), list: live });
   }
   if (!doing.length && !live.length) {
-    new OB25.Notice(t("plugin.nothing_in_progress_and_no"));
+    new OB27.Notice(t("plugin.nothing_in_progress_and_no"));
     return;
   }
   new AiSessionsModal(plugin, t("plugin.what_you_re_doing_agent"), groups).open();
@@ -15667,16 +18125,16 @@ async function computeEstimatedVsActualReview(plugin, days) {
       if (tk.kind === "event") {
         if (!tk.clock && !tk._hasChildAiWork) continue;
         const est = Math.max(1, Math.round((tk.end || 0) - (tk.start || 0)));
-        const actual2 = Math.round((useClockTotal(tk) ? tk.clock.total : tk.spentToday || unionMin(tk.worked || [])) + (tk.spentBefore || 0));
+        const actual2 = resolveTaskActualMinutes(tk);
         if (actual2 < 1) continue;
         fileRows.push({ day: key, path: f.path, line: tk.line, label: tk.label, est, actual: actual2, cats: extractCats(lines[tk.line] || "") });
         continue;
       }
       if (tk.kind !== "task" || tk.state !== "done" || !(tk.est > 0)) continue;
       const clockTot = useClockTotal(tk);
-      const segs = [...tk.worked || [], ...tk.actual ? [tk.actual] : []];
+      const segs = resolveTaskWorkSegments(tk);
       if (!segs.length && !clockTot) continue;
-      const actual = Math.round((clockTot ? tk.clock.total : tk._hasChildAiWork ? Math.max(tk.spentToday || 0, unionMin(segs)) : unionMin(segs)) + (tk.spentBefore || 0));
+      const actual = resolveTaskActualMinutes(tk);
       if (actual < 1) continue;
       fileRows.push({ day: key, path: f.path, line: tk.line, label: tk.label, est: tk.est, actual, cats: extractCats(lines[tk.line] || "") });
     }
@@ -15684,39 +18142,7 @@ async function computeEstimatedVsActualReview(plugin, days) {
     rows.push(...fileRows);
     if (i % 5 === 4) await new Promise((r) => setTimeout(r, 0));
   }
-  if (!rows.length) return { n: 0, days, catMap: {}, worstUnder: [], worst: [], cats: [] };
-  const sumE = rows.reduce((n, r) => n + r.est, 0);
-  const sumA = rows.reduce((n, r) => n + r.actual, 0);
-  const ratios = rows.map((r) => r.actual / r.est).sort((a, b) => a - b);
-  const byCat = /* @__PURE__ */ new Map();
-  for (const r of rows) {
-    for (const c of r.cats) {
-      const v = byCat.get(c) || { n: 0, e: 0, a: 0 };
-      v.n++;
-      v.e += r.est;
-      v.a += r.actual;
-      byCat.set(c, v);
-    }
-  }
-  const catMap = {};
-  for (const [cat, v] of byCat) if (v.e > 0) catMap[cat] = { cat, ...v, ratio: v.a / v.e };
-  const cats = [...byCat].filter(([, v]) => v.n >= 2).map(([cat, v]) => ({ cat, ...v, ratio: v.a / v.e })).sort((x, y) => Math.abs(Math.log(y.ratio)) - Math.abs(Math.log(x.ratio))).slice(0, 5);
-  const worst = rows.filter((r) => r.actual > r.est * 1.2).sort((x, y) => y.actual - y.est - (x.actual - x.est)).slice(0, 3);
-  const worstUnder = rows.filter((r) => r.actual < r.est * 0.8).sort((x, y) => x.actual - x.est - (y.actual - y.est)).slice(0, 3);
-  return {
-    n: rows.length,
-    days,
-    sumE,
-    sumA,
-    ratio: sumA / sumE,
-    median: ratios[Math.floor(ratios.length / 2)],
-    over: rows.filter((r) => r.actual > r.est * 1.2).length,
-    under: rows.filter((r) => r.actual < r.est * 0.8).length,
-    cats,
-    catMap,
-    worst,
-    worstUnder
-  };
+  return summarizeEstimateRows(rows, days);
 }
 async function computePeriodReviewDashboard(plugin, mode = "week", offset = 0) {
   const cfg = plugin.settings;
@@ -15740,7 +18166,7 @@ async function computePeriodReviewDashboard(plugin, mode = "week", offset = 0) {
   if (end.isAfter(today, "day")) end = today.clone();
   const aiStore = cfg.showAi !== false ? await plugin.aiUsage({ skipScan: true }) : null;
   const gLog = cfg.trackGames ? await plugin.gameLog() : null;
-  const nowM = OB25.moment();
+  const nowM = OB27.moment();
   const realNow = normalize(nowM.hours() * 60 + nowM.minutes(), cfg);
   const snapshots = [];
   const autoKeysByDay = {};
@@ -15788,9 +18214,9 @@ async function computePeriodReviewDashboard(plugin, mode = "week", offset = 0) {
     for (const tk of items) {
       if (tk.kind === "task" && tk.state === "done" && tk.est > 0) {
         const clockTot = useClockTotal(tk);
-        const segs = [...tk.worked || [], ...tk.actual ? [tk.actual] : []];
+        const segs = resolveTaskWorkSegments(tk);
         if (!segs.length && !clockTot) continue;
-        const actual = Math.round((clockTot ? tk.clock.total : tk._hasChildAiWork ? Math.max(tk.spentToday || 0, unionMin(segs)) : unionMin(segs)) + (tk.spentBefore || 0));
+        const actual = resolveTaskActualMinutes(tk);
         if (actual >= 1) weeklyRows.push({ day: key, est: tk.est, actual, weekLabel: wkLabel });
       }
     }
@@ -15807,7 +18233,7 @@ async function computePeriodReviewDashboard(plugin, mode = "week", offset = 0) {
 }
 
 // src/plugin/widget-bridge.js
-var OB26 = __toESM(require("obsidian"), 1);
+var OB28 = __toESM(require("obsidian"), 1);
 async function buildWidgetClientSnapshot(plugin, { writeIds = false, includeLive = false } = {}) {
   const cfg = plugin.settings;
   const vaultName = plugin.app.vault?.getName?.() || "";
@@ -15815,7 +18241,8 @@ async function buildWidgetClientSnapshot(plugin, { writeIds = false, includeLive
   const today = plugin.today();
   const dayKey = today.format(cfg.format);
   const enc = (x) => encodeURIComponent(String(x).toWellFormed());
-  const link = (path, kind, text, id, line) => `obsidian://nautilus-open?vault=${vault}&note=${enc(path)}` + (text ? `&kind=${kind}&text=${enc(text)}` : "") + (id ? `&id=${id}` : "") + (line != null ? `&line=${line}` : "");
+  const scheme = plugin.host?.openUrlScheme?.() || WIDGETS_JSON_SCHEMA.urlScheme;
+  const link = (path, kind, text, id, line) => `${scheme}?vault=${vault}&note=${enc(path)}` + (text ? `&kind=${kind}&text=${enc(text)}` : "") + (id ? `&id=${id}` : "") + (line != null ? `&line=${line}` : "");
   const day = plugin.journalPath(today);
   const jf = plugin.todayFile();
   let plan = plugin.app.vault.getAbstractFileByPath(cfg.widgetPlan);
@@ -15834,7 +18261,7 @@ async function buildWidgetClientSnapshot(plugin, { writeIds = false, includeLive
     goal: (goalUnder(lines, tk.line) || {}).text || "",
     link: link(day, "main", tk.label, ids.get(tk.line))
   };
-  const base = OB26.moment(dayKey, cfg.format).valueOf();
+  const base = OB28.moment(dayKey, cfg.format).valueOf();
   const work = (cfg.workLog || {})[dayKey] || {};
   const A = new Set(M ? M.tasks.map((tk) => tk.line) : []);
   const doing = !jf ? null : doingItems.map((i) => {
@@ -15856,7 +18283,7 @@ async function buildWidgetClientSnapshot(plugin, { writeIds = false, includeLive
   const bounds = { start: dayBounds.start ?? cfg.dayStart * 60, end: dayBounds.end ?? cfg.dayEnd * 60 };
   let liveCap = null;
   if (includeLive) {
-    const mNow = OB26.moment();
+    const mNow = OB28.moment();
     const nowMin = normalize(mNow.hours() * 60 + mNow.minutes(), cfg);
     const liveItems = items.map((it) => ({ ...it }));
     plugin.withCalendar(liveItems, today);
@@ -15916,7 +18343,7 @@ function triggerWidgetReload(plugin) {
   };
   const wait = (plugin._reloadAt || 0) + 3e3 - Date.now();
   if (wait <= 0) go();
-  else plugin._reloadT = window.setTimeout(go, wait);
+  else plugin._reloadT = setHostTimeout(go, wait);
 }
 async function createPlanNote(plugin, path) {
   plugin._planTried = path;
@@ -15934,7 +18361,7 @@ async function assignWidgetIds(plugin, file, content, rows, items, dayKey) {
   const all = splitLines(content), ids = /* @__PURE__ */ new Map();
   const v = plugin.journalView(file), cur = v ? v.editor.getCursor().line : -1;
   const auto = plugin.autoKeys(dayKey);
-  const agent = new Set(items.filter((i) => auto.has(workKey(i.label))).map((i) => i.line));
+  const agent = new Set(items.filter((i) => isAutoTask(i, auto)).map((i) => i.line));
   let add = false;
   for (const { line } of rows) {
     const raw = all[line], m = raw != null && /\s\^([A-Za-z0-9-]+)\s*$/.exec(raw);
@@ -16045,8 +18472,8 @@ async function processWidgetInbox(plugin) {
   if (!handled) return;
   plugin._widgetText = "";
   plugin.refreshCapacity();
-  window.clearTimeout(plugin._inboxRefreshT);
-  plugin._inboxRefreshT = window.setTimeout(() => {
+  clearHostTimeout(plugin._inboxRefreshT);
+  plugin._inboxRefreshT = setHostTimeout(() => {
     plugin._inboxRefreshT = null;
     if (!plugin._unloaded) plugin.refreshCapacity();
   }, 2500);
@@ -16090,7 +18517,7 @@ async function applyWidgetCommand(plugin, rawCmd) {
     const base = lines.join("\n");
     const hit = cmd.kind === "main" ? mainOf(base).tasks.find((tk) => tk.label === cmd.text) : parseJournal(base, cfg).find((i) => i.kind === "task" && i.state === "open" && workKey(i.label) === workKey(cmd.text));
     if (!hit) return 0;
-    const next = cmd.done ? markDone(lines[hit.line], OB26.moment().format("HH:mm")) : markUndone(lines[hit.line]);
+    const next = cmd.done ? markDone(lines[hit.line], OB28.moment().format("HH:mm")) : markUndone(lines[hit.line]);
     if (next === lines[hit.line]) return 0;
     lines[hit.line] = next;
     return 1;
@@ -16099,9 +18526,13 @@ async function applyWidgetCommand(plugin, rawCmd) {
 }
 
 // src/plugin/nautilus-spiral.js
-var NautilusSpiral = class extends OB27.Plugin {
+var NautilusSpiral = class extends OB29.Plugin {
   get host() {
     if (!this._host) this._host = defaultHost;
+    return this._host;
+  }
+  setHost(host) {
+    this._host = host || defaultHost;
     return this._host;
   }
   get store() {
@@ -16117,7 +18548,7 @@ var NautilusSpiral = class extends OB27.Plugin {
       this._agentDeckBridge = new ObsidianAgentDeckBridge(
         () => this.agentDeck(),
         (dayKey, format) => {
-          const d = OB27.moment(dayKey, format || this.settings?.format, true);
+          const d = OB29.moment(dayKey, format || this.settings?.format, true);
           return d.isValid() ? d.format("YYYY_MM_DD") : "";
         }
       );
@@ -16139,7 +18570,7 @@ var NautilusSpiral = class extends OB27.Plugin {
         this.secret("discord-webhook", legacyWebhook);
       } else if (!hasKeychain && isValidDiscordWebhook(legacyWebhook)) {
         try {
-          new OB27.Notice(t("plugin.legacy_discord_webhook_in_data"), 1e4);
+          new OB29.Notice(t("plugin.legacy_discord_webhook_in_data"), 1e4);
         } catch {
         }
       }
@@ -16161,7 +18592,7 @@ var NautilusSpiral = class extends OB27.Plugin {
       set: (id, value) => this.secret(`google-${id}`, value),
       clientId: () => String(this.settings.googleClientId || "").trim(),
       http: async (req) => {
-        const r = await OB27.requestUrl({ ...req, throw: false });
+        const r = await OB29.requestUrl({ ...req, throw: false });
         let json = null;
         try {
           json = r.json;
@@ -16191,9 +18622,9 @@ var NautilusSpiral = class extends OB27.Plugin {
       applyCommand: (cmd) => this.widgetApply(cmd)
     };
     this.api = createNautilusSpiralApi(this, { schemaVersion: SETTINGS_SCHEMA_VERSION });
-    this.saveSoon = OB27.debounce(() => this.saveData(this.settings), 1e3, true);
+    this.saveSoon = OB29.debounce(() => this.saveData(this.settings), 1e3, true);
     this.journalDetect();
-    this.refresh = OB27.debounce(() => {
+    this.refresh = OB29.debounce(() => {
       if (this.dragging || this._unloaded) return;
       this.views().forEach((v) => v.render());
       for (const embed of this.spiralEmbeds || []) embed.render();
@@ -16244,8 +18675,8 @@ var NautilusSpiral = class extends OB27.Plugin {
       }
     }));
     this.registerEvent(this.app.workspace.on("file-open", (f) => {
-      if (!isVaultFile(f) || !inJournalDir(f.path, this.settings.folder)) return;
-      const d = OB27.moment(this.journalKey(f), this.settings.format, true);
+      if (!isVaultFile(f) || !inJournalDir(f.path, this.settings.folder, this.settings.format)) return;
+      const d = OB29.moment(this.journalKey(f), this.settings.format, true);
       if (!d.isValid()) return;
       const offset = d.startOf("day").diff(this.today(), "days");
       for (const v of this.views()) if (v.offset !== offset) v.go(offset);
@@ -16269,7 +18700,7 @@ var NautilusSpiral = class extends OB27.Plugin {
     this.registerEvent(this.app.workspace.on("agent-deck:sessions-changed", () => this.refresh()));
     const scheduleMinuteRefresh = () => {
       if (this._unloaded) return;
-      this._minuteTimer = window.setTimeout(() => {
+      this._minuteTimer = setHostTimeout(() => {
         if (this._unloaded) return;
         this.refresh();
         scheduleMinuteRefresh();
@@ -16289,7 +18720,7 @@ var NautilusSpiral = class extends OB27.Plugin {
         this.saveSoon();
         await this.activate(true, true);
       }
-      this._startupTimer = window.setTimeout(async () => {
+      this._startupTimer = setHostTimeout(async () => {
         this._startupTimer = null;
         if (this._unloaded) return;
         try {
@@ -16305,8 +18736,14 @@ var NautilusSpiral = class extends OB27.Plugin {
           console.error("[螺旋日程] 启动页失败", e);
         }
       }, 600);
+      if (this.settings.trackGames) {
+        this._gameBootTimer = setHostTimeout(() => {
+          this._gameBootTimer = null;
+          if (!this._unloaded) this.pollGames().catch((e) => console.error("[螺旋日程] 游戏追踪", e));
+        }, 2500);
+      }
       if (!hostManagesPluginUpdates(this.app)) {
-        this._updateCheckTimer = window.setTimeout(() => {
+        this._updateCheckTimer = setHostTimeout(() => {
           this._updateCheckTimer = null;
           if (!this._unloaded) this.checkForUpdates({ manual: false }).catch(() => {
           });
@@ -16316,346 +18753,22 @@ var NautilusSpiral = class extends OB27.Plugin {
   }
   // ---- Companion Client Summaries ----
   async capacityText() {
-    const cfg = this.settings;
-    const date = this.today();
-    const dayKey = date.format(cfg.format);
-    const file = this.app.vault.getAbstractFileByPath(this.journalPath(date));
-    if (!isVaultFile(file)) return t("modals.no_daily_note_for_today_tpl", { v0: dayKey });
-    const items = parseJournal(await this.app.vault.read(file), cfg);
-    this.withCalendar(items, date);
-    const nowM = OB27.moment();
-    const now = normalize(nowM.hours() * 60 + nowM.minutes(), cfg);
-    const bounds = (cfg.dayBounds || {})[dayKey] || {};
-    applyWork(items, cfg, dayKey, now, 0, bounds);
-    const plan = schedule(items, cfg, now, 0, bounds);
-    const C = capacity(items, plan, cfg, now, 0, bounds);
-    const lines = [
-      `${C.tone === "warning" ? "⚠️ " : ""}${capSummary(C)}`,
-      t("plugin.schedulable_events_tpl", {
-        v0: dur(C.available),
-        v1: dur(C.totalAvailable),
-        v2: dur(C.fixed),
-        v3: dur(C.totalFixed)
-      })
-    ];
-    const next = plan.queue.filter((tk) => tk.segments.length > tk.workedN).sort((a, b) => a.segments[a.workedN][0] - b.segments[b.workedN][0]).slice(0, 5);
-    if (next.length) {
-      lines.push(
-        "",
-        t("plugin.up_next"),
-        ...next.map((tk) => t("plugin.msg_tpl", {
-          v0: tk.doing ? t("spiral.doing") : clock(tk.segments[tk.workedN][0]),
-          v1: tk.label,
-          v2: tk.remaining < tk.dur - 1 ? t("spiral.left_tpl", { v0: dur(tk.remaining) }) : dur(tk.dur)
-        }))
-      );
-    }
-    const over = plan.queue.filter((tk) => tk.overflow);
-    if (over.length) lines.push("", t("plugin.won_t_fit"), ...over.map((tk) => `· ${tk.label}`));
-    if (plan.suspended.length) lines.push("", t("plugin.on_hold") + plan.suspended.map((tk) => tk.label).join(t("modals.list_sep")));
-    const tail = await this.dayTail(dayKey, items);
-    if (tail.length) lines.push("", ...tail);
-    return lines.join("\n");
+    return buildCapacityText(this);
   }
   async telegramReport(title = t("ai.nautilus_spiral")) {
-    const cfg = this.settings;
-    const date = this.today();
-    const dayKey = date.format(cfg.format);
-    const H = (s) => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
-    const nowM = OB27.moment();
-    const weekdayNames = "日一二三四五六";
-    const head = t("plugin.b_b_tpl", {
-      v0: H(title),
-      v1: date.format(t("plugin.tg_date_fmt")),
-      v2: weekdayNames[date.day()],
-      v3: nowM.format("HH:mm")
-    });
-    const file = this.app.vault.getAbstractFileByPath(this.journalPath(date));
-    if (!isVaultFile(file)) return t("plugin.no_daily_note_for_today_tpl", { v0: head });
-    const items = parseJournal(await this.app.vault.read(file), cfg);
-    this.withCalendar(items, date);
-    const now = normalize(nowM.hours() * 60 + nowM.minutes(), cfg);
-    const bounds = (cfg.dayBounds || {})[dayKey] || {};
-    applyWork(items, cfg, dayKey, now, 0, bounds);
-    const plan = schedule(items, cfg, now, 0, bounds);
-    const S = bounds.start ?? cfg.dayStart * 60;
-    const E = bounds.end ?? cfg.dayEnd * 60;
-    const bar = (p, n = 10) => {
-      const k = Math.round(Math.max(0, Math.min(1, p)) * n);
-      return "▓".repeat(k) + "░".repeat(n - k);
-    };
-    const pct = (p) => `${Math.round(Math.max(0, Math.min(1, p)) * 100)}%`;
-    const clockIcon = (tm) => {
-      const norm = (tm % 1440 + 1440) % 1440;
-      const h = Math.floor(norm / 60) % 12 || 12;
-      return String.fromCodePoint((norm % 60 >= 30 ? 128348 : 128336) + h - 1);
-    };
-    const L = (tk, n = 36) => {
-      let s = tk.label.replace(/\s*←\s*\[*(\d{4})_(\d{2})_(\d{2})\]*/, " ↩ $2-$3").replace(/\[\[(?:[^\]|]*\|)?([^\]]+)\]\]/g, "$1").replace(/\[([^\]]+)\]\([^)]*\)/g, "$1");
-      if ([...s].length > n) s = [...s].slice(0, n).join("") + "…";
-      return (tk.prio ? "‼️ " : "") + H(s);
-    };
-    const spent = (tk) => (tk.spentToday || 0) + (tk.spentBefore || 0);
-    const lines = [head, "━━━━━━━━━━━━━━━"];
-    const goneFrac = (now - S) / (E - S);
-    lines.push(t("plugin.of_today_gone_tpl", {
-      v0: clock(S),
-      v1: E >= 1440 ? t("modals.next_day_space") : "",
-      v2: clock(E),
-      v3: bar(goneFrac),
-      v4: pct(goneFrac)
-    }));
-    const C = capacity(items, plan, cfg, now, 0, bounds);
-    lines.push(
-      t("plugin.schedulable_b_b_planned_b_tpl", { v0: dur(C.available), v1: dur(C.demand) }) + t("plugin.b_b_free_tpl", {
-        v0: C.status.key === "overload" ? "🔴" : C.status.key === "fragmented" ? "🟠" : "🟢",
-        v1: C.status.label,
-        v2: dur(C.status.value),
-        v3: C.left
-      })
-    );
-    const tasks = items.filter((i) => i.kind === "task" && !i.container);
-    const done = tasks.filter((i) => i.state === "done");
-    const openN = tasks.filter((i) => i.state === "open").length;
-    const doneFrac = done.length / (done.length + openN || 1);
-    lines.push(t("plugin.done_b_b_open_b_tpl", {
-      v0: done.length,
-      v1: openN,
-      v2: bar(doneFrac),
-      v3: pct(doneFrac)
-    }));
-    const doing = plan.queue.filter((tk) => tk.doing);
-    if (doing.length) {
-      lines.push("", t("plugin.b_doing_b"));
-      for (const tk of doing) {
-        const p = tk.progress != null ? tk.progress : spent(tk) / (spent(tk) + tk.remaining || 1);
-        lines.push(
-          `⭐ <b>${L(tk)}</b>`,
-          t("plugin.left_tpl", {
-            v0: bar(p, 8),
-            v1: spent(tk) >= 1 ? t("plugin.tg_done_part_tpl", { v0: dur(spent(tk)) }) : "",
-            v2: dur(tk.remaining)
-          })
-        );
-      }
-    }
-    const paused = tasks.filter((tk) => tk.state === "open" && tk.paused);
-    if (paused.length) {
-      lines.push(t("plugin.paused_tpl", { v0: paused.map((tk) => L(tk, 16)).join(t("modals.list_sep")) }));
-    }
-    const next = plan.queue.filter((tk) => !tk.doing && tk.segments.length > tk.workedN).sort((a, c) => a.segments[a.workedN][0] - c.segments[c.workedN][0]).slice(0, 5);
-    if (next.length) {
-      lines.push("", t("plugin.b_up_next_b"));
-      for (const tk of next) {
-        const at = tk.segments[tk.workedN][0];
-        const rightDur = tk.remaining < tk.dur - 1 ? t("spiral.left_tpl", { v0: dur(tk.remaining) }) : dur(tk.dur);
-        lines.push(`${clockIcon(at)} <code>${clock(at)}</code> ${L(tk)} · ${rightDur}`);
-      }
-    }
-    const events = items.filter((i) => i.kind === "event" && i.state !== "done" && !i.pinned && i.end > now).sort((a, c) => a.start - c.start).slice(0, 4);
-    if (events.length) {
-      lines.push("", t("plugin.b_fixed_events_b"));
-      for (const ev of events) lines.push(`${ev.start <= now ? "🔴" : "🔔"} <code>${clockRange(ev.start, ev.end)}</code> ${L(ev)}`);
-    }
-    const over = plan.queue.filter((tk) => tk.overflow);
-    if (over.length) {
-      lines.push("", t("plugin.b_won_t_fit_b_tpl", { v0: over.length }));
-      lines.push(...over.slice(0, 5).map((tk) => `▫️ ${L(tk)}`));
-      if (over.length > 5) lines.push(t("plugin.and_more_tpl", { v0: over.length - 5 }));
-    }
-    if (plan.suspended.length) {
-      lines.push("", t("plugin.parked_tpl", {
-        v0: plan.suspended.length,
-        v1: plan.suspended.slice(0, 4).map((tk) => L(tk, 14)).join(t("modals.list_sep")),
-        v2: plan.suspended.length > 4 ? "…" : ""
-      }));
-    }
-    const recent = done.filter((tk) => tk.stamp != null).sort((a, c) => c.stamp - a.stamp).slice(0, 3);
-    if (recent.length) {
-      lines.push("", t("plugin.just_finished_tpl", { v0: recent.map((tk) => L(tk, 16)).join(t("modals.list_sep")) }));
-    }
-    const tail = (await this.dayTail(dayKey, items)).slice(1);
-    if (tail.length) lines.push("", ...tail.map(H));
-    lines.push("", t("plugin.i_send_now_anytime_to"));
-    return lines.join("\n");
+    return buildTelegramReport(this, title);
   }
   async spiralPng(offset = 0, px = 1080) {
-    const hostEl = document.body.createDiv({ cls: "naut-snap" });
-    hostEl.setAttr("style", "position:fixed;left:-10000px;top:0;width:420px;pointer-events:none;");
-    hostEl.createDiv();
-    hostEl.createDiv({ cls: "naut-root" });
-    try {
-      const v = Object.create(SpiralView.prototype);
-      Object.assign(v, { app: this.app, plugin: this, offset, containerEl: hostEl });
-      await v.render();
-      const svg = hostEl.querySelector("svg.naut-svg");
-      if (!svg) return null;
-      const props = ["fill", "stroke", "stroke-width", "stroke-opacity", "stroke-linecap", "stroke-dasharray", "opacity", "font-size", "font-weight", "font-family", "text-anchor", "dominant-baseline"];
-      for (const el of [svg, ...svg.querySelectorAll("*")]) {
-        if (el.tagName === "title") continue;
-        const cs = getComputedStyle(el);
-        el.setAttribute("style", props.map((k) => `${k}:${cs.getPropertyValue(k)}`).join(";"));
-      }
-      svg.querySelectorAll("title").forEach((el) => el.remove());
-      const bg = getComputedStyle(hostEl.children[1]).getPropertyValue("--background-primary").trim() || "#fff";
-      svg.setAttribute("width", px);
-      svg.setAttribute("height", px);
-      svg.setAttribute("xmlns", "http://www.w3.org/2000/svg");
-      const img = new Image();
-      await new Promise((ok, bad) => {
-        img.onload = ok;
-        img.onerror = () => bad(new Error(t("plugin.could_not_draw_the_spiral")));
-        img.src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(new XMLSerializer().serializeToString(svg));
-      });
-      const pad2 = Math.round(px * 0.04);
-      const canvas = document.createElement("canvas");
-      canvas.width = canvas.height = px + pad2 * 2;
-      const g = canvas.getContext("2d");
-      g.fillStyle = bg;
-      g.fillRect(0, 0, canvas.width, canvas.height);
-      g.drawImage(img, pad2, pad2, px, px);
-      const blob = await new Promise((ok) => canvas.toBlob(ok, "image/png"));
-      return new Uint8Array(await blob.arrayBuffer());
-    } finally {
-      hostEl.remove();
-    }
+    return renderSpiralPng(this, offset, px);
   }
-  async tgSendWithSpiral(token, chatId, text, { html = true } = {}) {
-    const api = (m) => `https://api.telegram.org/bot${token}/${m}`;
-    const plain = html ? text.replace(/<[^>]+>/g, "").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&amp;/g, "&") : text;
-    const fits = [...plain].length <= 1e3;
-    let sentPhoto = false;
-    try {
-      const png = await this.spiralPng(0);
-      if (png) {
-        const boundary = "----naut" + Date.now().toString(16);
-        const enc = new TextEncoder();
-        const field = (k, v) => enc.encode(`--${boundary}\r
-Content-Disposition: form-data; name="${k}"\r
-\r
-${v}\r
-`);
-        const parts = [field("chat_id", chatId)];
-        if (fits && text) {
-          parts.push(field("caption", text));
-          if (html) parts.push(field("parse_mode", "HTML"));
-        }
-        parts.push(
-          enc.encode(`--${boundary}\r
-Content-Disposition: form-data; name="photo"; filename="spiral.png"\r
-Content-Type: image/png\r
-\r
-`),
-          png,
-          enc.encode(`\r
---${boundary}--\r
-`)
-        );
-        const body = new Uint8Array(parts.reduce((n, p) => n + p.length, 0));
-        let o = 0;
-        for (const p of parts) {
-          body.set(p, o);
-          o += p.length;
-        }
-        await OB27.requestUrl({
-          url: api("sendPhoto"),
-          method: "POST",
-          contentType: `multipart/form-data; boundary=${boundary}`,
-          body: body.buffer
-        });
-        sentPhoto = true;
-        if (fits) return true;
-      }
-    } catch (e) {
-      console.error("[nautilus-spiral] 螺旋图发不出去，只发文字", e);
-    }
-    if (!text) return sentPhoto;
-    await OB27.requestUrl({
-      url: api("sendMessage"),
-      method: "POST",
-      contentType: "application/json",
-      body: JSON.stringify({ chat_id: chatId, text, ...html ? { parse_mode: "HTML" } : {} })
-    });
-    return true;
+  async tgSendWithSpiral(token, chatId, text, opts = { html: true }) {
+    return sendTelegramWithSpiral(this, token, chatId, text, opts);
   }
   async dayTail(dayKey, items) {
-    const out = [];
-    const done = items.filter((i) => i.kind === "task" && i.state === "done").length;
-    const open = items.filter((i) => i.kind === "task" && i.state === "open" && !i.container).length;
-    out.push(t("plugin.done_unfinished_tpl", { v0: done, v1: open }));
-    const mf = this.settings.showMain !== false && this.app.vault.getAbstractFileByPath(this.journalPath(OB27.moment(dayKey, this.settings.format)));
-    if (isVaultFile(mf)) {
-      const M = mainOf(await this.app.vault.cachedRead(mf));
-      const left = M.tasks.filter((tk) => tk.state !== "done");
-      if (M.total) {
-        const suffix = left.length ? t("plugin.tg_unfinished_part_tpl", { v0: left.map((tk) => tk.label).join(t("modals.list_sep")) }) : t("plugin.tg_all_done_part");
-        out.push(t("plugin.mainline_tpl", {
-          v0: M.done,
-          v1: M.total,
-          v2: Math.round(M.done / M.total * 100),
-          v3: suffix
-        }));
-      }
-    }
-    if (this.settings.showDayReview !== false) {
-      const isToday = dayKey === this.today().format(this.settings.format);
-      if (items.some((i) => i.kind === "task" && i.worked === void 0)) {
-        const m = OB27.moment();
-        applyWork(items, this.settings, dayKey, normalize(m.hours() * 60 + m.minutes(), this.settings), isToday ? 0 : -1, (this.settings.dayBounds || {})[dayKey] || {});
-      }
-      const s = dayReview(items, this.settings, { live: isToday, auto: this.autoKeys(dayKey) }).summary;
-      if (s.comparedCount) {
-        out.push(t("plugin.compared_estimated_actual_off_by_tpl", {
-          v0: s.comparedCount,
-          v1: dur(s.plannedMinutes),
-          v2: dur(s.actualMinutes),
-          v3: signed(s.varianceMinutes)
-        }));
-      }
-    }
-    const ai = this.settings.showAi !== false && aiPick((await this.aiUsage()).days[dayKey], this.settings);
-    if (ai) {
-      out.push(t("plugin.agents_agent_hours_output_tok_tpl", {
-        v0: dur(ai.wall),
-        v1: dur(ai.agent),
-        v2: fmtTok(ai.out)
-      }));
-    }
-    const games = Boolean(this.settings.trackGames) && (await this.gameLog()).days[dayKey];
-    if (games && games.length) out.push(t("plugin.game_tpl", { v0: dur(unionMin(games)) }));
-    return out;
+    return buildDayTail(this, dayKey, items);
   }
   async markDay(kind, ms = Date.now()) {
-    const cfg = this.settings;
-    const S = cfg.dayStart * 60;
-    const d = new Date(ms);
-    if (kind === "wake") {
-      const dayKey2 = fmtDate(d, cfg.format);
-      const wakeMin = Math.max(0, Math.round((d.getHours() * 60 + d.getMinutes()) / 5) * 5);
-      await this.setBounds(dayKey2, "start", wakeMin);
-      const pe = ((cfg.dayBounds || {})[fmtDate(new Date(ms - 864e5), cfg.format)] || {}).end;
-      const slept = pe != null ? d.getHours() * 60 + d.getMinutes() + 1440 - pe : null;
-      const sleepLine = slept != null && slept >= 60 && slept <= 20 * 60 ? t("plugin.slept_up_of_sleep_tpl", {
-        v0: clock(pe),
-        v1: clock(d.getHours() * 60 + d.getMinutes()),
-        v2: dur(slept),
-        v3: slept < 6 * 60 ? t("plugin.sleep_short") : slept >= 8 * 60 ? t("plugin.sleep_good") : ""
-      }) : "";
-      return t("plugin.started_at_tpl", { v0: clock(wakeMin), v1: sleepLine }) + await this.capacityText();
-    }
-    const { key: dayKey, t: raw } = aiDay(ms, cfg);
-    const work = (cfg.workLog || {})[dayKey] || {};
-    for (const segs of Object.values(work)) for (const seg of segs) if (seg[1] == null) seg[1] = Math.max(seg[0], Math.round(raw));
-    const startBound = ((cfg.dayBounds || {})[dayKey] || {}).start ?? S;
-    const endMin = Math.min(36 * 60, Math.max(startBound + 30, Math.round(raw / 5) * 5));
-    await this.setBounds(dayKey, "end", endMin);
-    const file = this.app.vault.getAbstractFileByPath(joinFolder(cfg.folder, `${dayKey}.md`));
-    const items = isVaultFile(file) ? parseJournal(await this.app.vault.read(file), cfg) : [];
-    const b = cfg.dayBounds[dayKey] || {};
-    return [
-      t("plugin.done_for_the_day_at_tpl", { v0: clockDay(endMin), v1: clockDay(b.start ?? S), v2: clockDay(endMin) }),
-      ...await this.dayTail(dayKey, items)
-    ].join("\n");
+    return markDayBoundary(this, kind, ms);
   }
   // ---- Actions & Quick Panel ----
   actions() {
@@ -16676,7 +18789,7 @@ Content-Type: image/png\r
         editor: true,
         run: (editor, view) => {
           if (!this.spiralEmbedDate(view?.file)) {
-            new OB27.Notice(t("plugin.open_a_daily_note_first"));
+            new OB29.Notice(t("plugin.open_a_daily_note_first"));
             return;
           }
           const line = editor.getCursor().line;
@@ -16865,134 +18978,16 @@ Content-Type: image/png\r
     return c;
   }
   parsedSpiralJournal(path, content, cfg = this.settings) {
-    const cache = this.spiralJournalCache || (this.spiralJournalCache = /* @__PURE__ */ new Map());
-    const sig = JSON.stringify([cfg.dayStart, cfg.dayEnd, cfg.dayCutoff, cfg.defaultDur, cfg.priorityMarkers, cfg.showMain !== false]);
-    const entry = cache.get(path);
-    if (entry?.content === content && entry.sig === sig) return entry;
-    const items = parseJournal(content, cfg);
-    const M = mainOf(cfg.showMain !== false ? content : "");
-    markMain(items, M);
-    const parsed = { content, sig, items, M };
-    cache.delete(path);
-    cache.set(path, parsed);
-    if (cache.size > 8) cache.delete(cache.keys().next().value);
-    return parsed;
+    return getParsedSpiralJournal(this, path, content, cfg);
   }
-  prepareSpiralDay(file, date, { content, mirrorMap, dayKey, realNow, realRel, now, dayRel, bounds, playing = false }) {
-    const cfg = this.settings;
-    const parsed = this.parsedSpiralJournal(file.path, content, cfg);
-    const items = parsed.items.map((item) => {
-      const mirror = mirrorMap.get(item.line);
-      return mirror ? { ...item, mirror } : { ...item };
-    });
-    const cal = this.withCalendar(items, date);
-    const done = cfg.doneTimes[dayKey] || {};
-    const orphans = applyWork(items, cfg, dayKey, realNow, realRel, bounds);
-    for (const tk of items) {
-      if (tk.kind === "task" && tk.state === "done") {
-        const at = tk.doneAt ?? tk.stamp ?? done[tk.label];
-        const spent = tk.spentToday + tk.spentBefore;
-        if (!tk.explicitDur && !tk.actual && spent >= 1) tk.dur = Math.round(spent);
-        const workedEnd = tk.worked.length ? tk.worked.at(-1)[1] : null;
-        const staleDoneAt = Boolean(!tk.actual && tk.worked.length && at != null && at <= tk.worked[0][0]);
-        tk.doneAt = (!staleDoneAt ? at : null) ?? workedEnd ?? at ?? null;
-        if (tk.actual && tk.worked.length) {
-          const all = [...tk.worked, tk.actual].sort((a, b) => a[0] - b[0]);
-          tk.segments = [];
-          for (const [a, b] of all) {
-            const last = tk.segments.at(-1);
-            if (last && a <= last[1]) last[1] = Math.max(last[1], b);
-            else tk.segments.push([a, b]);
-          }
-          tk.dur = Math.round(unionMin(tk.segments) + tk.spentBefore);
-        } else {
-          tk.segments = tk.actual ? [tk.actual] : tk.worked.length ? tk.worked : at != null ? [[Math.max(0, at - tk.dur), at]] : [];
-        }
-        if (playing) tk._fullSegments = (tk.segments || []).map(([a, b]) => [a, b]);
-      } else if (playing && tk.worked) {
-        tk._fullWorked = tk.worked.map(([a, b]) => [a, b]);
-      }
-    }
-    if (playing) {
-      for (const o of orphans) o._fullSegs = o.segs.map(([a, b]) => [a, b]);
-      for (const tk of items) if (tk._fullWorked) {
-        tk.worked = tk._fullWorked.map(([a, b]) => [a, Math.min(b, now)]).filter(([a, b]) => b > a);
-        tk.spentToday = tk.worked.reduce((k, [a, b]) => k + b - a, 0);
-      }
-      for (const o of orphans) if (o._fullSegs) o.segs = o._fullSegs.map(([a, b]) => [a, Math.min(b, now)]).filter(([a, b]) => b > a);
-    }
-    const plan = schedule(items, cfg, now, dayRel, bounds);
-    return { items, M: parsed.M, cal, orphans, plan };
+  prepareSpiralDay(file, date, opts) {
+    return prepareSpiralDayData(this, file, date, opts);
   }
   async resolveJournalMirrors(content, sourcePath = "") {
-    const lines = splitLines(content);
-    const resolvedByLine = /* @__PURE__ */ new Map();
-    let inCode = false;
-    const embeds = [];
-    for (let i = 0; i < lines.length; i++) {
-      if (/^\s*```/.test(lines[i])) {
-        inCode = !inCode;
-        continue;
-      }
-      if (inCode) continue;
-      const m = parseMirrorEmbed(lines[i]);
-      if (m) embeds.push([i, lines[i], m]);
-    }
-    if (!embeds.length) return { content: String(content || ""), mirrorMap: /* @__PURE__ */ new Map(), sig: "" };
-    const deck = this.agentDeck();
-    const textCache = /* @__PURE__ */ new Map();
-    for (const [idx, raw, m] of embeds) {
-      let rec = null;
-      if (deck && typeof deck.resolveMirrorLine === "function") {
-        try {
-          rec = await deck.resolveMirrorLine(raw, sourcePath);
-        } catch {
-          rec = null;
-        }
-      }
-      if (!rec) {
-        const dest = this.app?.metadataCache?.getFirstLinkpathDest?.(m.target, sourcePath || "");
-        if (isVaultFile(dest) || dest?.path) {
-          try {
-            let txt = textCache.get(dest.path);
-            if (txt === void 0) {
-              txt = typeof this.readLiveContent === "function" ? await this.readLiveContent(dest) : await this.app.vault.cachedRead(dest);
-              textCache.set(dest.path, txt);
-            }
-            const srcLines = splitLines(txt);
-            const idRe = new RegExp(`\\^${m.blockId.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\s*$`);
-            let srcCode = false;
-            const found = srcLines.findIndex((l) => {
-              if (/^\s*```/.test(l)) {
-                srcCode = !srcCode;
-                return false;
-              }
-              return !srcCode && idRe.test(l.trimEnd());
-            });
-            if (found >= 0) rec = { path: dest.path, line: found, blockId: m.blockId, rawLine: srcLines[found] };
-          } catch {
-          }
-        }
-      }
-      if (rec) resolvedByLine.set(idx, rec);
-    }
-    if (!resolvedByLine.size) return { content: String(content || ""), mirrorMap: /* @__PURE__ */ new Map(), sig: "" };
-    const applied = applyMirrorLines(content, resolvedByLine);
-    if (!this._mirrorSources) this._mirrorSources = /* @__PURE__ */ new Set();
-    for (const mr of applied.mirrorMap.values()) {
-      if (mr?.path) this._mirrorSources.add(mr.path);
-    }
-    const sig = [...applied.mirrorMap.entries()].sort((a, b) => a[0] - b[0]).map(([ln, mr]) => `${ln}:${mr.path}:${mr.line}:${fastHash(mr.rawLine || "")}`).join("|");
-    return { content: applied.content, mirrorMap: applied.mirrorMap, sig };
+    return resolveJournalMirrorLines(this, content, sourcePath);
   }
   openItem(file, item, leaf) {
-    if (item.cal && item.cal.url) this.host.openExternalUrl(item.cal.url);
-    else if (item.cal && this.host.isMacDesktop()) this.host.openAppleCalendarApp();
-    else if (item?.mirror?.path) {
-      const mf = this.app.vault.getAbstractFileByPath(item.mirror.path);
-      if (isVaultFile(mf)) return this.openLine(mf, item.mirror.line, leaf);
-      return this.openLine(file, item.line, leaf);
-    } else return this.openLine(file, item.line, leaf);
+    return openSpiralItem(this, file, item, leaf);
   }
   // ---- DOING Limits & Notifications ----
   touch(key) {
@@ -17010,17 +19005,11 @@ Content-Type: image/png\r
     const lines = splitLines(content);
     const auto = this.autoKeys(this.journalKey(file));
     const items = parseJournal(content, cfg);
-    const doing = items.filter((i) => i.kind === "task" && i.state === "open" && i.doing && !auto.has(workKey(i.label)));
-    const born = doing.filter((i) => !prev.get(i.label)?.doing && !prev.get(i.label)?.agentKw);
+    const work = (cfg.workLog || {})[file.basename] || {};
+    const { born, victims } = selectDoingOverflowVictims({ items, lines, prev, work, cfg, auto });
     if (!born.length) return;
     for (const tk of born) this.touch(workKey(tk.label));
     this.goalCheck(file, content);
-    const ai = this.aiWork(lines, items, auto);
-    const mine = doing.filter((tk) => !ai(tk));
-    if (!(cfg.doingLimit > 0) || mine.length <= cfg.doingLimit) return;
-    const work = (cfg.workLog || {})[file.basename] || {};
-    const since = (tk) => (work[workKey(tk.label)] || []).find((x) => x[1] == null)?.[0] ?? tk.startedAt ?? 1e6 + tk.line;
-    const victims = mine.filter((tk) => !born.includes(tk)).sort((a, b) => since(a) - since(b)).slice(0, mine.length - cfg.doingLimit);
     if (!victims.length) return;
     await this.pause(file, victims);
     const pauseHook = getHooks().autoPauseInterceptor;
@@ -17045,12 +19034,7 @@ Content-Type: image/png\r
     );
   }
   aiWork(lines, items, auto) {
-    const root = (n) => {
-      while (n > 0 && /^(\s|$)/.test(lines[n])) n--;
-      return n;
-    };
-    const roots = new Set(items.filter((tk) => tk.kind === "task" && tk.state === "open" && (auto.has(workKey(tk.label)) || linkUnder(lines, tk.line) || tk.agentKw || /\((claude|codex|workbuddy|dsh|antigravity):[0-9a-f]{6,36}\)/i.test(lines[tk.line]))).map((tk) => root(tk.line)));
-    return (tk) => roots.has(root(tk.line));
+    return isAiSubtreeTask(lines, items, auto);
   }
   async pause(file, tasks) {
     const keys = tasks.map((tk) => workKey(tk.label));
@@ -17063,23 +19047,9 @@ Content-Type: image/png\r
     const text = await this.app.vault.cachedRead(file);
     const lines = splitLines(text);
     const touch = cfg.doingTouch || (cfg.doingTouch = {});
-    const now = Date.now(), seen = /* @__PURE__ */ new Set(), stale = [];
-    let changed = false;
     const auto = this.autoKeys(this.journalKey(file));
-    for (const tk of parseJournal(text, cfg)) {
-      if (tk.kind !== "task" || tk.state !== "open" || !tk.doing || auto.has(workKey(tk.label))) continue;
-      const k = workKey(tk.label), sig = subtree(lines, tk.line);
-      seen.add(k);
-      if (!touch[k] || touch[k].sig !== sig) {
-        touch[k] = { sig, at: touch[k] && touch[k].sig == null ? touch[k].at : now };
-        changed = true;
-      }
-      if (cfg.staleHours > 0 && now - touch[k].at > cfg.staleHours * 36e5) stale.push(tk);
-    }
-    for (const k of Object.keys(touch)) if (!seen.has(k)) {
-      delete touch[k];
-      changed = true;
-    }
+    const items = parseJournal(text, cfg);
+    const { stale, changed } = reconcileStaleDoingTasks({ items, lines, touch, cfg, auto });
     if (changed) this.saveSoon();
     if (!stale.length) return;
     await this.pause(file, stale);
@@ -17105,209 +19075,55 @@ Content-Type: image/png\r
       {
         [t("plugin.still_working_back_to_doing")]: async () => {
           for (const k of keys) this.touch(k);
-          const nowStr = OB27.moment().format("HH:mm");
+          const nowStr = OB29.moment().format("HH:mm");
           await this.editTasks(file.path, keys, (line) => toDoing(line, nowStr));
         }
       }
     );
   }
   async toDiscord(text) {
-    const webhook = String(this.secret("discord-webhook") || "").trim();
-    if (isValidDiscordWebhook(webhook)) {
-      try {
-        const r = await OB27.requestUrl({
-          url: webhook,
-          method: "POST",
-          contentType: "application/json",
-          body: JSON.stringify({ username: t("ai.nautilus_spiral"), content: String(text || "").slice(0, 1950) }),
-          throw: false
-        });
-        if (r.status >= 200 && r.status < 300) return true;
-        console.error("[螺旋日程] Discord Webhook 发送失败", r.status);
-        return false;
-      } catch (e) {
-        console.error("[螺旋日程] Discord Webhook 发送失败", e);
-        return false;
-      }
-    }
-    const localFallback = getHooks().discordFallbackSender;
-    if (localFallback) return localFallback(this, text);
-    return false;
+    return sendDiscordNotification(this, text);
   }
   notify(title, body, file, line, actions = {}) {
-    (this._nq || (this._nq = [])).push({ title, body, file, line, actions });
-    window.clearTimeout(this._nqTimer);
-    this._nqTimer = window.setTimeout(() => this.flushNotify(), 4e3);
+    return queueNotification(this, title, body, file, line, actions);
   }
   flushNotify() {
-    const q = this._nq || [];
-    this._nq = [];
-    const groups = /* @__PURE__ */ new Map();
-    for (const x of q) (groups.get(x.title) || groups.set(x.title, []).get(x.title)).push(x);
-    for (const [title, list] of groups) {
-      const body = [...new Set(list.map((x) => x.body))].join("\n");
-      const actions = Object.assign({}, ...list.map((x) => x.actions));
-      const keys = Object.keys(actions);
-      const { file, line } = list[0];
-      this.toDiscord(`**${title}**
-${body}`).then(async (sent) => {
-        if (sent && !keys.length) return;
-        const askHook = getHooks().interactiveNotifyPrompter;
-        if (keys.length && askHook) {
-          const r = await askHook(this, title, body, keys, 600);
-          if (r && actions[r]) return actions[r]();
-          if (r === "__click__" && file) {
-            if (this.app?.isDesktopHost) window?.focus?.();
-            else this.host.activateObsidianApp();
-            this.openLine(file, line ?? 0);
-            return;
-          }
-          if (r != null) return;
-        }
-        this.local(title, body, file, line, actions);
-      });
-    }
+    return flushNotifications(this);
   }
   ding() {
-    return Boolean(this.host.playSystemSound(this.settings.notifySound ?? "Pop"));
+    return playNotificationSound(this);
   }
   local(title, body, file, line, actions = {}) {
-    const playedSound = this.ding();
-    const wantSilent = playedSound || !String(this.settings.notifySound ?? "Pop").trim();
-    let notified = false;
-    try {
-      const n = new Notification(title, { body: body.replace(/\*\*/g, ""), silent: wantSilent });
-      if (file) n.onclick = () => {
-        window.focus();
-        this.openLine(file, line ?? 0);
-      };
-      notified = true;
-    } catch {
-    }
-    const actionKeys = Object.keys(actions || {});
-    if (actionKeys.length && typeof document !== "undefined" && typeof document.createDocumentFragment === "function") {
-      const frag = document.createDocumentFragment();
-      const wrap = frag.appendChild(document.createElement("div"));
-      wrap.className = "naut-notice-actions";
-      const head = wrap.appendChild(document.createElement("div"));
-      head.style.fontWeight = "600";
-      head.textContent = title;
-      if (body) {
-        const desc = wrap.appendChild(document.createElement("div"));
-        desc.textContent = body.replace(/\*\*/g, "");
-      }
-      const row = wrap.appendChild(document.createElement("div"));
-      row.style.marginTop = "6px";
-      row.style.display = "flex";
-      row.style.gap = "6px";
-      const notice = new OB27.Notice(frag, 15e3);
-      for (const k of actionKeys) {
-        const btn = row.appendChild(document.createElement("button"));
-        btn.textContent = k;
-        btn.onclick = async () => {
-          try {
-            await actions[k]();
-          } finally {
-            notice.hide?.();
-          }
-        };
-      }
-      return;
-    }
-    if (!notified) new OB27.Notice(`${title}
-${body}`, 8e3);
+    return showLocalNotification(this, title, body, file, line, actions);
   }
   say(title, body, file, line) {
-    this.toDiscord(`**${title}**
-${body}`).then((sent) => {
-      if (!sent) this.local(title, body, file, line);
-    });
+    return sayNotification(this, title, body, file, line);
   }
   // ---- Serialized Journal Read/Write ----
   async readLiveContent(file) {
-    const view = this.journalView(file);
-    return view ? view.editor.getValue() : this.app.vault.cachedRead(file);
+    return readLiveJournalContent(this, file);
   }
   async editFile(file, fn) {
-    return this.journalQueue.enqueue(file, async () => {
-      const view = this.journalView(file);
-      if (view) {
-        const ed = view.editor;
-        const beforeText = ed.getValue();
-        const before = splitLines(beforeText);
-        const lines = [...before];
-        const n2 = fn(lines);
-        if (!n2) return 0;
-        if (lines.length === before.length) {
-          const changes = [];
-          lines.forEach((l, i) => {
-            if (l !== before[i]) changes.push({ from: { line: i, ch: 0 }, to: { line: i, ch: before[i].length }, text: l });
-          });
-          if (changes.length) ed.transaction({ changes });
-        } else {
-          const ch = diffLines(beforeText, lines.join("\n"));
-          if (ch) ed.transaction({ changes: [ch] });
-        }
-        return n2;
-      }
-      let n = 0;
-      await this.app.vault.process(file, (text) => {
-        const eol = text.includes("\r\n") ? "\r\n" : "\n";
-        const lines = splitLines(text);
-        n = fn(lines);
-        return n ? lines.join(eol) : text;
-      });
-      return n;
-    }, { tag: "edit-file" });
+    return editJournalFile(this, file, fn);
   }
   async editTasks(path, keys, fn, hint) {
-    const file = this.app.vault.getAbstractFileByPath(path);
-    if (!isVaultFile(file)) return 0;
-    return this.editFile(file, (lines) => {
-      const open = parseJournal(lines.join("\n"), this.settings).filter((i) => i.kind === "task" && i.state === "open");
-      let n = 0;
-      for (const k of keys) {
-        const hits = open.filter((i) => workKey(i.label) === k).map((i) => i.line);
-        const at = hits.includes(hint) ? hint : hits[0];
-        if (at == null) continue;
-        const next = fn(lines[at]);
-        if (next !== lines[at]) {
-          lines[at] = next;
-          n++;
-        }
-      }
-      return n;
-    });
+    return editJournalTasks(this, path, keys, fn, hint);
   }
   async setBounds(dayKey, kind, tm) {
-    var _a;
-    const all = (_a = this.settings).dayBounds || (_a.dayBounds = {});
-    const b = all[dayKey] || (all[dayKey] = {});
-    if (tm == null) delete b[kind];
-    else b[kind] = tm;
-    if (!Object.keys(b).length) delete all[dayKey];
-    await this.saveData(this.settings);
-    this.refresh();
+    return setDayBounds(this, dayKey, kind, tm);
   }
   async applySchedule(next, label = "") {
-    const s = this.settings;
-    const cutoffChanged = Number(s.dayCutoff ?? 4) !== Number(next.dayCutoff ?? 4);
-    s.dayStart = next.dayStart;
-    s.dayEnd = next.dayEnd;
-    s.dayCutoff = next.dayCutoff;
-    this.pastDayCache?.clear();
-    await this.saveData(s);
-    if (cutoffChanged) this.app.workspace.trigger("nautilus-spiral:day-cutoff-changed");
-    this.refresh();
-    this.refreshCapacity();
-    if (label) new OB27.Notice(t("plugin.schedule_switched_tpl", { v0: label }));
+    return applyDaySchedule(this, next, label);
   }
   // ---- AI Cache & Game Log ----
   async gameLog() {
     return readGameLogStore(this);
   }
-  async pollGames() {
-    return pollActiveGames(this);
+  async pollGames(opts) {
+    return pollActiveGames(this, opts);
+  }
+  stopGameWatcher() {
+    stopSteamLogWatcher(this);
   }
   localCacheDir() {
     return this.host.appCacheDir();
@@ -17364,7 +19180,7 @@ ${body}`).then((sent) => {
     this.registerInterval(window.setInterval(() => this.refreshCapacity(), 60 * 1e3));
     this.app.workspace.onLayoutReady(() => {
       this.refreshCapacity({ deferWidget: true });
-      this._widgetBootT = window.setTimeout(() => {
+      this._widgetBootT = setHostTimeout(() => {
         this._widgetBootT = null;
         this.widgetTick().catch((e) => console.error("[螺旋日程] 小组件", e));
       }, 1500);
@@ -17376,7 +19192,7 @@ ${body}`).then((sent) => {
     el.toggle(cfg.statusBar !== false);
     if (cfg.statusBar === false) return;
     const dayKey = this.today().format(cfg.format);
-    const base = OB27.moment(dayKey, cfg.format).valueOf();
+    const base = OB29.moment(dayKey, cfg.format).valueOf();
     const over = (ms, min) => min > 0 && ms >= min * 6e4;
     const cut = (s) => [...s].length > 16 ? [...s].slice(0, 16).join("") + "…" : s;
     const open = Object.entries((cfg.workLog || {})[dayKey] || {}).map(([k, segs]) => [k, (segs.find((s) => s[1] == null) || [])[0]]).filter(([, a]) => a != null).sort((x, y) => y[1] - x[1]);
@@ -17440,7 +19256,7 @@ ${body}`).then((sent) => {
       const dayKey = file.basename;
       const items = parseJournal(await this.readLiveContent(file), cfg);
       this.withCalendar(items, this.today());
-      const m = OB27.moment();
+      const m = OB29.moment();
       const now = normalize(m.hours() * 60 + m.minutes(), cfg);
       const bounds = (cfg.dayBounds || {})[dayKey] || {};
       applyWork(items, cfg, dayKey, now, 0, bounds);
@@ -17485,7 +19301,7 @@ ${body}`).then((sent) => {
     }
     const ov = M.over.join("\n");
     if (ov && ov !== this._mainOver) {
-      new OB27.Notice(t("plugin.mainline_is_at_most_blocks_tpl", {
+      new OB29.Notice(t("plugin.mainline_is_at_most_blocks_tpl", {
         v0: MAIN_MAX,
         v1: M.over.length,
         v2: M.over.join(isZh() ? "」「" : '", "')
@@ -17515,7 +19331,7 @@ ${body}`).then((sent) => {
     const cfg = this.settings;
     const times = String(cfg.mainNudge || "").split(/[,，、\s]+/).map((x) => parseHourClock(x)).filter((h) => h != null).map((h) => normalize(Math.round(h * 60), cfg));
     if (!times.length) return;
-    const m = OB27.moment(), now = normalize(m.hours() * 60 + m.minutes(), cfg);
+    const m = OB29.moment(), now = normalize(m.hours() * 60 + m.minutes(), cfg);
     const nudged = cfg.mainNudged || (cfg.mainNudged = {});
     for (const k of Object.keys(nudged)) if (k !== key) delete nudged[k];
     const sent = nudged[key] || (nudged[key] = []);
@@ -17550,7 +19366,7 @@ ${body}`).then((sent) => {
       asking.delete(key);
       if (!goal) {
         await this.editTasks(file.path, [key], toTodo);
-        new OB27.Notice(t("plugin.mainline_task_has_no_goal_tpl", { v0: label.slice(0, 24) }));
+        new OB29.Notice(t("plugin.mainline_task_has_no_goal_tpl", { v0: label.slice(0, 24) }));
         return;
       }
       await this.journalQueue.enqueue(file, async () => {
@@ -17605,7 +19421,7 @@ ${body}`).then((sent) => {
   }
   setupWidgetInbox() {
     if (!this.host.capabilities.widgets) return;
-    this.inboxSoon = OB27.debounce(() => this.widgetInbox(), 250, true);
+    this.inboxSoon = OB29.debounce(() => this.widgetInbox(), 250, true);
     this.ensureWidgetInbox();
     if (!this.settings.widgets) return;
     this.widgetInbox();
@@ -17623,7 +19439,7 @@ ${body}`).then((sent) => {
     if (!ev.altKey && !ev.shiftKey) return this.activate();
     const file = this.todayFile();
     if (!file) {
-      new OB27.Notice(t("plugin.no_daily_note_for_today"));
+      new OB29.Notice(t("plugin.no_daily_note_for_today"));
       return;
     }
     let line = 0;
@@ -17638,14 +19454,20 @@ ${body}`).then((sent) => {
     else await this.openLine(file, line);
   }
   // ---- Clock Write-back ----
-  queueClock(file, keys) {
+  queueClock(file, keys, hints = null) {
     this._clockKeys = /* @__PURE__ */ new Set([...this._clockKeys || [], ...keys]);
-    window.clearTimeout(this._clockTimer);
-    this._clockTimer = window.setTimeout(() => this.flushClock(file).catch((e) => console.error("[螺旋日程] 写回实际时段失败", e)), 1500);
+    if (hints && typeof hints === "object") {
+      this._clockHints = { ...this._clockHints || {}, ...hints };
+    }
+    clearHostTimeout(this._clockTimer);
+    this._clockTimer = setHostTimeout(() => this.flushClock(file).catch((e) => console.error("[螺旋日程] 写回实际时段失败", e)), 1500);
   }
   async flushClock(file, tries = 0) {
     const keys = [...this._clockKeys || []];
+    const hints = this._clockHints || {};
     if (!keys.length) return;
+    this._clockKeys = /* @__PURE__ */ new Set();
+    this._clockHints = {};
     const wrote = await this.journalQueue.enqueue(file, async () => {
       const dayKey = this.journalKey(file) || file.basename;
       const work = (this.settings.workLog || {})[dayKey] || {};
@@ -17653,14 +19475,21 @@ ${body}`).then((sent) => {
       const base = await this.readJournal(file);
       let text = base;
       for (const k of keys) {
-        const segs = auto.has(k) ? [] : (work[k] || []).filter((s) => s[1] != null);
-        if (segs.length) text = this.autoClock(text, k, segs);
+        const segs = isAutoKey(k, auto) ? [] : (work[k] || []).filter((s) => s[1] != null);
+        if (segs.length) text = this.autoClock(text, k, segs, hints[k] || {});
       }
       return this._writeJournalUnlocked(file, base, text);
     }, { tag: "flush-clock" });
-    if (wrote) this._clockKeys = /* @__PURE__ */ new Set();
-    else if (tries < 3) this._clockTimer = window.setTimeout(() => this.flushClock(file, tries + 1).catch(() => {
-    }), 2e3);
+    if (!wrote) {
+      const pendingKeys = this._clockKeys || (this._clockKeys = /* @__PURE__ */ new Set());
+      for (const k of keys) pendingKeys.add(k);
+      const pendingHints = this._clockHints || (this._clockHints = {});
+      for (const [k, v] of Object.entries(hints)) {
+        if (!(k in pendingHints)) pendingHints[k] = v;
+      }
+      if (tries < 3) this._clockTimer = setHostTimeout(() => this.flushClock(file, tries + 1).catch(() => {
+      }), 2e3);
+    }
   }
   // ---- Agent Deck Integration ----
   autoKeys(dayKey) {
@@ -17676,95 +19505,27 @@ ${body}`).then((sent) => {
     return this.agentDeckBridge.getJournalBindings(dayKey, filePath, this.settings.format);
   }
   journalView(file) {
-    if (!this.app?.workspace?.iterateAllLeaves) return null;
-    let view = null;
-    this.app.workspace.iterateAllLeaves((l) => {
-      if (!view && isMarkdownView(l.view) && l.view.file?.path === file.path && l.view.getMode() === "source") view = l.view;
-    });
-    return view;
+    return findJournalSourceView(this, file);
   }
   async readJournal(file) {
-    const v = this.journalView(file);
-    return v ? v.editor.getValue() : this.app.vault.read(file);
+    return readJournalContent(this, file);
   }
   async _writeJournalUnlocked(file, base, next) {
-    if (base === next) return true;
-    const v = this.journalView(file);
-    if (v) {
-      if (v.editor.getValue() !== base) return false;
-      const ch = diffLines(base, next);
-      if (ch) v.editor.transaction({ changes: [ch] });
-      return true;
-    }
-    let ok = false;
-    await this.app.vault.process(file, (cur) => {
-      ok = cur === base;
-      return ok ? next : cur;
-    });
-    return ok;
+    return writeJournalUnlocked(this, file, base, next);
   }
   async writeJournal(file, base, next) {
-    if (base === next) return true;
-    return this.journalQueue.enqueue(file, () => this._writeJournalUnlocked(file, base, next), { tag: "write-journal" });
+    return writeJournalContent(this, file, base, next);
   }
-  autoClock(text, key, segs) {
-    let merged = unionSegs(segs || []);
-    const hits = parseJournal(text, this.settings).filter((i) => i.kind === "task" && workKey(i.label) === key);
-    const it = hits.find((i) => i.state === "open") || hits[0];
-    if (!it || !merged.length) return text;
-    const eol = String(text || "").includes("\r\n") ? "\r\n" : "\n";
-    const lines = splitLines(text);
-    const at = it.line;
-    const base = /^\s*/.exec(lines[at])[0].replace(/\t/g, "    ").length;
-    const isAgentClockLine = (raw) => {
-      if (!/^\s*[-*+]\s+⏱/.test(raw)) return false;
-      if (/<!--\s*ad-clock:[a-f0-9]+\s*-->/.test(raw)) return true;
-      const parsed = parseClock(raw.replace(/^\s*[-*+]\s+/, ""), this.settings);
-      return Boolean(parsed?.isAgent);
-    };
-    for (let i = at + 1; i < lines.length; i++) {
-      if (lines[i].trim() && /^\s*/.exec(lines[i])[0].replace(/\t/g, "    ").length <= base) break;
-      if (!/^\s*[-*+]\s+⏱/.test(lines[i]) || isAgentClockLine(lines[i])) continue;
-      const mc = parseClock(lines[i].replace(/^\s*[-*+]\s+/, ""), this.settings);
-      if (mc && !mc.partial && !/←\s*\S+\s*$/.test(it.label)) {
-        const extra = (mc.segs || []).filter(([ea, eb]) => merged.every(([a, b]) => eb <= a || ea >= b));
-        if (extra.length) merged = unionSegs([...merged, ...extra]);
-      }
-      break;
-    }
-    const shown = [];
-    for (const [a, b] of merged) {
-      const last = shown[shown.length - 1];
-      if (last && a - last[1] <= 10) last[1] = Math.max(last[1], b);
-      else shown.push([a, b]);
-    }
-    const total = Math.round(merged.reduce((n, [a, b]) => n + b - a, 0));
-    const indent = /^\s*/.exec(lines[at])[0] + "	";
-    const line = t("plugin.total_tpl", {
-      v0: indent,
-      v1: shown.length > 8 ? "… " : "",
-      v2: shown.slice(-8).map(([a, b]) => `${clock(a)}–${clock(b)}`).join(isZh() ? "、" : ", "),
-      v3: durTag(total)
-    });
-    for (let i = at + 1; i < lines.length; i++) {
-      if (lines[i].trim() && /^\s*/.exec(lines[i])[0].replace(/\t/g, "    ").length <= base) break;
-      if (/^\s*[-*+]\s+⏱/.test(lines[i])) {
-        if (isAgentClockLine(lines[i])) continue;
-        if (lines[i] === line) return text;
-        lines[i] = line;
-        return lines.join(eol);
-      }
-    }
-    lines.splice(at + 1, 0, line);
-    return lines.join(eol);
+  autoClock(text, key, segs, opts = {}) {
+    return upsertAutoClockLine(text, key, segs, this.settings, opts);
   }
   // ---- Views, Embeds, Journal Policy & Startup ----
   views() {
     return this.app.workspace.getLeavesOfType(VIEW_TYPE).map((l) => l.view).filter((v) => v instanceof SpiralView);
   }
   spiralEmbedDate(file) {
-    if (!isVaultFile(file) || file.extension !== "md" || !inJournalDir(file.path, this.settings.folder)) return null;
-    const date = OB27.moment(this.journalKey(file), this.settings.format, true);
+    if (!isVaultFile(file) || file.extension !== "md" || !inJournalDir(file.path, this.settings.folder, this.settings.format)) return null;
+    const date = OB29.moment(this.journalKey(file), this.settings.format, true);
     return date.isValid() ? date.startOf("day") : null;
   }
   registerSpiralEmbeds() {
@@ -17774,161 +19535,40 @@ ${body}`).then((sent) => {
     return journalDayCutoff(this.settings);
   }
   today() {
-    const m = OB27.moment();
-    const cutoff = this.journalDayCutoff();
-    if (m.hours() * 60 + m.minutes() < cutoff * 60) m.subtract(1, "day");
-    return m.startOf("day");
+    return getTodayMoment(this);
   }
   journalPath(m) {
-    return joinFolder(this.settings.folder, `${m.format(this.settings.format)}.md`);
+    return getJournalPath(this, m);
   }
   journalKey(file) {
-    const prefix = this.settings.folder ? this.settings.folder + "/" : "";
-    return file.path?.startsWith(prefix) ? file.path.slice(prefix.length, -3) : "";
+    return getJournalKey(this, file);
   }
   journalDetect() {
-    const cfg = this.settings;
-    if (cfg.journalAuto === false) return { folder: cfg.folder, format: cfg.format, from: t("journal.set_manually") };
-    const det = detectJournal(this.app, cfg);
-    if (det.folder !== cfg.folder || det.format !== cfg.format) {
-      cfg.folder = det.folder;
-      cfg.format = det.format;
-      this.saveSoon();
-    }
-    return det;
+    return detectAndSyncJournalConfig(this);
   }
   journalSeed(d) {
-    return getHooks().journalSeedProvider?.(d) ?? `---
-date: ${d.format("YYYY-MM-DD")}
----
-`;
+    return getJournalSeed(this, d);
   }
   getOwnJournalPolicy() {
-    return normalizeSpiralJournalPolicy(this.settings.journalPolicy, {
-      legacyAutoCreate: this.settings.autoCreateJournal !== false
-    });
+    return getOwnSpiralJournalPolicy(this);
   }
   getJournalPolicy() {
-    const own = this.getOwnJournalPolicy();
-    const deck = typeof this.agentDeck === "function" ? this.agentDeck() : null;
-    const peerRaw = typeof deck?.getOwnJournalPolicy === "function" ? deck.getOwnJournalPolicy() : null;
-    if (!peerRaw) return own;
-    const peer = normalizeSpiralJournalPolicy(peerRaw);
-    const peerWins = peer.configured && !own.configured || peer.updatedAt > own.updatedAt && (peer.configured || !own.configured);
-    if (peerWins && !isSameJournalPolicy(own, peer)) {
-      this.settings.journalPolicy = { ...peer };
-      this.settings.autoCreateJournal = peer.mode === "auto";
-      if (this.saveSoon) this.saveSoon();
-      else this.saveData?.(this.settings)?.catch?.(() => {
-      });
-      return peer;
-    }
-    return peerWins ? peer : own;
+    return getEffectiveJournalPolicy(this);
   }
-  async applySharedJournalPolicy(policy, { from = "" } = {}) {
-    if (from === "nautilus-spiral" || !policy) return;
-    const incoming = normalizeSpiralJournalPolicy(policy);
-    const own = this.getOwnJournalPolicy();
-    if (own.configured && incoming.updatedAt > 0 && own.updatedAt > incoming.updatedAt) return;
-    if (isSameJournalPolicy(own, incoming)) return;
-    this.settings.journalPolicy = { ...incoming };
-    this.settings.autoCreateJournal = incoming.mode === "auto";
-    await this.saveData?.(this.settings);
-    if (this.app.setting?.activeTab === this.settingTab && this.settingTab?.containerEl?.isConnected) {
-      this.settingTab.display();
-    }
+  async applySharedJournalPolicy(policy, opts = {}) {
+    return applySharedSpiralJournalPolicy(this, policy, opts);
   }
   async updateJournalPolicy(patch = {}) {
-    const cur = this.getJournalPolicy();
-    const next = normalizeSpiralJournalPolicy({
-      ...SPIRAL_DEFAULT_JOURNAL_POLICY,
-      ...cur,
-      ...patch,
-      configured: patch.configured ?? true,
-      updatedAt: Number(patch.updatedAt) || Date.now()
-    });
-    this.settings.journalPolicy = { ...next };
-    this.settings.autoCreateJournal = next.mode === "auto";
-    await this.saveData?.(this.settings);
-    const deck = typeof this.agentDeck === "function" ? this.agentDeck() : null;
-    try {
-      await deck?.applySharedJournalPolicy?.(next, { from: "nautilus-spiral" });
-    } catch {
-    }
-    try {
-      this.app?.workspace?.trigger?.("shared:journal-policy-changed", { from: "nautilus-spiral", policy: next });
-    } catch {
-    }
-    return next;
+    return updateSpiralJournalPolicy(this, patch);
   }
-  async promptJournalPolicyIfNeeded({ day = "", targetPath = "", manualTrigger = false } = {}) {
-    const policy = this.getJournalPolicy();
-    if (policy.configured && !manualTrigger) return { saved: true, policy };
-    const dayStr = day || (typeof this.today()?.format === "function" ? this.today().format("YYYY-MM-DD") : fmtDate(this.today(), "YYYY-MM-DD"));
-    const pathStr = targetPath || this.journalPath(this.today());
-    const deck = typeof this.agentDeck === "function" ? this.agentDeck() : null;
-    if (typeof deck?.promptJournalPolicyIfNeeded === "function") {
-      return deck.promptJournalPolicyIfNeeded({
-        day: dayStr,
-        targetPath: pathStr,
-        caller: "nautilus-spiral",
-        manualTrigger
-      });
-    }
-    return openStandaloneJournalSetupModal(this, {
-      day: dayStr,
-      targetPath: pathStr,
-      manualTrigger
-    });
+  async promptJournalPolicyIfNeeded(opts = {}) {
+    return promptSpiralJournalPolicyIfNeeded(this, opts);
   }
   async journalInitialContent(d, path = "") {
-    const app = this.app;
-    const policy = this.getJournalPolicy();
-    if (policy.templateSource === "none") return this.journalSeed(d);
-    const cleanPath = String(path || this.journalPath(d) || "");
-    const keepAiAnchor = !!(typeof this.agentDeck === "function" && this.agentDeck());
-    if (policy.templateSource === "custom") {
-      return expandSpiralTemplateVars(policy.templateText || "", app, d, cleanPath, keepAiAnchor);
-    }
-    const tplPath = policy.templateSource === "file" ? policy.templatePath : detectObsidianDailyTemplatePath(app);
-    if (tplPath) {
-      const tplFile = resolveSpiralTemplateFile(app, tplPath);
-      if (tplFile) {
-        try {
-          const raw = await app.vault.read(tplFile);
-          return expandSpiralTemplateVars(raw, app, d, cleanPath, keepAiAnchor);
-        } catch {
-        }
-      }
-    }
-    return this.journalSeed(d);
+    return buildJournalInitialContent(this, d, path);
   }
   async ensureToday() {
-    if (this._ensuringToday || !this.views().length) return;
-    const d = this.today();
-    const path = this.journalPath(d);
-    if (this.app.vault.getAbstractFileByPath(path)) return;
-    this._ensuringToday = true;
-    try {
-      let policy = this.getJournalPolicy();
-      if (!policy.configured) {
-        const res = await this.promptJournalPolicyIfNeeded({
-          day: typeof d?.format === "function" ? d.format("YYYY-MM-DD") : fmtDate(d, "YYYY-MM-DD"),
-          targetPath: path,
-          manualTrigger: false
-        });
-        policy = res?.policy || this.getJournalPolicy();
-      }
-      if (!policy.configured || policy.mode !== "auto") return;
-      if (this.app.vault.getAbstractFileByPath(path)) return;
-      const dir = path.includes("/") ? path.slice(0, path.lastIndexOf("/")) : "";
-      if (dir && !this.app.vault.getAbstractFileByPath(dir)) await this.app.vault.createFolder(dir);
-      await this.app.vault.create(path, await this.journalInitialContent(d, path));
-    } catch (e) {
-      console.error("[螺旋日程] 新建今天的日记失败", e);
-    } finally {
-      this._ensuringToday = false;
-    }
+    return ensureTodayJournal(this);
   }
   async activate(focus = true, forceLeft = false) {
     const leftSplit = this.app.workspace.leftSplit;
@@ -17954,39 +19594,7 @@ date: ${d.format("YYYY-MM-DD")}
     return leaf;
   }
   async openToday(reuse = false) {
-    const d = this.today();
-    const path = this.journalPath(d);
-    let file = this.app.vault.getAbstractFileByPath(path);
-    if (!isVaultFile(file)) {
-      let policy = this.getJournalPolicy();
-      if (!policy.configured) {
-        const res = await this.promptJournalPolicyIfNeeded({
-          day: typeof d?.format === "function" ? d.format("YYYY-MM-DD") : fmtDate(d, "YYYY-MM-DD"),
-          targetPath: path,
-          manualTrigger: !reuse
-        });
-        file = this.app.vault.getAbstractFileByPath(path);
-        policy = res?.policy || this.getJournalPolicy();
-      }
-      if (!isVaultFile(file)) {
-        if (!policy.configured || policy.mode !== "auto") {
-          if (!reuse) new OB27.Notice(t("plugin.today_s_daily_note_does"));
-          return;
-        }
-        const dir = path.includes("/") ? path.slice(0, path.lastIndexOf("/")) : "";
-        if (dir && !this.app.vault.getAbstractFileByPath(dir)) await this.app.vault.createFolder(dir);
-        file = this.app.vault.getAbstractFileByPath(path);
-        if (!isVaultFile(file)) file = await this.app.vault.create(path, await this.journalInitialContent(d, path));
-      }
-    }
-    let open = null;
-    if (reuse) this.app.workspace.iterateRootLeaves((l) => {
-      if (!open && l.view?.file?.path === path) open = l;
-    });
-    const cur = this.app.workspace.getMostRecentLeaf(this.app.workspace.rootSplit);
-    const target = open || (cur && !cur.getViewState().pinned ? cur : this.app.workspace.getLeaf("tab"));
-    if (target.view?.file?.path !== path) await target.openFile(file);
-    this.app.workspace.setActiveLeaf(target, { focus: true });
+    return openTodayJournal(this, reuse);
   }
   shouldAutoOpenWelcomeGuide() {
     if (this.app?.isDesktopHost) return false;
@@ -18057,8 +19665,8 @@ date: ${d.format("YYYY-MM-DD")}
     if (this._updateCheckPromise) return this._updateCheckPromise;
     const run2 = (async () => {
       const fetchJson = async (url) => {
-        if (typeof OB27.requestUrl === "function") {
-          const res2 = await OB27.requestUrl({
+        if (typeof OB29.requestUrl === "function") {
+          const res2 = await OB29.requestUrl({
             url,
             headers: { Accept: "application/vnd.github+json", "User-Agent": "nautilus-spiral" }
           });
@@ -18081,12 +19689,12 @@ date: ${d.format("YYYY-MM-DD")}
         if (shouldPromptUpdate(info.latestVersion, info.currentVersion, this.settings, { manual })) {
           this.promptUpdate(info);
         } else if (manual) {
-          new OB27.Notice(t("plugin.already_latest_version_tpl", { v0: info.currentVersion || this.manifest?.version || "" }), 4e3);
+          new OB29.Notice(t("plugin.already_latest_version_tpl", { v0: info.currentVersion || this.manifest?.version || "" }), 4e3);
         }
         return info;
       } catch (e) {
         if (manual && !this._unloaded) {
-          new OB27.Notice(t("plugin.update_check_failed_tpl", { v0: String(e?.message || e) }), 6e3);
+          new OB29.Notice(t("plugin.update_check_failed_tpl", { v0: String(e?.message || e) }), 6e3);
         }
         return null;
       }
@@ -18139,7 +19747,7 @@ date: ${d.format("YYYY-MM-DD")}
     });
     wrap.appendChild(bar);
     frag.appendChild(wrap);
-    noticeEl = new OB27.Notice(frag, 2e4);
+    noticeEl = new OB29.Notice(frag, 2e4);
   }
   getDebugInfo() {
     return buildSanitizedDebugInfo({
@@ -18147,7 +19755,7 @@ date: ${d.format("YYYY-MM-DD")}
       schemaVersion: SETTINGS_SCHEMA_VERSION,
       platform: this.host.platform(),
       locale: getLocale(),
-      obsidianVersion: OB27.apiVersion || "",
+      obsidianVersion: OB29.apiVersion || "",
       hasAgentDeck: Boolean(this.agentDeck?.()),
       capabilities: this.host.capabilities,
       config: this.store.config,
@@ -18161,13 +19769,13 @@ date: ${d.format("YYYY-MM-DD")}
   async copyDebugInfo() {
     const text = JSON.stringify(this.getDebugInfo(), null, 2);
     const ok = await this.host.writeClipboard(text);
-    new OB27.Notice(t(ok ? "settings.debug_info_copied" : "settings.debug_info_copy_failed"));
+    new OB29.Notice(t(ok ? "settings.debug_info_copied" : "settings.debug_info_copy_failed"));
     return ok;
   }
   // ---- File Observation & Editor Extensions ----
   async onFileChange(f) {
     if (!isVaultFile(f)) return;
-    if (!inJournalDir(f.path, this.settings.folder)) {
+    if (!inJournalDir(f.path, this.settings.folder, this.settings.format)) {
       if (this._mirrorSources?.has(f.path)) {
         this.pastDayCache?.clear?.();
         if (this.statusEl) this.refreshCapacity();
@@ -18186,151 +19794,40 @@ date: ${d.format("YYYY-MM-DD")}
   }
   observe(file, content, record) {
     var _a, _b;
-    const items = parseJournal(content, this.settings);
-    const cur = /* @__PURE__ */ new Map();
-    for (const i of items) {
-      if (i.kind === "task") {
-        cur.set(i.label, { state: i.state, doing: i.doing && i.state === "open", agentKw: i.agentKw, startedAt: i.startedAt, doneAt: i.doneAt, actual: i.actual, dur: i.dur });
-      }
-    }
     const prev = this.states.get(file.path);
-    this.states.set(file.path, cur);
-    const nowM = OB27.moment();
+    const nowM = OB29.moment();
     const now = normalize(nowM.hours() * 60 + nowM.minutes(), this.settings);
     const dayKey = this.journalKey(file) || file.basename;
     const isToday = dayKey === this.today().format(this.settings.format);
-    let changed = false;
-    if (isToday) {
-      const auto = this.autoKeys(dayKey);
-      const log = (_a = this.settings).workLog || (_a.workLog = {});
-      const work = log[dayKey] || (log[dayKey] = {});
-      const openSeg = (k) => (work[k] || []).find((x) => x[1] == null);
-      const hasClockKeys = /* @__PURE__ */ new Set();
-      for (const i of items) if (i.kind === "task" && i.hasManualClock && !/←\s*\S+\s*$/.test(i.label)) hasClockKeys.add(workKey(i.label));
-      const closed = /* @__PURE__ */ new Set();
-      const forceClock = /* @__PURE__ */ new Set();
-      const stop = (k, at) => {
-        const seg = openSeg(k);
-        if (!seg) return;
-        seg[1] = Math.max(seg[0], at);
-        if (seg[1] - seg[0] < 1) work[k].splice(work[k].indexOf(seg), 1);
-        if (!work[k].length) delete work[k];
-        changed = true;
-        closed.add(k);
-      };
-      if (!record || !prev) {
-        const doingKeys = new Set([...cur].filter(([, c]) => c.doing).map(([l]) => workKey(l)));
-        const doneByKey = /* @__PURE__ */ new Map();
-        for (const [l, c] of cur) if (c.state === "done") doneByKey.set(workKey(l), c);
-        for (const k of Object.keys(work)) {
-          const seg = openSeg(k);
-          if (!seg || doingKeys.has(k)) continue;
-          const dc = doneByKey.get(k);
-          const stopAt = dc?.doneAt != null && dc.doneAt > seg[0] ? Math.min(now, dc.doneAt) : Math.min(now, seg[0] + 30);
-          stop(k, stopAt);
-        }
-        for (const [label, c] of cur) {
-          const k = workKey(label);
-          const modalHold = this._pomoModalTask && this._pomoModalTask.dayKey === dayKey && this._pomoModalTask.key === k;
-          if (c.doing && !modalHold && !openSeg(k) && !auto.has(k)) {
-            (work[k] || (work[k] = [])).push([c.startedAt ?? now, null]);
-            changed = true;
-          }
-        }
-      } else {
-        const gone = [...prev].filter(([l, p]) => p.doing && !cur.has(l)).map(([l]) => l);
-        const born = [...cur].filter(([l, c]) => c.doing && !prev.has(l)).map(([l]) => l);
-        const renamed = gone.length === 1 && born.length === 1 ? [workKey(gone[0]), workKey(born[0])] : null;
-        if (renamed && renamed[0] !== renamed[1] && work[renamed[0]]) {
-          work[renamed[1]] = [...work[renamed[1]] || [], ...work[renamed[0]]];
-          delete work[renamed[0]];
-          changed = true;
-        }
-        if (renamed && this.settings.pomodoro?.active?.dayKey === dayKey && this.settings.pomodoro.active.task?.key === renamed[0]) {
-          this.settings.pomodoro.active.task.key = renamed[1];
-          this.settings.pomodoro.active.task.label = renamed[1];
-          changed = true;
-        }
-        for (const [label, c] of cur) {
-          const k = workKey(label), p = prev.get(label);
-          const modalHold = this._pomoModalTask && this._pomoModalTask.dayKey === dayKey && this._pomoModalTask.key === k;
-          if (c.doing && !modalHold && !openSeg(k) && !auto.has(k) && !(renamed && renamed[1] === k && work[k])) {
-            (work[k] || (work[k] = [])).push([c.startedAt ?? now, null]);
-            changed = true;
-          }
-          if (c.doing && c.startedAt != null && openSeg(k) && openSeg(k)[0] !== c.startedAt && (!p || p.startedAt !== c.startedAt)) {
-            openSeg(k)[0] = c.startedAt;
-            changed = true;
-          }
-          if (!c.doing && p && p.doing) {
-            const seg = openSeg(k);
-            const staleStartStamp = Boolean(
-              c.state === "done" && c.doneAt != null && !c.actual && (p.startedAt != null && c.doneAt === p.startedAt || seg && c.doneAt <= seg[0] && now > seg[0])
-            );
-            const stopAt = c.state === "done" && c.doneAt != null && !staleStartStamp ? c.doneAt : now;
-            if (seg) stop(k, stopAt);
-            else if (p.startedAt != null && !c.actual && !auto.has(k) && stopAt - p.startedAt >= 1) {
-              (work[k] || (work[k] = [])).push([p.startedAt, stopAt]);
-              changed = true;
-              closed.add(k);
-            }
-          }
-        }
-        if (!renamed) {
-          for (const l of gone) {
-            const k = workKey(l), seg = openSeg(k);
-            if (seg) stop(k, now - seg[0] > 360 ? seg[0] + prev.get(l).dur : now);
-          }
-        }
-      }
-      const activePomo = this.settings.pomodoro?.active;
-      if (activePomo && activePomo.dayKey === dayKey && activePomo.task?.key) {
-        const liveView = typeof this.journalView === "function" ? this.journalView(file) : null;
-        const liveItems = liveView?.editor ? parseJournal(liveView.editor.getValue(), this.settings) : null;
-        const stillDoing = [...cur].some(([l, c]) => c.doing && workKey(l) === activePomo.task.key) || (liveItems ? liveItems.some((i) => i.kind === "task" && i.state === "open" && i.doing && workKey(i.label) === activePomo.task.key) : false);
-        if (!stillDoing) {
-          this.settings.pomodoro.active = null;
-          changed = true;
-          const pk = activePomo.task.key;
-          const endMs = Math.min(Date.now(), activePomo.end);
-          if (endMs - activePomo.start >= 6e4 && !String(pk).startsWith(AUTO_MARK.trim()) && !auto.has(pk)) {
-            const r = pomoTimeRange({ start: activePomo.start, end: endMs }, this.settings);
-            if (r) {
-              const segStart = Math.round(r[0]), segEnd = Math.max(segStart + 1, Math.round(r[1]));
-              const segs = work[pk] || (work[pk] = []);
-              const open = segs.find((s) => s[1] == null);
-              if (open) open[1] = Math.max(open[0] + 1, segEnd);
-              else segs.push([segStart, segEnd]);
-              work[pk] = unionSegs(segs.filter((s) => s[1] != null));
-              if (work[pk].length) forceClock.add(pk);
-            }
-          }
-        }
-      }
-      const clockKeys = /* @__PURE__ */ new Set();
-      if (record) {
-        for (const k of closed) if (this.settings.clockToNote || hasClockKeys.has(k)) clockKeys.add(k);
-        for (const k of forceClock) clockKeys.add(k);
-      }
-      if (clockKeys.size) this.queueClock(file, [...clockKeys]);
-      if (!Object.keys(work).length) delete log[dayKey];
+    const activePomo = this.settings.pomodoro?.active;
+    const liveView = isToday && activePomo && activePomo.dayKey === dayKey && activePomo.task?.key && typeof this.journalView === "function" ? this.journalView(file) : null;
+    const liveItems = liveView?.editor ? parseJournal(liveView.editor.getValue(), this.settings) : null;
+    const res = reconcileObservedTiming({
+      content,
+      cfg: this.settings,
+      prev,
+      workLog: (_a = this.settings).workLog || (_a.workLog = {}),
+      doneTimes: (_b = this.settings).doneTimes || (_b.doneTimes = {}),
+      dayKey,
+      isToday,
+      record,
+      now,
+      nowMs: Date.now(),
+      auto: isToday ? this.autoKeys(dayKey) : /* @__PURE__ */ new Set(),
+      activePomo,
+      liveItems,
+      pomoModalTask: this._pomoModalTask
+    });
+    this.states.set(file.path, res.cur);
+    if (res.renamedPomo && this.settings.pomodoro?.active?.task) {
+      this.settings.pomodoro.active.task.key = res.renamedPomo[1];
+      this.settings.pomodoro.active.task.label = res.renamedPomo[1];
     }
-    if (record && prev) {
-      const day = (_b = this.settings.doneTimes)[dayKey] || (_b[dayKey] = {});
-      for (const [label, c] of cur) {
-        const p = prev.get(label);
-        if (c.state === "done" && p?.state === "open" && day[label] == null) {
-          const staleStartStamp = Boolean(p.doing && p.startedAt != null && c.doneAt === p.startedAt && !c.actual);
-          day[label] = c.doneAt != null && !staleStartStamp ? c.doneAt : now;
-          changed = true;
-        }
-        if (c.state === "open" && day[label] != null) {
-          delete day[label];
-          changed = true;
-        }
-      }
+    if (res.clearActivePomo && this.settings.pomodoro) {
+      this.settings.pomodoro.active = null;
     }
-    if (changed) this.saveSoon();
+    if (res.clockKeys.length) this.queueClock(file, res.clockKeys, res.clockHints);
+    if (res.changed) this.saveSoon();
   }
   watchKeywords(file, content) {
     const cur = kwSnapshot(content), prev = this.kw.get(file.path);
@@ -18394,7 +19891,7 @@ date: ${d.format("YYYY-MM-DD")}
     if (!sid || !/^[0-9a-f-]{36}$/i.test(sid)) return;
     this.host.openExternalUrl(
       `claude://resume?session=${sid}`,
-      (e) => new OB27.Notice(t("plugin.can_t_open_the_claude") + (e?.message || e))
+      (e) => new OB29.Notice(t("plugin.can_t_open_the_claude") + (e?.message || e))
     );
   }
   sound(name) {
@@ -18460,16 +19957,16 @@ date: ${d.format("YYYY-MM-DD")}
       [cfg.pomodoroInterrupted || (cfg.pomodoroInterrupted = {}), 45],
       [cfg.mainLog || (cfg.mainLog = {}), 90]
     ]) {
-      const cutoff = OB27.moment().subtract(days, "days");
+      const cutoff = OB29.moment().subtract(days, "days");
       for (const k of Object.keys(store)) {
-        const d = OB27.moment(k, cfg.format, true);
+        const d = OB29.moment(k, cfg.format, true);
         if (!d.isValid() || d.isBefore(cutoff) || !Object.keys(store[k]).length) delete store[k];
       }
     }
-    const reasonCutoff = OB27.moment().subtract(180, "days");
+    const reasonCutoff = OB29.moment().subtract(180, "days");
     for (const rk of Object.keys(cfg.reviewReasons || (cfg.reviewReasons = {}))) {
       const dayPart = rk.split("|")[0] || "";
-      const d = OB27.moment(dayPart, [cfg.format, "YYYY-MM-DD", "YYYY_MM_DD"], true);
+      const d = OB29.moment(dayPart, [cfg.format, "YYYY-MM-DD", "YYYY_MM_DD"], true);
       if (d.isValid() && d.isBefore(reasonCutoff, "day")) delete cfg.reviewReasons[rk];
     }
   }
@@ -18493,20 +19990,26 @@ date: ${d.format("YYYY-MM-DD")}
   }
   onunload() {
     this._unloaded = true;
+    stopSteamLogWatcher(this);
     this.refresh?.cancel?.();
     this.stopWidgetInbox?.();
     for (const embed of this.spiralEmbeds || []) embed.unload();
-    window.clearTimeout(this._reloadT);
-    window.clearTimeout(this._widgetBootT);
-    window.clearTimeout(this._startupTimer);
-    window.clearTimeout(this._updateCheckTimer);
-    window.clearTimeout(this._inboxRefreshT);
-    window.clearTimeout(this._nqTimer);
-    window.clearTimeout(this._clockTimer);
-    window.clearTimeout(this._minuteTimer);
-    document.querySelectorAll(".naut-dot-tip").forEach((el) => el.remove());
+    clearHostTimeout(this._reloadT);
+    clearHostTimeout(this._widgetBootT);
+    clearHostTimeout(this._startupTimer);
+    clearHostTimeout(this._gameBootTimer);
+    clearHostTimeout(this._updateCheckTimer);
+    clearHostTimeout(this._inboxRefreshT);
+    clearHostTimeout(this._nqTimer);
+    clearHostTimeout(this._clockTimer);
+    clearHostTimeout(this._minuteTimer);
+    if (typeof document !== "undefined") {
+      document.querySelectorAll(".naut-dot-tip").forEach((el) => el.remove());
+      if (document.body) {
+        for (const k in COLORS) document.body.style.removeProperty(`--naut-c-${k}`);
+      }
+    }
     if (this._ai) this.saveAiCacheSync(this._ai);
-    for (const k in COLORS) document.body.style.removeProperty(`--naut-c-${k}`);
   }
 };
 
@@ -18522,6 +20025,35 @@ var core = {
   mainNext,
   mainPips,
   MAIN_MAX,
+  GAME_MARK,
+  GAME_LOG_V,
+  extractNonSteamKeywords,
+  extractSteamFolderName,
+  findExistingGameLine,
+  formatGameJournalLine,
+  hasNonSteamPollingConfig,
+  mergeGameDays,
+  parseSteamAppManifest,
+  parseSteamGameProcessLog,
+  parseSteamTimestamp,
+  parseSteamVdfLibraryPaths,
+  splitGameSessionsByDay,
+  upsertGameJournalLines,
+  CLOCK_WRITE_STATUSES,
+  TERMINAL_DROP_KW_RE,
+  findDroppedTerminalTasks,
+  isAiSubtreeTask,
+  isAutoKey,
+  isStaleStartStamp,
+  reconcileObservedTiming,
+  reconcileStaleDoingTasks,
+  resolveStopMinute,
+  resolveTaskActualMinutes,
+  resolveTaskWorkSegments,
+  selectDoingOverflowVictims,
+  settleDoneTasks,
+  shouldWriteClockOnKeyword,
+  upsertAutoClockLine,
   ganttOf,
   goalUnder,
   withProgress,
@@ -18651,6 +20183,7 @@ var core = {
   buildPeriodReview,
   formatReviewMarkdown,
   formatReviewAiPrompt,
+  summarizeEstimateRows,
   SPIRAL_DEFAULT_JOURNAL_POLICY,
   normalizeSpiralJournalPolicy,
   spiralExtractHeadings,
@@ -18696,7 +20229,9 @@ var core = {
   buildTerminalResumeCommand,
   buildWindowsTerminalArgs,
   matchGameProcesses,
+  needsWindowsFullProcessPaths,
   parseDshPortLines,
+  parseWindowsTasklistCsv,
   dshApiPorts,
   buildSpiralScene,
   describePlaybackMoment,
@@ -18709,6 +20244,13 @@ var core = {
   HostAdapter,
   defaultHost,
   createHostCapabilities,
+  discoverSteamRoot,
+  readSteamAppNames,
+  readSteamGameLog,
+  readGameLogStore,
+  pollActiveGames,
+  ensureSteamLogWatcher,
+  stopSteamLogWatcher,
   AgentDeckAdapter,
   ObsidianAgentDeckBridge,
   ReadOnlySnapshotAgentDeckAdapter,

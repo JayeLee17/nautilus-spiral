@@ -1,4 +1,5 @@
 import { REMOVED_SETTINGS, createDefaults, isSameJournalPolicy, normalizeSpiralJournalPolicy } from "../core/constants.js";
+import { hasNonSteamPollingConfig } from "../core/game-core.js";
 import { trimSlash } from "../core/tokens.js";
 
 export const SETTINGS_SCHEMA_VERSION = 2;
@@ -75,6 +76,9 @@ export function migrateSettingsPayload(raw, defaults = createDefaults()) {
   if (rawConfig && !("journalAuto" in rawConfig) && !("journalAuto" in (src || {}))) {
     const f = trimSlash(mergedFlat.folder);
     mergedFlat.journalAuto = (f === "日记" || f === "Journal") && (mergedFlat.format === "YYYY_MM_DD" || mergedFlat.format === "YYYY-MM-DD");
+  }
+  if (rawConfig && !("trackNonSteamGames" in rawConfig) && !("trackNonSteamGames" in (src || {}))) {
+    mergedFlat.trackNonSteamGames = hasNonSteamPollingConfig(mergedFlat.gameProcs, mergedFlat.gameFrontApps);
   }
 
   const removedKeys = REMOVED_SETTINGS.filter((key) => key in mergedFlat);

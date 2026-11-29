@@ -174,6 +174,7 @@
 .naut-seg.naut-kw-delegated { stroke: var(--naut-kw-delegated); }
 .naut-seg.naut-main-done { stroke: color-mix(in srgb, var(--naut-main) 45%, var(--naut-kw-done)); }
 .naut-seg.naut-review { stroke: var(--naut-review); }
+.naut-seg.naut-game-seg { stroke: var(--naut-game); }
 .naut-done-event, .naut-seg.naut-expired-event { opacity: 0.42; }
 .naut-seg.naut-alt { filter: saturate(0.84) brightness(1.12); }
 /* 做到一半：已经做过的几段画淡，后面排的画实 */
@@ -259,6 +260,8 @@
 .naut-row.is-kw-delegated { border-left-color: var(--naut-kw-delegated); }
 .naut-row.is-main.is-done { border-left-color: color-mix(in srgb, var(--naut-main) 45%, var(--naut-kw-done)); }
 .naut-row.is-review { border-left-color: var(--naut-review); }
+.naut-row.is-game { border-left-color: var(--naut-game); }
+.naut-row.is-game .naut-st-dot { color: var(--naut-game); }
 .naut-row.naut-ai-row { border-left-color: var(--naut-ai); cursor: pointer; }
 .naut-row.naut-ai-row .naut-dur { color: color-mix(in srgb, var(--naut-ai) 78%, var(--naut-text)); font-weight: 600; }
 /* 进行中的那一行：时间前面一个跟着呼吸的小圆点；「接下来」已有左侧状态圆点，不重复画左边条和第二个圆点，直接让状态圆点呼吸 */
@@ -849,6 +852,7 @@ body:not(.is-focused) .naut-enter .naut-seg.naut-live { animation-play-state: ru
 .naut-label-group.is-prio { --naut-lbl-c: var(--naut-prio); }
 .naut-label-group.is-event { --naut-lbl-c: var(--naut-event); }
 .naut-label-group.is-review { --naut-lbl-c: var(--naut-review); }
+.naut-label-group.is-game { --naut-lbl-c: var(--naut-game); }
 .naut-label-group.is-kw-todo { --naut-lbl-c: var(--naut-kw-todo); }
 .naut-label-group.is-kw-doing { --naut-lbl-c: var(--naut-kw-doing); }
 .naut-label-group.is-kw-done { --naut-lbl-c: var(--naut-kw-done); }

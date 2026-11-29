@@ -21,9 +21,9 @@ How to configure it, how to write your daily note, and what every number means: 
 | Draw agent work time and tokens on the inner rings | Claude Code, Codex, WorkBuddy, DeepSeek Harness or Antigravity used locally (reuses Agent Deck's unified 21+ agent store when enabled, or reads local session logs in standalone mode) | "Show agent collaboration" | On (Claude & Codex on in standalone mode; delegates to Agent Deck when active) |
 | Send reminders to Discord | A Discord channel Webhook URL created in your server settings | "Advanced reminder options → Discord webhook reminders" | Empty |
 | See the spiral, set your day bounds and tick tasks on your phone | Telegram Companion, see "Works with Telegram Companion" below | Nothing to turn on; just enable both plugins | — |
-| Track gaming time | macOS only; enter process keywords for games you play | "Track gaming time" | Off |
+| Track gaming time | macOS / Windows desktop (Steam logs out of the box; optional non-Steam process keywords) | "Track gaming time" | Off |
 
-Outside macOS you get only the basics — the spiral, scheduling and timing — plus agent collaboration; calendars, dialogs, sounds and gaming time all depend on macOS.
+Outside macOS you get the spiral, scheduling, timing, agent collaboration, and desktop gaming time; Apple Calendar, macOS dialogs and native system sounds depend on macOS.
 
 ## How to write your daily note
 
@@ -203,7 +203,7 @@ Timing records are kept in the plugin's `data.json` for 45 days. That is the wor
 
 Child items starting with `⏱` under a task are the spans that task actually took. They are neither tasks nor events and scheduling ignores them; the spiral, the list, the day review and the estimate review use them to work out actual time.
 
-- **Who writes it**: for lines under Agent Deck's automatic journal logging, Agent Deck writes it when the task is parked or done, followed by the tokens the session under that line used that day (output + input read, cache hits not counted) and which agent recorded it; with a single Claude session, the word Claude is a link that takes you back to that session. After you turn on "Write actual time into the note" in settings, tasks you do yourself get one too: a line is written when it stops being DOING (done, paused, back to TODO), in the same form, without the agent's name. That setting is off by default, because it edits the note more.
+- **Who writes it**: for lines under Agent Deck's automatic journal logging, Agent Deck writes it when the task is parked or done, followed by the tokens the session under that line used that day (output + input read, cache hits not counted) and which agent recorded it; with a single Claude session, the word Claude is a link that takes you back to that session. With "Write actual time into the note" on (enabled by default), tasks you do yourself get one too: a `- ⏱` line is appended at the end of the task's child items when it finishes or parks (`DONE`, `PAUSED`, `SUSPENDED`, `FAILED`, `CANCELLED`), while moving between `DOING`, `TODO`, and `WAITING` accumulates silently without cluttering the note until settled.
 - **It wins**: while a task isn't being worked on, actual time comes from this line. If you think the machine got it wrong, edit the line and the spiral follows. After 45 days, or on another computer, the plugin's own records are gone and this line is all there is, which is why "Review the last N days" can go up to 365.
 - **Three cases don't follow it**: a task in progress (it is still being written; this line is from the last stop); one with too many spans where only the last 8 are written and the line starts with `…` (the timing records are used while they still exist); and one ending in `← 2026_09_30` (moved from another day, so the `⏱` it carries describes the original day).
 - **Any form is read**: separators between spans can be the Chinese enumeration comma `、`, a comma or a semicolon; between start and end, `–`, `-`, `~` or `到` (Chinese "to") all work; the total can be `共 57m` or `共 1小时21分` (Chinese "total"). If a total is written it is used, because nearby spans (less than 10 minutes apart) were merged when written, and adding the spans back would count the gaps too.
@@ -448,7 +448,7 @@ These modules can all be turned off in settings:
   **The primary agent is tracked in full, the rest only today**: the primary reads all of its session history; the other agents that are on read only session files active today and count only today's activity — today's time, tokens and inner rings as usual, older sessions are not looked at. Whatever was already summed up on earlier days stays. The primary is always on; after switching the primary, the last two weeks of logs are read again.
 
   One ring and one colour per agent: Claude orange, Codex grey-black, WorkBuddy teal, DeepSeek blue, Antigravity a blue-green-gold gradient; the token numbers and the bar chart in the list use the same colours. A turned-off agent is no longer read; its already summed history is kept but hidden, and comes back when you turn it on again. The totals are also saved as `ai-usage.json` in the plugin folder, so history survives Claude Code clearing its old logs.
-- **🎮 Gaming** (macOS only, off by default): enable in **Agents & activity** and add process keywords to check once a minute and draw a purple line on the innermost ring, saved in `game-log.json`. Only recorded while Obsidian is open.
+- **🎮 Gaming** (macOS / Windows / Linux desktop, off by default): enable in **Agents & activity** to watch Steam's `gameprocess_log.txt` (zero polling overhead when idle), resolve Steam titles, draw them on the innermost ring, save to `game-log.json`, and optionally auto-log finished Steam sessions (≥ 5 min by default) to today/yesterday's existing daily notes. Non-Steam process tracking can be enabled separately in **Gaming time** settings.
 
 ## Settings
 
@@ -474,12 +474,12 @@ Use the header `🏷` button to cycle outer spiral labels between Auto (all on w
 | Estimate vs actual / Review the last N days | On / 30 | See "📏 Estimate vs actual"; at most 365 days, and anything past 45 days relies on the `⏱` lines in the notes |
 | Day review | On | See "📋 Day review" |
 | Show unrecorded time | On | The hatching on the spiral, and the "📝 gone / recorded / unrecorded" line in the capacity bar tooltip |
-| Write actual time into the note | Off | Tasks you do yourself also get a `⏱` line under them; see "The ⏱ line" |
+| Write actual time into the note | On | Tasks you do yourself also get a `- ⏱` line when finished or paused; see "The ⏱ line" |
 | Status bar | On | The permanent cell in the bottom right; see "Status bar" |
 | UI sounds | On | The click tick, task state changes, playback start and end; see "UI sounds" |
 | Open today's note on startup | On | "Today" follows the cutoff; created if it doesn't exist |
 | Show Nautilus Spiral in the left sidebar on startup | On | |
-| Show agent collaboration / Track gaming time | On / Off (gaming is macOS only) | See the previous section |
+| Show agent collaboration / Track gaming time | On / Off (desktop: Steam logs + optional non-Steam) | See the previous section |
 | Primary agent (standalone fallback) | Claude | Used only when Agent Deck is off; tracked in full |
 | Tracked agents (standalone fallback) | Claude & Codex on; others off | When Agent Deck is active, its store is reused automatically and fallback controls collapse |
 | Reminder sound on this Mac | Pop | A system sound name or a path to a sound file; empty = silent (macOS only) |

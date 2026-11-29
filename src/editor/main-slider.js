@@ -13,7 +13,8 @@ export function createMainSliderExtension(plugin) {
   const { RangeSetBuilder } = cmState;
   const isJournal = (view) => {
     const info = view.state.field(OB.editorInfoField, false), f = info && info.file, cfg = plugin.settings;
-    return !!f && inJournalDir(f.path, cfg.folder) && OB.moment(f.basename, cfg.format, true).isValid();
+    const key = f ? (plugin.journalKey?.(f) || f.basename) : "";
+    return !!f && inJournalDir(f.path, cfg.folder, cfg.format) && OB.moment(key, cfg.format, true).isValid();
   };
   const commit = (view, label, pct) => {
     const doc = view.state.doc, tk = mainOf(doc.toString()).tasks.find((x) => x.label === label);

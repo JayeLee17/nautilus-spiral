@@ -1,7 +1,6 @@
 import * as OB from "obsidian";
 import { AI_FRESH_DAYS, AI_STORE_V } from "../core/constants.js";
-import { aiDay, aiOn, aiPick } from "../core/ai-core.js";
-import { splitList } from "../core/path-utils.js";
+import { aiOn, aiPick } from "../core/ai-core.js";
 import { journalDayCutoff } from "../core/time.js";
 import { AiUsage } from "../host/ai-usage.js";
 
@@ -177,34 +176,5 @@ export async function runAiUsageScan(plugin) {
     const reindex = plugin._ai && aiCalendarSig(plugin._ai.cfg) !== aiCalendarSig(plugin.settings);
     plugin._aiAt = reindex ? 0 : Date.now();
     if (reindex) plugin.refresh();
-  }
-}
-
-export async function readGameLogStore(plugin) {
-  if (!plugin._games) {
-    plugin._games = await plugin.host.readVaultJson(plugin.app?.vault?.adapter, plugin.gameLogPath, { days: {} });
-  }
-  return plugin._games;
-}
-
-export async function pollActiveGames(plugin) {
-  if (!plugin.settings.trackGames || !plugin.host.capabilities.gameTracking) return;
-  try {
-    const names = await plugin.host.pollGames(plugin.settings.gameProcs, plugin.settings.gameFrontApps);
-    if (!names.size && !splitList(plugin.settings.gameProcs).length && !splitList(plugin.settings.gameFrontApps).length) return;
-    if (!names.size) return;
-    const { key, t: tMin } = aiDay(Date.now(), plugin.settings);
-    const log = await readGameLogStore(plugin);
-    const day = (log.days[key] ||= []);
-    const now = Math.round(tMin);
-    for (const n of names) {
-      const last = day.filter((s) => s[2] === n).at(-1);
-      if (last && now - last[1] <= 3) last[1] = now + 1;
-      else day.push([now, now + 1, n]);
-    }
-    await plugin.host.writeVaultJson(plugin.app?.vault?.adapter, plugin.gameLogPath, log);
-    plugin.refresh();
-  } catch (e) {
-    console.error("[螺旋日程] 游戏时间记录失败", e);
   }
 }

@@ -3,7 +3,7 @@ import { t } from "../i18n/index.js";
 import { AUTO_MARK } from "../core/constants.js";
 import { canonKw, kwLine, parseJournal, toKeyword } from "../core/journal.js";
 import { pomoMinutes, pomoTimeRange } from "../core/pomodoro.js";
-import { isAutoTask } from "../core/schedule.js";
+import { isAutoKey, isAutoTask } from "../core/schedule.js";
 import { dur, normalize, unionSegs, workKey } from "../core/time.js";
 import { splitLines } from "../core/tokens.js";
 import { isVaultFile } from "../host/obsidian-guards.js";
@@ -44,7 +44,7 @@ export async function findActiveDoingTaskRef(plugin, dayKey) {
     if (item.kind !== "task" || item.state !== "open" || !item.doing || isAutoTask(item, auto)) continue;
     const label = item.inheritedFrom != null ? (item.inheritedLabel || workKey(item.label)) : workKey(item.label);
     const key = workKey(label);
-    if (!key || seen.has(key) || auto.has(key)) continue;
+    if (!key || seen.has(key) || isAutoKey(key, auto)) continue;
     seen.add(key);
     const openStart = ((work[key] || []).find((s) => s[1] == null) || [])[0];
     candidates.push({ path: file.path, key, label, openStart: openStart ?? -1 });
@@ -76,7 +76,7 @@ export async function recordPomodoroWorkSpan(plugin, active, endMs) {
     if (isVaultFile(file)) {
       await plugin.editFile(file, (lines) => {
         const base = lines.join("\n");
-        const next = plugin.autoClock(base, active.task.key, closed);
+        const next = plugin.autoClock(base, active.task.key, closed, { force: true });
         if (next === base) return 0;
         lines.splice(0, lines.length, ...splitLines(next));
         return 1;

@@ -1,5 +1,6 @@
 import { isZh } from "../i18n/index.js";
 import { fmtDate } from "./time.js";
+import { splitLines } from "./tokens.js";
 import { SPIRAL_AI_ANCHOR_COMMENT } from "./constants.js";
 
 export const WELCOME_GUIDE_FLOOR = "2.6.19";
@@ -34,7 +35,7 @@ export function shouldAutoOpenWelcomeGuide(currentVersion, seenVersion, { floor 
 }
 
 export function spiralExtractHeadings(md) {
-  const lines = String(md || "").replace(/\r\n/g, "\n").split("\n");
+  const lines = splitLines(md);
   let start = 0;
   if ((lines[0] || "").trim() === "---") {
     for (let i = 1; i < lines.length; i++) {
@@ -92,13 +93,12 @@ export function expandSpiralTemplateVars(raw, app, d, path = "", keepAiAnchor = 
     if (name === "title") return title;
     const format = String(fmt || "").trim() || (name === "date" ? dateFmt : timeFmt);
     if (name === "date") {
-      if (d && typeof d.format === "function") return d.format(format);
-      return fmtDate(now, format);
+      return fmtDate(d || now, format);
     }
     return format.replace(/\[[^\]]*\]|HH|H|mm|m|ss|s/g, (tk) => (tk[0] === "[" ? tk.slice(1, -1) : tMap[tk]));
   });
   let inFence = false;
-  return expanded.replace(/\r\n/g, "\n").split("\n").map((line) => {
+  return splitLines(expanded).map((line) => {
     if (/^\s*(?:```|~~~)/.test(line)) { inFence = !inFence; return line; }
     if (inFence || !/\{\{\s*ai\s*\}\}/i.test(line)) return line;
     return line.replace(/\{\{\s*ai\s*\}\}/gi, keepAiAnchor ? SPIRAL_AI_ANCHOR_COMMENT : "");

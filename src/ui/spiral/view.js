@@ -133,19 +133,21 @@ export class SpiralView extends OB.ItemView {
 
   _showDotTip(el, text) {
     this._hideDotTip();
-    const tip = document.body.createDiv({ cls: "naut-dot-tip", text });
+    const doc = el?.ownerDocument || this.containerEl?.ownerDocument || document;
+    const win = doc.defaultView || window;
+    const tip = doc.body.createDiv({ cls: "naut-dot-tip", text });
     this._dotTip = tip;
     const r = el.getBoundingClientRect();
     const tw = tip.offsetWidth, th = tip.offsetHeight;
-    const left = Math.min(Math.max(8, r.left), Math.max(8, window.innerWidth - tw - 8));
-    const top = r.bottom + 6 + th <= window.innerHeight - 8 ? r.bottom + 6 : Math.max(8, r.top - th - 6);
+    const left = Math.min(Math.max(8, r.left), Math.max(8, win.innerWidth - tw - 8));
+    const top = r.bottom + 6 + th <= win.innerHeight - 8 ? r.bottom + 6 : Math.max(8, r.top - th - 6);
     tip.style.left = `${left}px`;
     tip.style.top = `${top}px`;
     const ac = (this._dotTipAc = new AbortController());
     const hide = () => this._hideDotTip();
-    window.addEventListener("scroll", hide, { capture: true, once: true, signal: ac.signal });
-    window.addEventListener("blur", hide, { once: true, signal: ac.signal });
-    window.addEventListener("pointerdown", hide, { capture: true, once: true, signal: ac.signal });
+    win.addEventListener("scroll", hide, { capture: true, once: true, signal: ac.signal });
+    win.addEventListener("blur", hide, { once: true, signal: ac.signal });
+    win.addEventListener("pointerdown", hide, { capture: true, once: true, signal: ac.signal });
   }
 
   _clearPomoTimer() {

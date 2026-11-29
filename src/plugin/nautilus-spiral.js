@@ -1,74 +1,58 @@
 import * as OB from "obsidian";
 import { getLocale, isZh, t } from "../i18n/index.js";
 import {
-  AUTO_MARK,
   COLORS,
   DEFAULTS,
   MAIN_MAX,
   REVIEW_VIEW_TYPE,
-  SPIRAL_DEFAULT_JOURNAL_POLICY,
   VIEW_TYPE,
-  isSameJournalPolicy,
-  normalizeSpiralJournalPolicy,
 } from "../core/constants.js";
-import { fastHash, isPastDate } from "../core/cache-sig.js";
+import { isPastDate } from "../core/cache-sig.js";
 import { getHooks } from "../core/hooks.js";
-import { aiDay, aiPick, fmtTok } from "../core/ai-core.js";
 import {
-  applyMirrorLines,
-  detectJournal,
-  diffLines,
   ganttOf,
   goalUnder,
   kwChanges,
   kwCue,
   kwSnapshot,
-  linkUnder,
   mainNext,
   mainOf,
   mainPips,
-  markMain,
   openTasks,
-  parseClock,
   parseJournal,
-  parseMirrorEmbed,
-  subtree,
   toDoing,
   toPaused,
   toTodo,
 } from "../core/journal.js";
+import {
+  isAiSubtreeTask,
+  isAutoKey,
+  reconcileObservedTiming,
+  reconcileStaleDoingTasks,
+  selectDoingOverflowVictims,
+  upsertAutoClockLine,
+} from "../core/timing-rules.js";
 import { splitLines } from "../core/tokens.js";
-import { pomoTimeRange } from "../core/pomodoro.js";
 import {
   applyWork,
   capacity,
   capSummary,
-  dayReview,
   fill,
   schedule,
 } from "../core/schedule.js";
 import { msToNextMinute } from "../core/spiral-math.js";
 import {
-  clock,
-  clockDay,
-  clockRange,
-  dur,
-  durTag,
   elapsedText,
-  fmtDate,
   journalDayCutoff,
   normalize,
   parseDuration,
   parseHourClock,
   parseProgress,
-  signed,
   stripDuration,
   stripProgress,
-  unionMin,
-  unionSegs,
   workKey,
 } from "../core/time.js";
-import { inJournalDir, joinFolder } from "../core/tokens.js";
+import { inJournalDir } from "../core/tokens.js";
 import { splitList } from "../core/path-utils.js";
 import { isValidDiscordWebhook } from "../core/validation.js";
 import {
@@ -81,9 +65,6 @@ import {
   WELCOME_GUIDE_FLOOR,
   WELCOME_GUIDE_PATH,
   buildWelcomeGuideMarkdown,
-  detectObsidianDailyTemplatePath,
-  expandSpiralTemplateVars,
-  resolveSpiralTemplateFile,
   shouldAutoOpenWelcomeGuide,
 } from "../core/welcome-guide.js";
 import { ObsidianAgentDeckBridge, extractAutoKeysFromState } from "../protocol/agent-deck.js";
@@ -98,8 +79,8 @@ import {
 import { GoogleCalendar } from "../host/calendar-google.js";
 import { MacCalendar } from "../host/calendar-mac.js";
 import { defaultHost } from "../host/desktop-adapter.js";
-import { hostManagesPluginUpdates } from "../host/capabilities.js";
-import { isMarkdownView, isVaultFile } from "../host/obsidian-guards.js";
+import { clearHostTimeout, hostManagesPluginUpdates, setHostTimeout } from "../host/capabilities.js";
+import { isVaultFile } from "../host/obsidian-guards.js";
 import { blip } from "../host/sound.js";
 import { registerSpiralEmbedsPlugin } from "../editor/embed-spiral.js";
 import { createKwLiveExtension } from "../editor/kw-live.js";
@@ -112,12 +93,53 @@ import {
 import { lucideWatch } from "../ui/dom-helpers.js";
 import { BoundsModal } from "../ui/modals/bounds-modal.js";
 import { GoalModal } from "../ui/modals/goal-modal.js";
-import { openStandaloneJournalSetupModal } from "../ui/modals/journal-setup-modal.js";
 import { QuickPanel } from "../ui/modals/quick-panel.js";
 import { StatusModal } from "../ui/modals/status-modal.js";
 import { SpiralReviewView } from "../ui/review/review-view.js";
 import { SpiralSettings } from "../ui/settings/settings-tab.js";
 import { SpiralView } from "../ui/spiral/view.js";
+import {
+  applyDaySchedule,
+  applySharedSpiralJournalPolicy,
+  buildJournalInitialContent,
+  detectAndSyncJournalConfig,
+  editJournalFile,
+  editJournalTasks,
+  ensureTodayJournal,
+  findJournalSourceView,
+  getEffectiveJournalPolicy,
+  getJournalKey,
+  getJournalPath,
+  getJournalSeed,
+  getOwnSpiralJournalPolicy,
+  getParsedSpiralJournal,
+  getTodayMoment,
+  openSpiralItem,
+  openTodayJournal,
+  prepareSpiralDayData,
+  promptSpiralJournalPolicyIfNeeded,
+  readJournalContent,
+  readLiveJournalContent,
+  resolveJournalMirrorLines,
+  setDayBounds,
+  updateSpiralJournalPolicy,
+  writeJournalContent,
+  writeJournalUnlocked,
+} from "./journal-service.js";
+import {
+  buildCapacityText,
+  buildDayTail,
+  buildTelegramReport,
+  flushNotifications,
+  markDayBoundary,
+  playNotificationSound,
+  queueNotification,
+  renderSpiralPng,
+  sayNotification,
+  sendDiscordNotification,
+  sendTelegramWithSpiral,
+  showLocalNotification,
+} from "./notifier.js";
 import {
   aiBytesSignature,
   aiCalendarSig,
@@ -126,12 +148,11 @@ import {
   loadAiFileCache,
   prepAiCacheSavePayload,
   buildAiCachePayload,
-  readGameLogStore,
-  pollActiveGames,
   runAiUsageScan,
   saveAiFileCache,
   saveAiFileCacheSync,
 } from "./ai-cache.js";
+import { pollActiveGames, readGameLogStore, stopSteamLogWatcher } from "./game-cache.js";
 import {
   completePomodoroSession,
   ensurePomodoroState,
@@ -175,6 +196,11 @@ import {
 export default class NautilusSpiral extends OB.Plugin {
   get host() {
     if (!this._host) this._host = defaultHost;
+    return this._host;
+  }
+
+  setHost(host) {
+    this._host = host || defaultHost;
     return this._host;
   }
 
@@ -332,7 +358,7 @@ export default class NautilusSpiral extends OB.Plugin {
     }));
 
     this.registerEvent(this.app.workspace.on("file-open", (f) => {
-      if (!isVaultFile(f) || !inJournalDir(f.path, this.settings.folder)) return;
+      if (!isVaultFile(f) || !inJournalDir(f.path, this.settings.folder, this.settings.format)) return;
       const d = OB.moment(this.journalKey(f), this.settings.format, true);
       if (!d.isValid()) return;
       const offset = d.startOf("day").diff(this.today(), "days");
@@ -357,7 +383,7 @@ export default class NautilusSpiral extends OB.Plugin {
 
     const scheduleMinuteRefresh = () => {
       if (this._unloaded) return;
-      this._minuteTimer = window.setTimeout(() => {
+      this._minuteTimer = setHostTimeout(() => {
         if (this._unloaded) return;
         this.refresh();
         scheduleMinuteRefresh();
@@ -378,7 +404,7 @@ export default class NautilusSpiral extends OB.Plugin {
         this.saveSoon();
         await this.activate(true, true);
       }
-      this._startupTimer = window.setTimeout(async () => {
+      this._startupTimer = setHostTimeout(async () => {
         this._startupTimer = null;
         if (this._unloaded) return;
         try {
@@ -392,8 +418,14 @@ export default class NautilusSpiral extends OB.Plugin {
           if (firstOpen || this.settings.revealOnStartup) await this.activate(false, true);
         } catch (e) { console.error("[螺旋日程] 启动页失败", e); }
       }, 600);
+      if (this.settings.trackGames) {
+        this._gameBootTimer = setHostTimeout(() => {
+          this._gameBootTimer = null;
+          if (!this._unloaded) this.pollGames().catch((e) => console.error("[螺旋日程] 游戏追踪", e));
+        }, 2500);
+      }
       if (!hostManagesPluginUpdates(this.app)) {
-        this._updateCheckTimer = window.setTimeout(() => {
+        this._updateCheckTimer = setHostTimeout(() => {
           this._updateCheckTimer = null;
           if (!this._unloaded) this.checkForUpdates({ manual: false }).catch(() => {});
         }, 12000);
@@ -403,350 +435,12 @@ export default class NautilusSpiral extends OB.Plugin {
 
   // ---- Companion Client Summaries ----
 
-  async capacityText() {
-    const cfg = this.settings;
-    const date = this.today();
-    const dayKey = date.format(cfg.format);
-    const file = this.app.vault.getAbstractFileByPath(this.journalPath(date));
-    if (!isVaultFile(file)) return t("modals.no_daily_note_for_today_tpl", { v0: dayKey });
-    const items = parseJournal(await this.app.vault.read(file), cfg);
-    this.withCalendar(items, date);
-    const nowM = OB.moment();
-    const now = normalize(nowM.hours() * 60 + nowM.minutes(), cfg);
-    const bounds = (cfg.dayBounds || {})[dayKey] || {};
-    applyWork(items, cfg, dayKey, now, 0, bounds);
-    const plan = schedule(items, cfg, now, 0, bounds);
-    const C = capacity(items, plan, cfg, now, 0, bounds);
-    const lines = [
-      `${C.tone === "warning" ? "⚠️ " : ""}${capSummary(C)}`,
-      t("plugin.schedulable_events_tpl", {
-        v0: dur(C.available),
-        v1: dur(C.totalAvailable),
-        v2: dur(C.fixed),
-        v3: dur(C.totalFixed),
-      }),
-    ];
-    const next = plan.queue.filter((tk) => tk.segments.length > tk.workedN).sort((a, b) => a.segments[a.workedN][0] - b.segments[b.workedN][0]).slice(0, 5);
-    if (next.length) {
-      lines.push(
-        "",
-        t("plugin.up_next"),
-        ...next.map((tk) => t("plugin.msg_tpl", {
-          v0: tk.doing ? t("spiral.doing") : clock(tk.segments[tk.workedN][0]),
-          v1: tk.label,
-          v2: tk.remaining < tk.dur - 1 ? t("spiral.left_tpl", { v0: dur(tk.remaining) }) : dur(tk.dur),
-        })),
-      );
-    }
-    const over = plan.queue.filter((tk) => tk.overflow);
-    if (over.length) lines.push("", t("plugin.won_t_fit"), ...over.map((tk) => `· ${tk.label}`));
-    if (plan.suspended.length) lines.push("", t("plugin.on_hold") + plan.suspended.map((tk) => tk.label).join(t("modals.list_sep")));
-    const tail = await this.dayTail(dayKey, items);
-    if (tail.length) lines.push("", ...tail);
-    return lines.join("\n");
-  }
-
-  async telegramReport(title = t("ai.nautilus_spiral")) {
-    const cfg = this.settings;
-    const date = this.today();
-    const dayKey = date.format(cfg.format);
-    const H = (s) => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
-    const nowM = OB.moment();
-    const weekdayNames = "日一二三四五六";
-    const head = t("plugin.b_b_tpl", {
-      v0: H(title),
-      v1: date.format(t("plugin.tg_date_fmt")),
-      v2: weekdayNames[date.day()],
-      v3: nowM.format("HH:mm"),
-    });
-    const file = this.app.vault.getAbstractFileByPath(this.journalPath(date));
-    if (!isVaultFile(file)) return t("plugin.no_daily_note_for_today_tpl", { v0: head });
-    const items = parseJournal(await this.app.vault.read(file), cfg);
-    this.withCalendar(items, date);
-    const now = normalize(nowM.hours() * 60 + nowM.minutes(), cfg);
-    const bounds = (cfg.dayBounds || {})[dayKey] || {};
-    applyWork(items, cfg, dayKey, now, 0, bounds);
-    const plan = schedule(items, cfg, now, 0, bounds);
-    const S = bounds.start ?? cfg.dayStart * 60;
-    const E = bounds.end ?? cfg.dayEnd * 60;
-
-    const bar = (p, n = 10) => { const k = Math.round(Math.max(0, Math.min(1, p)) * n); return "▓".repeat(k) + "░".repeat(n - k); };
-    const pct = (p) => `${Math.round(Math.max(0, Math.min(1, p)) * 100)}%`;
-    const clockIcon = (tm) => {
-      const norm = ((tm % 1440) + 1440) % 1440;
-      const h = Math.floor(norm / 60) % 12 || 12;
-      return String.fromCodePoint((norm % 60 >= 30 ? 0x1f55c : 0x1f550) + h - 1);
-    };
-    const L = (tk, n = 36) => {
-      let s = tk.label.replace(/\s*←\s*\[*(\d{4})_(\d{2})_(\d{2})\]*/, " ↩ $2-$3")
-        .replace(/\[\[(?:[^\]|]*\|)?([^\]]+)\]\]/g, "$1").replace(/\[([^\]]+)\]\([^)]*\)/g, "$1");
-      if ([...s].length > n) s = [...s].slice(0, n).join("") + "…";
-      return (tk.prio ? "‼️ " : "") + H(s);
-    };
-    const spent = (tk) => (tk.spentToday || 0) + (tk.spentBefore || 0);
-
-    const lines = [head, "━━━━━━━━━━━━━━━"];
-    const goneFrac = (now - S) / (E - S);
-    lines.push(t("plugin.of_today_gone_tpl", {
-      v0: clock(S),
-      v1: E >= 1440 ? t("modals.next_day_space") : "",
-      v2: clock(E),
-      v3: bar(goneFrac),
-      v4: pct(goneFrac),
-    }));
-    const C = capacity(items, plan, cfg, now, 0, bounds);
-    lines.push(
-      t("plugin.schedulable_b_b_planned_b_tpl", { v0: dur(C.available), v1: dur(C.demand) })
-      + t("plugin.b_b_free_tpl", {
-        v0: C.status.key === "overload" ? "🔴" : C.status.key === "fragmented" ? "🟠" : "🟢",
-        v1: C.status.label,
-        v2: dur(C.status.value),
-        v3: C.left,
-      }),
-    );
-    const tasks = items.filter((i) => i.kind === "task" && !i.container);
-    const done = tasks.filter((i) => i.state === "done");
-    const openN = tasks.filter((i) => i.state === "open").length;
-    const doneFrac = done.length / (done.length + openN || 1);
-    lines.push(t("plugin.done_b_b_open_b_tpl", {
-      v0: done.length,
-      v1: openN,
-      v2: bar(doneFrac),
-      v3: pct(doneFrac),
-    }));
-
-    const doing = plan.queue.filter((tk) => tk.doing);
-    if (doing.length) {
-      lines.push("", t("plugin.b_doing_b"));
-      for (const tk of doing) {
-        const p = tk.progress != null ? tk.progress : spent(tk) / (spent(tk) + tk.remaining || 1);
-        lines.push(
-          `⭐ <b>${L(tk)}</b>`,
-          t("plugin.left_tpl", {
-            v0: bar(p, 8),
-            v1: spent(tk) >= 1 ? t("plugin.tg_done_part_tpl", { v0: dur(spent(tk)) }) : "",
-            v2: dur(tk.remaining),
-          }),
-        );
-      }
-    }
-    const paused = tasks.filter((tk) => tk.state === "open" && tk.paused);
-    if (paused.length) {
-      lines.push(t("plugin.paused_tpl", { v0: paused.map((tk) => L(tk, 16)).join(t("modals.list_sep")) }));
-    }
-
-    const next = plan.queue.filter((tk) => !tk.doing && tk.segments.length > tk.workedN)
-      .sort((a, c) => a.segments[a.workedN][0] - c.segments[c.workedN][0]).slice(0, 5);
-    if (next.length) {
-      lines.push("", t("plugin.b_up_next_b"));
-      for (const tk of next) {
-        const at = tk.segments[tk.workedN][0];
-        const rightDur = tk.remaining < tk.dur - 1 ? t("spiral.left_tpl", { v0: dur(tk.remaining) }) : dur(tk.dur);
-        lines.push(`${clockIcon(at)} <code>${clock(at)}</code> ${L(tk)} · ${rightDur}`);
-      }
-    }
-    const events = items.filter((i) => i.kind === "event" && i.state !== "done" && !i.pinned && i.end > now)
-      .sort((a, c) => a.start - c.start).slice(0, 4);
-    if (events.length) {
-      lines.push("", t("plugin.b_fixed_events_b"));
-      for (const ev of events) lines.push(`${ev.start <= now ? "🔴" : "🔔"} <code>${clockRange(ev.start, ev.end)}</code> ${L(ev)}`);
-    }
-    const over = plan.queue.filter((tk) => tk.overflow);
-    if (over.length) {
-      lines.push("", t("plugin.b_won_t_fit_b_tpl", { v0: over.length }));
-      lines.push(...over.slice(0, 5).map((tk) => `▫️ ${L(tk)}`));
-      if (over.length > 5) lines.push(t("plugin.and_more_tpl", { v0: over.length - 5 }));
-    }
-    if (plan.suspended.length) {
-      lines.push("", t("plugin.parked_tpl", {
-        v0: plan.suspended.length,
-        v1: plan.suspended.slice(0, 4).map((tk) => L(tk, 14)).join(t("modals.list_sep")),
-        v2: plan.suspended.length > 4 ? "…" : "",
-      }));
-    }
-    const recent = done.filter((tk) => tk.stamp != null).sort((a, c) => c.stamp - a.stamp).slice(0, 3);
-    if (recent.length) {
-      lines.push("", t("plugin.just_finished_tpl", { v0: recent.map((tk) => L(tk, 16)).join(t("modals.list_sep")) }));
-    }
-    const tail = (await this.dayTail(dayKey, items)).slice(1);
-    if (tail.length) lines.push("", ...tail.map(H));
-    lines.push("", t("plugin.i_send_now_anytime_to"));
-    return lines.join("\n");
-  }
-
-  async spiralPng(offset = 0, px = 1080) {
-    const hostEl = document.body.createDiv({ cls: "naut-snap" });
-    hostEl.setAttr("style", "position:fixed;left:-10000px;top:0;width:420px;pointer-events:none;");
-    hostEl.createDiv();
-    hostEl.createDiv({ cls: "naut-root" });
-    try {
-      const v = Object.create(SpiralView.prototype);
-      Object.assign(v, { app: this.app, plugin: this, offset, containerEl: hostEl });
-      await v.render();
-      const svg = hostEl.querySelector("svg.naut-svg");
-      if (!svg) return null;
-      const props = ["fill", "stroke", "stroke-width", "stroke-opacity", "stroke-linecap", "stroke-dasharray", "opacity", "font-size", "font-weight", "font-family", "text-anchor", "dominant-baseline"];
-      for (const el of [svg, ...svg.querySelectorAll("*")]) {
-        if (el.tagName === "title") continue;
-        const cs = getComputedStyle(el);
-        el.setAttribute("style", props.map((k) => `${k}:${cs.getPropertyValue(k)}`).join(";"));
-      }
-      svg.querySelectorAll("title").forEach((el) => el.remove());
-      const bg = getComputedStyle(hostEl.children[1]).getPropertyValue("--background-primary").trim() || "#fff";
-      svg.setAttribute("width", px);
-      svg.setAttribute("height", px);
-      svg.setAttribute("xmlns", "http://www.w3.org/2000/svg");
-      const img = new Image();
-      await new Promise((ok, bad) => {
-        img.onload = ok;
-        img.onerror = () => bad(new Error(t("plugin.could_not_draw_the_spiral")));
-        img.src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(new XMLSerializer().serializeToString(svg));
-      });
-      const pad = Math.round(px * 0.04);
-      const canvas = document.createElement("canvas");
-      canvas.width = canvas.height = px + pad * 2;
-      const g = canvas.getContext("2d");
-      g.fillStyle = bg;
-      g.fillRect(0, 0, canvas.width, canvas.height);
-      g.drawImage(img, pad, pad, px, px);
-      const blob = await new Promise((ok) => canvas.toBlob(ok, "image/png"));
-      return new Uint8Array(await blob.arrayBuffer());
-    } finally {
-      hostEl.remove();
-    }
-  }
-
-  async tgSendWithSpiral(token, chatId, text, { html = true } = {}) {
-    const api = (m) => `https://api.telegram.org/bot${token}/${m}`;
-    const plain = html ? text.replace(/<[^>]+>/g, "").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&amp;/g, "&") : text;
-    const fits = [...plain].length <= 1000;
-    let sentPhoto = false;
-    try {
-      const png = await this.spiralPng(0);
-      if (png) {
-        const boundary = "----naut" + Date.now().toString(16);
-        const enc = new TextEncoder();
-        const field = (k, v) => enc.encode(`--${boundary}\r\nContent-Disposition: form-data; name="${k}"\r\n\r\n${v}\r\n`);
-        const parts = [field("chat_id", chatId)];
-        if (fits && text) {
-          parts.push(field("caption", text));
-          if (html) parts.push(field("parse_mode", "HTML"));
-        }
-        parts.push(
-          enc.encode(`--${boundary}\r\nContent-Disposition: form-data; name="photo"; filename="spiral.png"\r\nContent-Type: image/png\r\n\r\n`),
-          png,
-          enc.encode(`\r\n--${boundary}--\r\n`),
-        );
-        const body = new Uint8Array(parts.reduce((n, p) => n + p.length, 0));
-        let o = 0;
-        for (const p of parts) { body.set(p, o); o += p.length; }
-        await OB.requestUrl({
-          url: api("sendPhoto"),
-          method: "POST",
-          contentType: `multipart/form-data; boundary=${boundary}`,
-          body: body.buffer,
-        });
-        sentPhoto = true;
-        if (fits) return true;
-      }
-    } catch (e) {
-      console.error("[nautilus-spiral] 螺旋图发不出去，只发文字", e);
-    }
-    if (!text) return sentPhoto;
-    await OB.requestUrl({
-      url: api("sendMessage"),
-      method: "POST",
-      contentType: "application/json",
-      body: JSON.stringify({ chat_id: chatId, text, ...(html ? { parse_mode: "HTML" } : {}) }),
-    });
-    return true;
-  }
-
-  async dayTail(dayKey, items) {
-    const out = [];
-    const done = items.filter((i) => i.kind === "task" && i.state === "done").length;
-    const open = items.filter((i) => i.kind === "task" && i.state === "open" && !i.container).length;
-    out.push(t("plugin.done_unfinished_tpl", { v0: done, v1: open }));
-    const mf = this.settings.showMain !== false
-      && this.app.vault.getAbstractFileByPath(this.journalPath(OB.moment(dayKey, this.settings.format)));
-    if (isVaultFile(mf)) {
-      const M = mainOf(await this.app.vault.cachedRead(mf));
-      const left = M.tasks.filter((tk) => tk.state !== "done");
-      if (M.total) {
-        const suffix = left.length
-          ? t("plugin.tg_unfinished_part_tpl", { v0: left.map((tk) => tk.label).join(t("modals.list_sep")) })
-          : t("plugin.tg_all_done_part");
-        out.push(t("plugin.mainline_tpl", {
-          v0: M.done,
-          v1: M.total,
-          v2: Math.round((M.done / M.total) * 100),
-          v3: suffix,
-        }));
-      }
-    }
-    if (this.settings.showDayReview !== false) {
-      const isToday = dayKey === this.today().format(this.settings.format);
-      if (items.some((i) => i.kind === "task" && i.worked === undefined)) {
-        const m = OB.moment();
-        applyWork(items, this.settings, dayKey, normalize(m.hours() * 60 + m.minutes(), this.settings), isToday ? 0 : -1, (this.settings.dayBounds || {})[dayKey] || {});
-      }
-      const s = dayReview(items, this.settings, { live: isToday, auto: this.autoKeys(dayKey) }).summary;
-      if (s.comparedCount) {
-        out.push(t("plugin.compared_estimated_actual_off_by_tpl", {
-          v0: s.comparedCount,
-          v1: dur(s.plannedMinutes),
-          v2: dur(s.actualMinutes),
-          v3: signed(s.varianceMinutes),
-        }));
-      }
-    }
-    const ai = this.settings.showAi !== false && aiPick((await this.aiUsage()).days[dayKey], this.settings);
-    if (ai) {
-      out.push(t("plugin.agents_agent_hours_output_tok_tpl", {
-        v0: dur(ai.wall),
-        v1: dur(ai.agent),
-        v2: fmtTok(ai.out),
-      }));
-    }
-    const games = Boolean(this.settings.trackGames) && (await this.gameLog()).days[dayKey];
-    if (games && games.length) out.push(t("plugin.game_tpl", { v0: dur(unionMin(games)) }));
-    return out;
-  }
-
-  async markDay(kind, ms = Date.now()) {
-    const cfg = this.settings;
-    const S = cfg.dayStart * 60;
-    const d = new Date(ms);
-    if (kind === "wake") {
-      const dayKey = fmtDate(d, cfg.format);
-      const wakeMin = Math.max(0, Math.round((d.getHours() * 60 + d.getMinutes()) / 5) * 5);
-      await this.setBounds(dayKey, "start", wakeMin);
-      const pe = ((cfg.dayBounds || {})[fmtDate(new Date(ms - 864e5), cfg.format)] || {}).end;
-      const slept = pe != null ? d.getHours() * 60 + d.getMinutes() + 1440 - pe : null;
-      const sleepLine = slept != null && slept >= 60 && slept <= 20 * 60
-        ? t("plugin.slept_up_of_sleep_tpl", {
-          v0: clock(pe),
-          v1: clock(d.getHours() * 60 + d.getMinutes()),
-          v2: dur(slept),
-          v3: slept < 6 * 60 ? t("plugin.sleep_short") : slept >= 8 * 60 ? t("plugin.sleep_good") : "",
-        })
-        : "";
-      return t("plugin.started_at_tpl", { v0: clock(wakeMin), v1: sleepLine }) + (await this.capacityText());
-    }
-    const { key: dayKey, t: raw } = aiDay(ms, cfg);
-    const work = (cfg.workLog || {})[dayKey] || {};
-    for (const segs of Object.values(work)) for (const seg of segs) if (seg[1] == null) seg[1] = Math.max(seg[0], Math.round(raw));
-    const startBound = ((cfg.dayBounds || {})[dayKey] || {}).start ?? S;
-    const endMin = Math.min(36 * 60, Math.max(startBound + 30, Math.round(raw / 5) * 5));
-    await this.setBounds(dayKey, "end", endMin);
-    const file = this.app.vault.getAbstractFileByPath(joinFolder(cfg.folder, `${dayKey}.md`));
-    const items = isVaultFile(file) ? parseJournal(await this.app.vault.read(file), cfg) : [];
-    const b = cfg.dayBounds[dayKey] || {};
-    return [
-      t("plugin.done_for_the_day_at_tpl", { v0: clockDay(endMin), v1: clockDay(b.start ?? S), v2: clockDay(endMin) }),
-      ...(await this.dayTail(dayKey, items)),
-    ].join("\n");
-  }
+  async capacityText() { return buildCapacityText(this); }
+  async telegramReport(title = t("ai.nautilus_spiral")) { return buildTelegramReport(this, title); }
+  async spiralPng(offset = 0, px = 1080) { return renderSpiralPng(this, offset, px); }
+  async tgSendWithSpiral(token, chatId, text, opts = { html: true }) { return sendTelegramWithSpiral(this, token, chatId, text, opts); }
+  async dayTail(dayKey, items) { return buildDayTail(this, dayKey, items); }
+  async markDay(kind, ms = Date.now()) { return markDayBoundary(this, kind, ms); }
 
   // ---- Actions & Quick Panel ----
 
@@ -948,132 +642,10 @@ export default class NautilusSpiral extends OB.Plugin {
     return c;
   }
 
-  parsedSpiralJournal(path, content, cfg = this.settings) {
-    const cache = (this.spiralJournalCache ||= new Map());
-    const sig = JSON.stringify([cfg.dayStart, cfg.dayEnd, cfg.dayCutoff, cfg.defaultDur, cfg.priorityMarkers, cfg.showMain !== false]);
-    const entry = cache.get(path);
-    if (entry?.content === content && entry.sig === sig) return entry;
-    const items = parseJournal(content, cfg);
-    const M = mainOf(cfg.showMain !== false ? content : "");
-    markMain(items, M);
-    const parsed = { content, sig, items, M };
-    cache.delete(path);
-    cache.set(path, parsed);
-    if (cache.size > 8) cache.delete(cache.keys().next().value);
-    return parsed;
-  }
-
-  prepareSpiralDay(file, date, { content, mirrorMap, dayKey, realNow, realRel, now, dayRel, bounds, playing = false }) {
-    const cfg = this.settings;
-    const parsed = this.parsedSpiralJournal(file.path, content, cfg);
-    const items = parsed.items.map((item) => {
-      const mirror = mirrorMap.get(item.line);
-      return mirror ? { ...item, mirror } : { ...item };
-    });
-    const cal = this.withCalendar(items, date);
-    const done = cfg.doneTimes[dayKey] || {};
-    const orphans = applyWork(items, cfg, dayKey, realNow, realRel, bounds);
-
-    for (const tk of items) {
-      if (tk.kind === "task" && tk.state === "done") {
-        const at = tk.doneAt ?? tk.stamp ?? done[tk.label];
-        const spent = tk.spentToday + tk.spentBefore;
-        if (!tk.explicitDur && !tk.actual && spent >= 1) tk.dur = Math.round(spent);
-        const workedEnd = tk.worked.length ? tk.worked.at(-1)[1] : null;
-        const staleDoneAt = Boolean(!tk.actual && tk.worked.length && at != null && at <= tk.worked[0][0]);
-        tk.doneAt = (!staleDoneAt ? at : null) ?? workedEnd ?? at ?? null;
-        if (tk.actual && tk.worked.length) {
-          const all = [...tk.worked, tk.actual].sort((a, b) => a[0] - b[0]);
-          tk.segments = [];
-          for (const [a, b] of all) {
-            const last = tk.segments.at(-1);
-            if (last && a <= last[1]) last[1] = Math.max(last[1], b);
-            else tk.segments.push([a, b]);
-          }
-          tk.dur = Math.round(unionMin(tk.segments) + tk.spentBefore);
-        } else {
-          tk.segments = tk.actual ? [tk.actual] : tk.worked.length ? tk.worked : at != null ? [[Math.max(0, at - tk.dur), at]] : [];
-        }
-        if (playing) tk._fullSegments = (tk.segments || []).map(([a, b]) => [a, b]);
-      } else if (playing && tk.worked) {
-        tk._fullWorked = tk.worked.map(([a, b]) => [a, b]);
-      }
-    }
-    if (playing) {
-      for (const o of orphans) o._fullSegs = o.segs.map(([a, b]) => [a, b]);
-      for (const tk of items) if (tk._fullWorked) {
-        tk.worked = tk._fullWorked.map(([a, b]) => [a, Math.min(b, now)]).filter(([a, b]) => b > a);
-        tk.spentToday = tk.worked.reduce((k, [a, b]) => k + b - a, 0);
-      }
-      for (const o of orphans) if (o._fullSegs) o.segs = o._fullSegs.map(([a, b]) => [a, Math.min(b, now)]).filter(([a, b]) => b > a);
-    }
-    const plan = schedule(items, cfg, now, dayRel, bounds);
-    return { items, M: parsed.M, cal, orphans, plan };
-  }
-
-  async resolveJournalMirrors(content, sourcePath = "") {
-    const lines = splitLines(content);
-    const resolvedByLine = new Map();
-    let inCode = false;
-    const embeds = [];
-    for (let i = 0; i < lines.length; i++) {
-      if (/^\s*```/.test(lines[i])) { inCode = !inCode; continue; }
-      if (inCode) continue;
-      const m = parseMirrorEmbed(lines[i]);
-      if (m) embeds.push([i, lines[i], m]);
-    }
-    if (!embeds.length) return { content: String(content || ""), mirrorMap: new Map(), sig: "" };
-    const deck = this.agentDeck();
-    const textCache = new Map();
-    for (const [idx, raw, m] of embeds) {
-      let rec = null;
-      if (deck && typeof deck.resolveMirrorLine === "function") {
-        try { rec = await deck.resolveMirrorLine(raw, sourcePath); } catch { rec = null; }
-      }
-      if (!rec) {
-        const dest = this.app?.metadataCache?.getFirstLinkpathDest?.(m.target, sourcePath || "");
-        if (isVaultFile(dest) || dest?.path) {
-          try {
-            let txt = textCache.get(dest.path);
-            if (txt === undefined) {
-              txt = typeof this.readLiveContent === "function" ? await this.readLiveContent(dest) : await this.app.vault.cachedRead(dest);
-              textCache.set(dest.path, txt);
-            }
-            const srcLines = splitLines(txt);
-            const idRe = new RegExp(`\\^${m.blockId.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\s*$`);
-            let srcCode = false;
-            const found = srcLines.findIndex((l) => {
-              if (/^\s*```/.test(l)) { srcCode = !srcCode; return false; }
-              return !srcCode && idRe.test(l.trimEnd());
-            });
-            if (found >= 0) rec = { path: dest.path, line: found, blockId: m.blockId, rawLine: srcLines[found] };
-          } catch { /* unreadable mirror target */ }
-        }
-      }
-      if (rec) resolvedByLine.set(idx, rec);
-    }
-    if (!resolvedByLine.size) return { content: String(content || ""), mirrorMap: new Map(), sig: "" };
-    const applied = applyMirrorLines(content, resolvedByLine);
-    if (!this._mirrorSources) this._mirrorSources = new Set();
-    for (const mr of applied.mirrorMap.values()) {
-      if (mr?.path) this._mirrorSources.add(mr.path);
-    }
-    const sig = [...applied.mirrorMap.entries()]
-      .sort((a, b) => a[0] - b[0])
-      .map(([ln, mr]) => `${ln}:${mr.path}:${mr.line}:${fastHash(mr.rawLine || "")}`)
-      .join("|");
-    return { content: applied.content, mirrorMap: applied.mirrorMap, sig };
-  }
-
-  openItem(file, item, leaf) {
-    if (item.cal && item.cal.url) this.host.openExternalUrl(item.cal.url);
-    else if (item.cal && this.host.isMacDesktop()) this.host.openAppleCalendarApp();
-    else if (item?.mirror?.path) {
-      const mf = this.app.vault.getAbstractFileByPath(item.mirror.path);
-      if (isVaultFile(mf)) return this.openLine(mf, item.mirror.line, leaf);
-      return this.openLine(file, item.line, leaf);
-    } else return this.openLine(file, item.line, leaf);
-  }
+  parsedSpiralJournal(path, content, cfg = this.settings) { return getParsedSpiralJournal(this, path, content, cfg); }
+  prepareSpiralDay(file, date, opts) { return prepareSpiralDayData(this, file, date, opts); }
+  async resolveJournalMirrors(content, sourcePath = "") { return resolveJournalMirrorLines(this, content, sourcePath); }
+  openItem(file, item, leaf) { return openSpiralItem(this, file, item, leaf); }
 
   // ---- DOING Limits & Notifications ----
 
@@ -1093,17 +665,11 @@ export default class NautilusSpiral extends OB.Plugin {
     const lines = splitLines(content);
     const auto = this.autoKeys(this.journalKey(file));
     const items = parseJournal(content, cfg);
-    const doing = items.filter((i) => i.kind === "task" && i.state === "open" && i.doing && !auto.has(workKey(i.label)));
-    const born = doing.filter((i) => !prev.get(i.label)?.doing && !prev.get(i.label)?.agentKw);
+    const work = (cfg.workLog || {})[file.basename] || {};
+    const { born, victims } = selectDoingOverflowVictims({ items, lines, prev, work, cfg, auto });
     if (!born.length) return;
     for (const tk of born) this.touch(workKey(tk.label));
     this.goalCheck(file, content);
-    const ai = this.aiWork(lines, items, auto);
-    const mine = doing.filter((tk) => !ai(tk));
-    if (!(cfg.doingLimit > 0) || mine.length <= cfg.doingLimit) return;
-    const work = (cfg.workLog || {})[file.basename] || {};
-    const since = (tk) => (work[workKey(tk.label)] || []).find((x) => x[1] == null)?.[0] ?? tk.startedAt ?? 1e6 + tk.line;
-    const victims = mine.filter((tk) => !born.includes(tk)).sort((a, b) => since(a) - since(b)).slice(0, mine.length - cfg.doingLimit);
     if (!victims.length) return;
     await this.pause(file, victims);
 
@@ -1130,12 +696,7 @@ export default class NautilusSpiral extends OB.Plugin {
     );
   }
 
-  aiWork(lines, items, auto) {
-    const root = (n) => { while (n > 0 && /^(\s|$)/.test(lines[n])) n--; return n; };
-    const roots = new Set(items.filter((tk) => tk.kind === "task" && tk.state === "open"
-      && (auto.has(workKey(tk.label)) || linkUnder(lines, tk.line) || tk.agentKw || /\((claude|codex|workbuddy|dsh|antigravity):[0-9a-f]{6,36}\)/i.test(lines[tk.line]))).map((tk) => root(tk.line)));
-    return (tk) => roots.has(root(tk.line));
-  }
+  aiWork(lines, items, auto) { return isAiSubtreeTask(lines, items, auto); }
 
   async pause(file, tasks) {
     const keys = tasks.map((tk) => workKey(tk.label));
@@ -1149,20 +710,9 @@ export default class NautilusSpiral extends OB.Plugin {
     const text = await this.app.vault.cachedRead(file);
     const lines = splitLines(text);
     const touch = (cfg.doingTouch ||= {});
-    const now = Date.now(), seen = new Set(), stale = [];
-    let changed = false;
     const auto = this.autoKeys(this.journalKey(file));
-    for (const tk of parseJournal(text, cfg)) {
-      if (tk.kind !== "task" || tk.state !== "open" || !tk.doing || auto.has(workKey(tk.label))) continue;
-      const k = workKey(tk.label), sig = subtree(lines, tk.line);
-      seen.add(k);
-      if (!touch[k] || touch[k].sig !== sig) {
-        touch[k] = { sig, at: touch[k] && touch[k].sig == null ? touch[k].at : now };
-        changed = true;
-      }
-      if (cfg.staleHours > 0 && now - touch[k].at > cfg.staleHours * 3600e3) stale.push(tk);
-    }
-    for (const k of Object.keys(touch)) if (!seen.has(k)) { delete touch[k]; changed = true; }
+    const items = parseJournal(text, cfg);
+    const { stale, changed } = reconcileStaleDoingTasks({ items, lines, touch, cfg, auto });
     if (changed) this.saveSoon();
     if (!stale.length) return;
     await this.pause(file, stale);
@@ -1197,196 +747,26 @@ export default class NautilusSpiral extends OB.Plugin {
     );
   }
 
-  async toDiscord(text) {
-    const webhook = String(this.secret("discord-webhook") || "").trim();
-    if (isValidDiscordWebhook(webhook)) {
-      try {
-        const r = await OB.requestUrl({
-          url: webhook,
-          method: "POST",
-          contentType: "application/json",
-          body: JSON.stringify({ username: t("ai.nautilus_spiral"), content: String(text || "").slice(0, 1950) }),
-          throw: false,
-        });
-        if (r.status >= 200 && r.status < 300) return true;
-        console.error("[螺旋日程] Discord Webhook 发送失败", r.status);
-        return false;
-      } catch (e) {
-        console.error("[螺旋日程] Discord Webhook 发送失败", e);
-        return false;
-      }
-    }
-    const localFallback = getHooks().discordFallbackSender;
-    if (localFallback) return localFallback(this, text);
-    return false;
-  }
-
-  notify(title, body, file, line, actions = {}) {
-    (this._nq ||= []).push({ title, body, file, line, actions });
-    window.clearTimeout(this._nqTimer);
-    this._nqTimer = window.setTimeout(() => this.flushNotify(), 4000);
-  }
-
-  flushNotify() {
-    const q = this._nq || [];
-    this._nq = [];
-    const groups = new Map();
-    for (const x of q) (groups.get(x.title) || groups.set(x.title, []).get(x.title)).push(x);
-    for (const [title, list] of groups) {
-      const body = [...new Set(list.map((x) => x.body))].join("\n");
-      const actions = Object.assign({}, ...list.map((x) => x.actions));
-      const keys = Object.keys(actions);
-      const { file, line } = list[0];
-      this.toDiscord(`**${title}**\n${body}`).then(async (sent) => {
-        if (sent && !keys.length) return;
-        const askHook = getHooks().interactiveNotifyPrompter;
-        if (keys.length && askHook) {
-          const r = await askHook(this, title, body, keys, 600);
-          if (r && actions[r]) return actions[r]();
-          if (r === "__click__" && file) {
-            if (this.app?.isDesktopHost) window?.focus?.();
-            else this.host.activateObsidianApp();
-            this.openLine(file, line ?? 0);
-            return;
-          }
-          if (r != null) return;
-        }
-        this.local(title, body, file, line, actions);
-      });
-    }
-  }
-
-  ding() {
-    return Boolean(this.host.playSystemSound(this.settings.notifySound ?? "Pop"));
-  }
-
-  local(title, body, file, line, actions = {}) {
-    const playedSound = this.ding();
-    const wantSilent = playedSound || !String(this.settings.notifySound ?? "Pop").trim();
-    let notified = false;
-    try {
-      const n = new Notification(title, { body: body.replace(/\*\*/g, ""), silent: wantSilent });
-      if (file) n.onclick = () => { window.focus(); this.openLine(file, line ?? 0); };
-      notified = true;
-    } catch { /* Notification unavailable */ }
-    const actionKeys = Object.keys(actions || {});
-    if (actionKeys.length && typeof document !== "undefined" && typeof document.createDocumentFragment === "function") {
-      const frag = document.createDocumentFragment();
-      const wrap = frag.appendChild(document.createElement("div"));
-      wrap.className = "naut-notice-actions";
-      const head = wrap.appendChild(document.createElement("div"));
-      head.style.fontWeight = "600";
-      head.textContent = title;
-      if (body) {
-        const desc = wrap.appendChild(document.createElement("div"));
-        desc.textContent = body.replace(/\*\*/g, "");
-      }
-      const row = wrap.appendChild(document.createElement("div"));
-      row.style.marginTop = "6px";
-      row.style.display = "flex";
-      row.style.gap = "6px";
-      const notice = new OB.Notice(frag, 15000);
-      for (const k of actionKeys) {
-        const btn = row.appendChild(document.createElement("button"));
-        btn.textContent = k;
-        btn.onclick = async () => { try { await actions[k](); } finally { notice.hide?.(); } };
-      }
-      return;
-    }
-    if (!notified) new OB.Notice(`${title}\n${body}`, 8000);
-  }
-
-  say(title, body, file, line) {
-    this.toDiscord(`**${title}**\n${body}`).then((sent) => {
-      if (!sent) this.local(title, body, file, line);
-    });
-  }
+  async toDiscord(text) { return sendDiscordNotification(this, text); }
+  notify(title, body, file, line, actions = {}) { return queueNotification(this, title, body, file, line, actions); }
+  flushNotify() { return flushNotifications(this); }
+  ding() { return playNotificationSound(this); }
+  local(title, body, file, line, actions = {}) { return showLocalNotification(this, title, body, file, line, actions); }
+  say(title, body, file, line) { return sayNotification(this, title, body, file, line); }
 
   // ---- Serialized Journal Read/Write ----
 
-  async readLiveContent(file) {
-    const view = this.journalView(file);
-    return view ? view.editor.getValue() : this.app.vault.cachedRead(file);
-  }
-
-  async editFile(file, fn) {
-    return this.journalQueue.enqueue(file, async () => {
-      const view = this.journalView(file);
-      if (view) {
-        const ed = view.editor;
-        const beforeText = ed.getValue();
-        const before = splitLines(beforeText);
-        const lines = [...before];
-        const n = fn(lines);
-        if (!n) return 0;
-        if (lines.length === before.length) {
-          const changes = [];
-          lines.forEach((l, i) => {
-            if (l !== before[i]) changes.push({ from: { line: i, ch: 0 }, to: { line: i, ch: before[i].length }, text: l });
-          });
-          if (changes.length) ed.transaction({ changes });
-        } else {
-          const ch = diffLines(beforeText, lines.join("\n"));
-          if (ch) ed.transaction({ changes: [ch] });
-        }
-        return n;
-      }
-      let n = 0;
-      await this.app.vault.process(file, (text) => {
-        const eol = text.includes("\r\n") ? "\r\n" : "\n";
-        const lines = splitLines(text);
-        n = fn(lines);
-        return n ? lines.join(eol) : text;
-      });
-      return n;
-    }, { tag: "edit-file" });
-  }
-
-  async editTasks(path, keys, fn, hint) {
-    const file = this.app.vault.getAbstractFileByPath(path);
-    if (!isVaultFile(file)) return 0;
-    return this.editFile(file, (lines) => {
-      const open = parseJournal(lines.join("\n"), this.settings).filter((i) => i.kind === "task" && i.state === "open");
-      let n = 0;
-      for (const k of keys) {
-        const hits = open.filter((i) => workKey(i.label) === k).map((i) => i.line);
-        const at = hits.includes(hint) ? hint : hits[0];
-        if (at == null) continue;
-        const next = fn(lines[at]);
-        if (next !== lines[at]) { lines[at] = next; n++; }
-      }
-      return n;
-    });
-  }
-
-  async setBounds(dayKey, kind, tm) {
-    const all = (this.settings.dayBounds ||= {});
-    const b = (all[dayKey] ||= {});
-    if (tm == null) delete b[kind];
-    else b[kind] = tm;
-    if (!Object.keys(b).length) delete all[dayKey];
-    await this.saveData(this.settings);
-    this.refresh();
-  }
-
-  async applySchedule(next, label = "") {
-    const s = this.settings;
-    const cutoffChanged = Number(s.dayCutoff ?? 4) !== Number(next.dayCutoff ?? 4);
-    s.dayStart = next.dayStart;
-    s.dayEnd = next.dayEnd;
-    s.dayCutoff = next.dayCutoff;
-    this.pastDayCache?.clear();
-    await this.saveData(s);
-    if (cutoffChanged) this.app.workspace.trigger("nautilus-spiral:day-cutoff-changed");
-    this.refresh();
-    this.refreshCapacity();
-    if (label) new OB.Notice(t("plugin.schedule_switched_tpl", { v0: label }));
-  }
+  async readLiveContent(file) { return readLiveJournalContent(this, file); }
+  async editFile(file, fn) { return editJournalFile(this, file, fn); }
+  async editTasks(path, keys, fn, hint) { return editJournalTasks(this, path, keys, fn, hint); }
+  async setBounds(dayKey, kind, tm) { return setDayBounds(this, dayKey, kind, tm); }
+  async applySchedule(next, label = "") { return applyDaySchedule(this, next, label); }
 
   // ---- AI Cache & Game Log ----
 
   async gameLog() { return readGameLogStore(this); }
-  async pollGames() { return pollActiveGames(this); }
+  async pollGames(opts) { return pollActiveGames(this, opts); }
+  stopGameWatcher() { stopSteamLogWatcher(this); }
   localCacheDir() { return this.host.appCacheDir(); }
   aiCachePath() { const d = this.localCacheDir(); return d ? this.host.pathJoin(d, "ai-files-v1.json.gz") : ""; }
   aiCalendar(cfg = this.settings) { return aiCalendarSig(cfg); }
@@ -1419,7 +799,7 @@ export default class NautilusSpiral extends OB.Plugin {
     this.registerInterval(window.setInterval(() => this.refreshCapacity(), 60 * 1000));
     this.app.workspace.onLayoutReady(() => {
       this.refreshCapacity({ deferWidget: true });
-      this._widgetBootT = window.setTimeout(() => {
+      this._widgetBootT = setHostTimeout(() => {
         this._widgetBootT = null;
         this.widgetTick().catch((e) => console.error("[螺旋日程] 小组件", e));
       }, 1500);
@@ -1645,15 +1025,21 @@ export default class NautilusSpiral extends OB.Plugin {
 
   // ---- Clock Write-back ----
 
-  queueClock(file, keys) {
+  queueClock(file, keys, hints = null) {
     this._clockKeys = new Set([...(this._clockKeys || []), ...keys]);
-    window.clearTimeout(this._clockTimer);
-    this._clockTimer = window.setTimeout(() => this.flushClock(file).catch((e) => console.error("[螺旋日程] 写回实际时段失败", e)), 1500);
+    if (hints && typeof hints === "object") {
+      this._clockHints = { ...(this._clockHints || {}), ...hints };
+    }
+    clearHostTimeout(this._clockTimer);
+    this._clockTimer = setHostTimeout(() => this.flushClock(file).catch((e) => console.error("[螺旋日程] 写回实际时段失败", e)), 1500);
   }
 
   async flushClock(file, tries = 0) {
     const keys = [...(this._clockKeys || [])];
+    const hints = this._clockHints || {};
     if (!keys.length) return;
+    this._clockKeys = new Set();
+    this._clockHints = {};
     const wrote = await this.journalQueue.enqueue(file, async () => {
       const dayKey = this.journalKey(file) || file.basename;
       const work = (this.settings.workLog || {})[dayKey] || {};
@@ -1661,14 +1047,21 @@ export default class NautilusSpiral extends OB.Plugin {
       const base = await this.readJournal(file);
       let text = base;
       for (const k of keys) {
-        const segs = auto.has(k) ? [] : (work[k] || []).filter((s) => s[1] != null);
-        if (segs.length) text = this.autoClock(text, k, segs);
+        const segs = isAutoKey(k, auto) ? [] : (work[k] || []).filter((s) => s[1] != null);
+        if (segs.length) text = this.autoClock(text, k, segs, hints[k] || {});
       }
       return this._writeJournalUnlocked(file, base, text);
     }, { tag: "flush-clock" });
 
-    if (wrote) this._clockKeys = new Set();
-    else if (tries < 3) this._clockTimer = window.setTimeout(() => this.flushClock(file, tries + 1).catch(() => {}), 2000);
+    if (!wrote) {
+      const pendingKeys = this._clockKeys || (this._clockKeys = new Set());
+      for (const k of keys) pendingKeys.add(k);
+      const pendingHints = this._clockHints || (this._clockHints = {});
+      for (const [k, v] of Object.entries(hints)) {
+        if (!(k in pendingHints)) pendingHints[k] = v;
+      }
+      if (tries < 3) this._clockTimer = setHostTimeout(() => this.flushClock(file, tries + 1).catch(() => {}), 2000);
+    }
   }
 
   // ---- Agent Deck Integration ----
@@ -1687,92 +1080,13 @@ export default class NautilusSpiral extends OB.Plugin {
     return this.agentDeckBridge.getJournalBindings(dayKey, filePath, this.settings.format);
   }
 
-  journalView(file) {
-    if (!this.app?.workspace?.iterateAllLeaves) return null;
-    let view = null;
-    this.app.workspace.iterateAllLeaves((l) => {
-      if (!view && isMarkdownView(l.view) && l.view.file?.path === file.path && l.view.getMode() === "source") view = l.view;
-    });
-    return view;
-  }
+  journalView(file) { return findJournalSourceView(this, file); }
+  async readJournal(file) { return readJournalContent(this, file); }
+  async _writeJournalUnlocked(file, base, next) { return writeJournalUnlocked(this, file, base, next); }
+  async writeJournal(file, base, next) { return writeJournalContent(this, file, base, next); }
 
-  async readJournal(file) {
-    const v = this.journalView(file);
-    return v ? v.editor.getValue() : this.app.vault.read(file);
-  }
-
-  async _writeJournalUnlocked(file, base, next) {
-    if (base === next) return true;
-    const v = this.journalView(file);
-    if (v) {
-      if (v.editor.getValue() !== base) return false;
-      const ch = diffLines(base, next);
-      if (ch) v.editor.transaction({ changes: [ch] });
-      return true;
-    }
-    let ok = false;
-    await this.app.vault.process(file, (cur) => {
-      ok = cur === base;
-      return ok ? next : cur;
-    });
-    return ok;
-  }
-
-  async writeJournal(file, base, next) {
-    if (base === next) return true;
-    return this.journalQueue.enqueue(file, () => this._writeJournalUnlocked(file, base, next), { tag: "write-journal" });
-  }
-
-  autoClock(text, key, segs) {
-    let merged = unionSegs(segs || []);
-    const hits = parseJournal(text, this.settings).filter((i) => i.kind === "task" && workKey(i.label) === key);
-    const it = hits.find((i) => i.state === "open") || hits[0];
-    if (!it || !merged.length) return text;
-    const eol = String(text || "").includes("\r\n") ? "\r\n" : "\n";
-    const lines = splitLines(text);
-    const at = it.line;
-    const base = /^\s*/.exec(lines[at])[0].replace(/\t/g, "    ").length;
-    const isAgentClockLine = (raw) => {
-      if (!/^\s*[-*+]\s+⏱/.test(raw)) return false;
-      if (/<!--\s*ad-clock:[a-f0-9]+\s*-->/.test(raw)) return true;
-      const parsed = parseClock(raw.replace(/^\s*[-*+]\s+/, ""), this.settings);
-      return Boolean(parsed?.isAgent);
-    };
-    for (let i = at + 1; i < lines.length; i++) {
-      if (lines[i].trim() && /^\s*/.exec(lines[i])[0].replace(/\t/g, "    ").length <= base) break;
-      if (!/^\s*[-*+]\s+⏱/.test(lines[i]) || isAgentClockLine(lines[i])) continue;
-      const mc = parseClock(lines[i].replace(/^\s*[-*+]\s+/, ""), this.settings);
-      if (mc && !mc.partial && !/←\s*\S+\s*$/.test(it.label)) {
-        const extra = (mc.segs || []).filter(([ea, eb]) => merged.every(([a, b]) => eb <= a || ea >= b));
-        if (extra.length) merged = unionSegs([...merged, ...extra]);
-      }
-      break;
-    }
-    const shown = [];
-    for (const [a, b] of merged) {
-      const last = shown[shown.length - 1];
-      if (last && a - last[1] <= 10) last[1] = Math.max(last[1], b);
-      else shown.push([a, b]);
-    }
-    const total = Math.round(merged.reduce((n, [a, b]) => n + b - a, 0));
-    const indent = /^\s*/.exec(lines[at])[0] + "\t";
-    const line = t("plugin.total_tpl", {
-      v0: indent,
-      v1: shown.length > 8 ? "… " : "",
-      v2: shown.slice(-8).map(([a, b]) => `${clock(a)}–${clock(b)}`).join(isZh() ? "、" : ", "),
-      v3: durTag(total),
-    });
-    for (let i = at + 1; i < lines.length; i++) {
-      if (lines[i].trim() && /^\s*/.exec(lines[i])[0].replace(/\t/g, "    ").length <= base) break;
-      if (/^\s*[-*+]\s+⏱/.test(lines[i])) {
-        if (isAgentClockLine(lines[i])) continue;
-        if (lines[i] === line) return text;
-        lines[i] = line;
-        return lines.join(eol);
-      }
-    }
-    lines.splice(at + 1, 0, line);
-    return lines.join(eol);
+  autoClock(text, key, segs, opts = {}) {
+    return upsertAutoClockLine(text, key, segs, this.settings, opts);
   }
 
   // ---- Views, Embeds, Journal Policy & Startup ----
@@ -1782,170 +1096,25 @@ export default class NautilusSpiral extends OB.Plugin {
   }
 
   spiralEmbedDate(file) {
-    if (!isVaultFile(file) || file.extension !== "md" || !inJournalDir(file.path, this.settings.folder)) return null;
+    if (!isVaultFile(file) || file.extension !== "md" || !inJournalDir(file.path, this.settings.folder, this.settings.format)) return null;
     const date = OB.moment(this.journalKey(file), this.settings.format, true);
     return date.isValid() ? date.startOf("day") : null;
   }
 
   registerSpiralEmbeds() { registerSpiralEmbedsPlugin(this); }
   journalDayCutoff() { return journalDayCutoff(this.settings); }
-
-  today() {
-    const m = OB.moment();
-    const cutoff = this.journalDayCutoff();
-    if (m.hours() * 60 + m.minutes() < cutoff * 60) m.subtract(1, "day");
-    return m.startOf("day");
-  }
-
-  journalPath(m) {
-    return joinFolder(this.settings.folder, `${m.format(this.settings.format)}.md`);
-  }
-
-  journalKey(file) {
-    const prefix = this.settings.folder ? this.settings.folder + "/" : "";
-    return file.path?.startsWith(prefix) ? file.path.slice(prefix.length, -3) : "";
-  }
-
-  journalDetect() {
-    const cfg = this.settings;
-    if (cfg.journalAuto === false) return { folder: cfg.folder, format: cfg.format, from: t("journal.set_manually") };
-    const det = detectJournal(this.app, cfg);
-    if (det.folder !== cfg.folder || det.format !== cfg.format) {
-      cfg.folder = det.folder;
-      cfg.format = det.format;
-      this.saveSoon();
-    }
-    return det;
-  }
-
-  journalSeed(d) {
-    return getHooks().journalSeedProvider?.(d) ?? `---\ndate: ${d.format("YYYY-MM-DD")}\n---\n`;
-  }
-
-  getOwnJournalPolicy() {
-    return normalizeSpiralJournalPolicy(this.settings.journalPolicy, {
-      legacyAutoCreate: this.settings.autoCreateJournal !== false,
-    });
-  }
-
-  getJournalPolicy() {
-    const own = this.getOwnJournalPolicy();
-    const deck = typeof this.agentDeck === "function" ? this.agentDeck() : null;
-    const peerRaw = typeof deck?.getOwnJournalPolicy === "function" ? deck.getOwnJournalPolicy() : null;
-    if (!peerRaw) return own;
-    const peer = normalizeSpiralJournalPolicy(peerRaw);
-    const peerWins = (peer.configured && !own.configured)
-      || (peer.updatedAt > own.updatedAt && (peer.configured || !own.configured));
-    if (peerWins && !isSameJournalPolicy(own, peer)) {
-      this.settings.journalPolicy = { ...peer };
-      this.settings.autoCreateJournal = peer.mode === "auto";
-      if (this.saveSoon) this.saveSoon();
-      else this.saveData?.(this.settings)?.catch?.(() => {});
-      return peer;
-    }
-    return peerWins ? peer : own;
-  }
-
-  async applySharedJournalPolicy(policy, { from = "" } = {}) {
-    if (from === "nautilus-spiral" || !policy) return;
-    const incoming = normalizeSpiralJournalPolicy(policy);
-    const own = this.getOwnJournalPolicy();
-    if (own.configured && incoming.updatedAt > 0 && own.updatedAt > incoming.updatedAt) return;
-    if (isSameJournalPolicy(own, incoming)) return;
-    this.settings.journalPolicy = { ...incoming };
-    this.settings.autoCreateJournal = incoming.mode === "auto";
-    await this.saveData?.(this.settings);
-    if (this.app.setting?.activeTab === this.settingTab && this.settingTab?.containerEl?.isConnected) {
-      this.settingTab.display();
-    }
-  }
-
-  async updateJournalPolicy(patch = {}) {
-    const cur = this.getJournalPolicy();
-    const next = normalizeSpiralJournalPolicy({
-      ...SPIRAL_DEFAULT_JOURNAL_POLICY,
-      ...cur,
-      ...patch,
-      configured: patch.configured ?? true,
-      updatedAt: Number(patch.updatedAt) || Date.now(),
-    });
-    this.settings.journalPolicy = { ...next };
-    this.settings.autoCreateJournal = next.mode === "auto";
-    await this.saveData?.(this.settings);
-    const deck = typeof this.agentDeck === "function" ? this.agentDeck() : null;
-    try { await deck?.applySharedJournalPolicy?.(next, { from: "nautilus-spiral" }); } catch { /* ignore */ }
-    try { this.app?.workspace?.trigger?.("shared:journal-policy-changed", { from: "nautilus-spiral", policy: next }); } catch { /* ignore */ }
-    return next;
-  }
-
-  async promptJournalPolicyIfNeeded({ day = "", targetPath = "", manualTrigger = false } = {}) {
-    const policy = this.getJournalPolicy();
-    if (policy.configured && !manualTrigger) return { saved: true, policy };
-    const dayStr = day || (typeof this.today()?.format === "function" ? this.today().format("YYYY-MM-DD") : fmtDate(this.today(), "YYYY-MM-DD"));
-    const pathStr = targetPath || this.journalPath(this.today());
-    const deck = typeof this.agentDeck === "function" ? this.agentDeck() : null;
-    if (typeof deck?.promptJournalPolicyIfNeeded === "function") {
-      return deck.promptJournalPolicyIfNeeded({
-        day: dayStr,
-        targetPath: pathStr,
-        caller: "nautilus-spiral",
-        manualTrigger,
-      });
-    }
-    return openStandaloneJournalSetupModal(this, {
-      day: dayStr,
-      targetPath: pathStr,
-      manualTrigger,
-    });
-  }
-
-  async journalInitialContent(d, path = "") {
-    const app = this.app;
-    const policy = this.getJournalPolicy();
-    if (policy.templateSource === "none") return this.journalSeed(d);
-    const cleanPath = String(path || this.journalPath(d) || "");
-    const keepAiAnchor = !!(typeof this.agentDeck === "function" && this.agentDeck());
-    if (policy.templateSource === "custom") {
-      return expandSpiralTemplateVars(policy.templateText || "", app, d, cleanPath, keepAiAnchor);
-    }
-    const tplPath = policy.templateSource === "file"
-      ? policy.templatePath
-      : detectObsidianDailyTemplatePath(app);
-    if (tplPath) {
-      const tplFile = resolveSpiralTemplateFile(app, tplPath);
-      if (tplFile) {
-        try {
-          const raw = await app.vault.read(tplFile);
-          return expandSpiralTemplateVars(raw, app, d, cleanPath, keepAiAnchor);
-        } catch { /* fallback to default seed */ }
-      }
-    }
-    return this.journalSeed(d);
-  }
-
-  async ensureToday() {
-    if (this._ensuringToday || !this.views().length) return;
-    const d = this.today();
-    const path = this.journalPath(d);
-    if (this.app.vault.getAbstractFileByPath(path)) return;
-    this._ensuringToday = true;
-    try {
-      let policy = this.getJournalPolicy();
-      if (!policy.configured) {
-        const res = await this.promptJournalPolicyIfNeeded({
-          day: typeof d?.format === "function" ? d.format("YYYY-MM-DD") : fmtDate(d, "YYYY-MM-DD"),
-          targetPath: path,
-          manualTrigger: false,
-        });
-        policy = res?.policy || this.getJournalPolicy();
-      }
-      if (!policy.configured || policy.mode !== "auto") return;
-      if (this.app.vault.getAbstractFileByPath(path)) return;
-      const dir = path.includes("/") ? path.slice(0, path.lastIndexOf("/")) : "";
-      if (dir && !this.app.vault.getAbstractFileByPath(dir)) await this.app.vault.createFolder(dir);
-      await this.app.vault.create(path, await this.journalInitialContent(d, path));
-    } catch (e) { console.error("[螺旋日程] 新建今天的日记失败", e); } finally { this._ensuringToday = false; }
-  }
+  today() { return getTodayMoment(this); }
+  journalPath(m) { return getJournalPath(this, m); }
+  journalKey(file) { return getJournalKey(this, file); }
+  journalDetect() { return detectAndSyncJournalConfig(this); }
+  journalSeed(d) { return getJournalSeed(this, d); }
+  getOwnJournalPolicy() { return getOwnSpiralJournalPolicy(this); }
+  getJournalPolicy() { return getEffectiveJournalPolicy(this); }
+  async applySharedJournalPolicy(policy, opts = {}) { return applySharedSpiralJournalPolicy(this, policy, opts); }
+  async updateJournalPolicy(patch = {}) { return updateSpiralJournalPolicy(this, patch); }
+  async promptJournalPolicyIfNeeded(opts = {}) { return promptSpiralJournalPolicyIfNeeded(this, opts); }
+  async journalInitialContent(d, path = "") { return buildJournalInitialContent(this, d, path); }
+  async ensureToday() { return ensureTodayJournal(this); }
 
   async activate(focus = true, forceLeft = false) {
     const leftSplit = this.app.workspace.leftSplit;
@@ -1971,39 +1140,7 @@ export default class NautilusSpiral extends OB.Plugin {
     return leaf;
   }
 
-  async openToday(reuse = false) {
-    const d = this.today();
-    const path = this.journalPath(d);
-    let file = this.app.vault.getAbstractFileByPath(path);
-    if (!isVaultFile(file)) {
-      let policy = this.getJournalPolicy();
-      if (!policy.configured) {
-        const res = await this.promptJournalPolicyIfNeeded({
-          day: typeof d?.format === "function" ? d.format("YYYY-MM-DD") : fmtDate(d, "YYYY-MM-DD"),
-          targetPath: path,
-          manualTrigger: !reuse,
-        });
-        file = this.app.vault.getAbstractFileByPath(path);
-        policy = res?.policy || this.getJournalPolicy();
-      }
-      if (!isVaultFile(file)) {
-        if (!policy.configured || policy.mode !== "auto") {
-          if (!reuse) new OB.Notice(t("plugin.today_s_daily_note_does"));
-          return;
-        }
-        const dir = path.includes("/") ? path.slice(0, path.lastIndexOf("/")) : "";
-        if (dir && !this.app.vault.getAbstractFileByPath(dir)) await this.app.vault.createFolder(dir);
-        file = this.app.vault.getAbstractFileByPath(path);
-        if (!isVaultFile(file)) file = await this.app.vault.create(path, await this.journalInitialContent(d, path));
-      }
-    }
-    let open = null;
-    if (reuse) this.app.workspace.iterateRootLeaves((l) => { if (!open && l.view?.file?.path === path) open = l; });
-    const cur = this.app.workspace.getMostRecentLeaf(this.app.workspace.rootSplit);
-    const target = open || (cur && !cur.getViewState().pinned ? cur : this.app.workspace.getLeaf("tab"));
-    if (target.view?.file?.path !== path) await target.openFile(file);
-    this.app.workspace.setActiveLeaf(target, { focus: true });
-  }
+  async openToday(reuse = false) { return openTodayJournal(this, reuse); }
 
   shouldAutoOpenWelcomeGuide() {
     if (this.app?.isDesktopHost) return false;
@@ -2193,7 +1330,7 @@ export default class NautilusSpiral extends OB.Plugin {
 
   async onFileChange(f) {
     if (!isVaultFile(f)) return;
-    if (!inJournalDir(f.path, this.settings.folder)) {
+    if (!inJournalDir(f.path, this.settings.folder, this.settings.format)) {
       if (this._mirrorSources?.has(f.path)) {
         this.pastDayCache?.clear?.();
         if (this.statusEl) this.refreshCapacity();
@@ -2212,151 +1349,42 @@ export default class NautilusSpiral extends OB.Plugin {
   }
 
   observe(file, content, record) {
-    const items = parseJournal(content, this.settings);
-    const cur = new Map();
-    for (const i of items) {
-      if (i.kind === "task") {
-        cur.set(i.label, { state: i.state, doing: i.doing && i.state === "open", agentKw: i.agentKw, startedAt: i.startedAt, doneAt: i.doneAt, actual: i.actual, dur: i.dur });
-      }
-    }
     const prev = this.states.get(file.path);
-    this.states.set(file.path, cur);
     const nowM = OB.moment();
     const now = normalize(nowM.hours() * 60 + nowM.minutes(), this.settings);
     const dayKey = this.journalKey(file) || file.basename;
     const isToday = dayKey === this.today().format(this.settings.format);
-    let changed = false;
-
-    if (isToday) {
-      const auto = this.autoKeys(dayKey);
-      const log = (this.settings.workLog ||= {});
-      const work = (log[dayKey] ||= {});
-      const openSeg = (k) => (work[k] || []).find((x) => x[1] == null);
-      const hasClockKeys = new Set();
-      for (const i of items) if (i.kind === "task" && i.hasManualClock && !/←\s*\S+\s*$/.test(i.label)) hasClockKeys.add(workKey(i.label));
-      const closed = new Set();
-      const forceClock = new Set();
-      const stop = (k, at) => {
-        const seg = openSeg(k);
-        if (!seg) return;
-        seg[1] = Math.max(seg[0], at);
-        if (seg[1] - seg[0] < 1) work[k].splice(work[k].indexOf(seg), 1);
-        if (!work[k].length) delete work[k];
-        changed = true;
-        closed.add(k);
-      };
-      if (!record || !prev) {
-        const doingKeys = new Set([...cur].filter(([, c]) => c.doing).map(([l]) => workKey(l)));
-        const doneByKey = new Map();
-        for (const [l, c] of cur) if (c.state === "done") doneByKey.set(workKey(l), c);
-        for (const k of Object.keys(work)) {
-          const seg = openSeg(k);
-          if (!seg || doingKeys.has(k)) continue;
-          const dc = doneByKey.get(k);
-          const stopAt = dc?.doneAt != null && dc.doneAt > seg[0] ? Math.min(now, dc.doneAt) : Math.min(now, seg[0] + 30);
-          stop(k, stopAt);
-        }
-        for (const [label, c] of cur) {
-          const k = workKey(label);
-          const modalHold = this._pomoModalTask && this._pomoModalTask.dayKey === dayKey && this._pomoModalTask.key === k;
-          if (c.doing && !modalHold && !openSeg(k) && !auto.has(k)) { (work[k] ||= []).push([c.startedAt ?? now, null]); changed = true; }
-        }
-      } else {
-        const gone = [...prev].filter(([l, p]) => p.doing && !cur.has(l)).map(([l]) => l);
-        const born = [...cur].filter(([l, c]) => c.doing && !prev.has(l)).map(([l]) => l);
-        const renamed = gone.length === 1 && born.length === 1 ? [workKey(gone[0]), workKey(born[0])] : null;
-        if (renamed && renamed[0] !== renamed[1] && work[renamed[0]]) {
-          work[renamed[1]] = [...(work[renamed[1]] || []), ...work[renamed[0]]];
-          delete work[renamed[0]];
-          changed = true;
-        }
-        if (renamed && this.settings.pomodoro?.active?.dayKey === dayKey && this.settings.pomodoro.active.task?.key === renamed[0]) {
-          this.settings.pomodoro.active.task.key = renamed[1];
-          this.settings.pomodoro.active.task.label = renamed[1];
-          changed = true;
-        }
-        for (const [label, c] of cur) {
-          const k = workKey(label), p = prev.get(label);
-          const modalHold = this._pomoModalTask && this._pomoModalTask.dayKey === dayKey && this._pomoModalTask.key === k;
-          if (c.doing && !modalHold && !openSeg(k) && !auto.has(k) && !(renamed && renamed[1] === k && work[k])) {
-            (work[k] ||= []).push([c.startedAt ?? now, null]);
-            changed = true;
-          }
-          if (c.doing && c.startedAt != null && openSeg(k) && openSeg(k)[0] !== c.startedAt && (!p || p.startedAt !== c.startedAt)) {
-            openSeg(k)[0] = c.startedAt;
-            changed = true;
-          }
-          if (!c.doing && p && p.doing) {
-            const seg = openSeg(k);
-            const staleStartStamp = Boolean(
-              c.state === "done" && c.doneAt != null && !c.actual && (
-                (p.startedAt != null && c.doneAt === p.startedAt) ||
-                (seg && c.doneAt <= seg[0] && now > seg[0])
-              ),
-            );
-            const stopAt = c.state === "done" && c.doneAt != null && !staleStartStamp ? c.doneAt : now;
-            if (seg) stop(k, stopAt);
-            else if (p.startedAt != null && !c.actual && !auto.has(k) && stopAt - p.startedAt >= 1) {
-              (work[k] ||= []).push([p.startedAt, stopAt]);
-              changed = true;
-              closed.add(k);
-            }
-          }
-        }
-        if (!renamed) {
-          for (const l of gone) {
-            const k = workKey(l), seg = openSeg(k);
-            if (seg) stop(k, now - seg[0] > 360 ? seg[0] + prev.get(l).dur : now);
-          }
-        }
-      }
-      const activePomo = this.settings.pomodoro?.active;
-      if (activePomo && activePomo.dayKey === dayKey && activePomo.task?.key) {
-        const liveView = typeof this.journalView === "function" ? this.journalView(file) : null;
-        const liveItems = liveView?.editor ? parseJournal(liveView.editor.getValue(), this.settings) : null;
-        const stillDoing = [...cur].some(([l, c]) => c.doing && workKey(l) === activePomo.task.key)
-          || (liveItems ? liveItems.some((i) => i.kind === "task" && i.state === "open" && i.doing && workKey(i.label) === activePomo.task.key) : false);
-        if (!stillDoing) {
-          this.settings.pomodoro.active = null;
-          changed = true;
-          const pk = activePomo.task.key;
-          const endMs = Math.min(Date.now(), activePomo.end);
-          if (endMs - activePomo.start >= 60e3 && !String(pk).startsWith(AUTO_MARK.trim()) && !auto.has(pk)) {
-            const r = pomoTimeRange({ start: activePomo.start, end: endMs }, this.settings);
-            if (r) {
-              const segStart = Math.round(r[0]), segEnd = Math.max(segStart + 1, Math.round(r[1]));
-              const segs = (work[pk] ||= []);
-              const open = segs.find((s) => s[1] == null);
-              if (open) open[1] = Math.max(open[0] + 1, segEnd);
-              else segs.push([segStart, segEnd]);
-              work[pk] = unionSegs(segs.filter((s) => s[1] != null));
-              if (work[pk].length) forceClock.add(pk);
-            }
-          }
-        }
-      }
-      const clockKeys = new Set();
-      if (record) {
-        for (const k of closed) if (this.settings.clockToNote || hasClockKeys.has(k)) clockKeys.add(k);
-        for (const k of forceClock) clockKeys.add(k);
-      }
-      if (clockKeys.size) this.queueClock(file, [...clockKeys]);
-      if (!Object.keys(work).length) delete log[dayKey];
+    const activePomo = this.settings.pomodoro?.active;
+    const liveView = isToday && activePomo && activePomo.dayKey === dayKey && activePomo.task?.key && typeof this.journalView === "function"
+      ? this.journalView(file)
+      : null;
+    const liveItems = liveView?.editor ? parseJournal(liveView.editor.getValue(), this.settings) : null;
+    const res = reconcileObservedTiming({
+      content,
+      cfg: this.settings,
+      prev,
+      workLog: (this.settings.workLog ||= {}),
+      doneTimes: (this.settings.doneTimes ||= {}),
+      dayKey,
+      isToday,
+      record,
+      now,
+      nowMs: Date.now(),
+      auto: isToday ? this.autoKeys(dayKey) : new Set(),
+      activePomo,
+      liveItems,
+      pomoModalTask: this._pomoModalTask,
+    });
+    this.states.set(file.path, res.cur);
+    if (res.renamedPomo && this.settings.pomodoro?.active?.task) {
+      this.settings.pomodoro.active.task.key = res.renamedPomo[1];
+      this.settings.pomodoro.active.task.label = res.renamedPomo[1];
     }
-
-    if (record && prev) {
-      const day = (this.settings.doneTimes[dayKey] ||= {});
-      for (const [label, c] of cur) {
-        const p = prev.get(label);
-        if (c.state === "done" && p?.state === "open" && day[label] == null) {
-          const staleStartStamp = Boolean(p.doing && p.startedAt != null && c.doneAt === p.startedAt && !c.actual);
-          day[label] = c.doneAt != null && !staleStartStamp ? c.doneAt : now;
-          changed = true;
-        }
-        if (c.state === "open" && day[label] != null) { delete day[label]; changed = true; }
-      }
+    if (res.clearActivePomo && this.settings.pomodoro) {
+      this.settings.pomodoro.active = null;
     }
-    if (changed) this.saveSoon();
+    if (res.clockKeys.length) this.queueClock(file, res.clockKeys, res.clockHints);
+    if (res.changed) this.saveSoon();
   }
 
   watchKeywords(file, content) {
@@ -2491,20 +1519,26 @@ export default class NautilusSpiral extends OB.Plugin {
 
   onunload() {
     this._unloaded = true;
+    stopSteamLogWatcher(this);
     this.refresh?.cancel?.();
     this.stopWidgetInbox?.();
     for (const embed of this.spiralEmbeds || []) embed.unload();
-    window.clearTimeout(this._reloadT);
-    window.clearTimeout(this._widgetBootT);
-    window.clearTimeout(this._startupTimer);
-    window.clearTimeout(this._updateCheckTimer);
-    window.clearTimeout(this._inboxRefreshT);
-    window.clearTimeout(this._nqTimer);
-    window.clearTimeout(this._clockTimer);
-    window.clearTimeout(this._minuteTimer);
-    document.querySelectorAll(".naut-dot-tip").forEach((el) => el.remove());
+    clearHostTimeout(this._reloadT);
+    clearHostTimeout(this._widgetBootT);
+    clearHostTimeout(this._startupTimer);
+    clearHostTimeout(this._gameBootTimer);
+    clearHostTimeout(this._updateCheckTimer);
+    clearHostTimeout(this._inboxRefreshT);
+    clearHostTimeout(this._nqTimer);
+    clearHostTimeout(this._clockTimer);
+    clearHostTimeout(this._minuteTimer);
+    if (typeof document !== "undefined") {
+      document.querySelectorAll(".naut-dot-tip").forEach((el) => el.remove());
+      if (document.body) {
+        for (const k in COLORS) document.body.style.removeProperty(`--naut-c-${k}`);
+      }
+    }
     if (this._ai) this.saveAiCacheSync(this._ai);
-    for (const k in COLORS) document.body.style.removeProperty(`--naut-c-${k}`);
   }
 }
 

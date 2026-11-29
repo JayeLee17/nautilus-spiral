@@ -19,6 +19,11 @@ const CORE_RESTRICTED_GLOBALS = [
   { name: "Notice", message: "Obsidian Notice belongs in host/UI layers, not src/core." },
 ];
 
+const LOCAL_IMPORT_PATTERN = {
+  group: ["**/local/**", "**/local"],
+  message: "Public modules cannot import src/local/. Register hooks from src/entry-local.js instead.",
+};
+
 const CORE_RESTRICTED_IMPORTS = {
   paths: [
     { name: "obsidian", message: "src/core cannot import obsidian." },
@@ -37,6 +42,7 @@ const CORE_RESTRICTED_IMPORTS = {
     { group: ["node:*"], message: "src/core cannot import Node built-ins." },
     { group: ["@codemirror/*"], message: "src/core cannot import CodeMirror." },
     { group: ["**/host/**", "**/ui/**", "**/editor/**", "**/plugin/**", "**/local/**", "**/storage/**"], message: "src/core can only depend on src/core, src/protocol, and src/i18n." },
+    LOCAL_IMPORT_PATTERN,
   ],
 };
 
@@ -52,6 +58,84 @@ const NON_HOST_NODE_RESTRICTIONS = [
   "zlib",
   "electron",
 ];
+
+const NON_HOST_NODE_PATHS = NON_HOST_NODE_RESTRICTIONS.map((name) => ({
+  name,
+  message: "Use src/host HostAdapter instead of importing Node/Electron modules outside src/host.",
+}));
+
+const FORMAT_SYNTAX_RULE = {
+  selector: "UnaryExpression[operator='typeof'] MemberExpression[property.name='format']",
+  message: "Never probe .format via typeof (Date.prototype.format may be polluted); route through fmtDate() in src/core/time.js.",
+};
+
+const AUTO_HAS_SYNTAX_RULE = {
+  selector: "CallExpression[callee.object.name='auto'][callee.property.name='has']",
+  message: "Use isAutoKey(k, auto) or isAutoTask(tk, auto) instead of bare auto.has(...).",
+};
+
+const INSTANCEOF_OB_SYNTAX_RULE = {
+  selector: "BinaryExpression[operator='instanceof'][right.object.name='OB']",
+  message: "Use isVaultFile()/isMarkdownView() in src/host/obsidian-guards.js instead of instanceof OB.*.",
+};
+
+const SPLIT_LINES_SYNTAX_RULE = {
+  selector: "CallExpression[callee.property.name='split'][arguments.0.type='Literal'][arguments.0.value='\\n']",
+  message: "Use splitLines() from src/core/tokens.js for Windows CRLF safety instead of bare .split('\\n').",
+};
+
+const OBSIDIAN_PATH_SYNTAX_RULE = {
+  selector: "Literal[value=/(^|[\\\\/])\\.obsidian([\\\\/]|$)/]",
+  message: "Never hardcode '.obsidian' paths (breaks Outline Journal); use this.manifest.dir or app.vault.configDir.",
+};
+
+const OB_PLATFORM_SYNTAX_RULE = {
+  selector: "MemberExpression[object.name='OB'][property.name='Platform']",
+  message: "Use plugin.host.capabilities instead of bare OB.Platform outside src/host/.",
+};
+
+const HOST_DOM_SYNTAX_RULES = [
+  {
+    selector: "MemberExpression[object.name='navigator'][property.name='clipboard']",
+    message: "Use plugin.host.writeClipboard() instead of bare navigator.clipboard outside src/host/.",
+  },
+  {
+    selector: "CallExpression[callee.object.name='window'][callee.property.name='open']",
+    message: "Use plugin.host.openExternalUrl() instead of bare window.open() outside src/host/.",
+  },
+  {
+    selector: "AssignmentExpression[left.type='MemberExpression'][left.property.name=/^(innerHTML|outerHTML)$/]",
+    message: "Avoid raw innerHTML/outerHTML assignment; use Obsidian DOM helpers (createEl/createDiv/setText).",
+  },
+  {
+    selector: "CallExpression[callee.property.name='insertAdjacentHTML']",
+    message: "Avoid raw insertAdjacentHTML(); use Obsidian DOM helpers instead.",
+  },
+];
+
+function reviewSyntaxRules({ allowFormat = false, allowAutoHas = false, allowInstanceofOb = false, allowHostDom = false, allowSplitLines = false, requirePluginRegisterInterval = false } = {}) {
+  const rules = [OBSIDIAN_PATH_SYNTAX_RULE];
+  if (!allowFormat) rules.push(FORMAT_SYNTAX_RULE);
+  if (!allowAutoHas) rules.push(AUTO_HAS_SYNTAX_RULE);
+  if (!allowInstanceofOb) rules.push(INSTANCEOF_OB_SYNTAX_RULE);
+  if (!allowSplitLines) rules.push(SPLIT_LINES_SYNTAX_RULE);
+  if (!allowHostDom) {
+    rules.push(OB_PLATFORM_SYNTAX_RULE, ...HOST_DOM_SYNTAX_RULES);
+  }
+  if (requirePluginRegisterInterval) {
+    rules.push(
+      {
+        selector: ":not(CallExpression[callee.property.name='registerInterval']) > CallExpression[callee.property.name='setInterval']",
+        message: "Wrap plugin setInterval() inside this.registerInterval(...) so unload cleans up timers.",
+      },
+      {
+        selector: ":not(CallExpression[callee.property.name='registerInterval']) > CallExpression[callee.name='setInterval']",
+        message: "Wrap plugin setInterval() inside this.registerInterval(...) so unload cleans up timers.",
+      },
+    );
+  }
+  return rules;
+}
 
 const BROWSER_UI_GLOBALS = {
   window: "readonly",
@@ -148,9 +232,10 @@ export default [
       "eqeqeq": ["error", "always", { null: "ignore" }],
     },
   },
-  // 1. Core & i18n & protocol: strict zero-host isolation
+  // 1. Core & i18n & protocol: strict zero-host isolation + local barrier + AST guards
   {
     files: ["src/core/**/*.js", "src/i18n/**/*.js", "src/protocol/**/*.js"],
+    ignores: ["src/core/time.js", "src/core/schedule.js", "src/core/tokens.js"],
     languageOptions: {
       globals: {
         Intl: "readonly",
@@ -162,17 +247,64 @@ export default [
     rules: {
       "no-restricted-globals": ["error", ...CORE_RESTRICTED_GLOBALS],
       "no-restricted-imports": ["error", CORE_RESTRICTED_IMPORTS],
+      "no-restricted-syntax": ["error", ...reviewSyntaxRules()],
     },
   },
-  // 2. Non-host browser/Obsidian modules: browser + Obsidian DOM globals, NO raw Node require/fs/child_process
+  {
+    files: ["src/core/time.js"],
+    languageOptions: {
+      globals: {
+        Intl: "readonly",
+        TextEncoder: "readonly",
+        TextDecoder: "readonly",
+        structuredClone: "readonly",
+      },
+    },
+    rules: {
+      "no-restricted-globals": ["error", ...CORE_RESTRICTED_GLOBALS],
+      "no-restricted-imports": ["error", CORE_RESTRICTED_IMPORTS],
+      "no-restricted-syntax": ["error", ...reviewSyntaxRules({ allowFormat: true })],
+    },
+  },
+  {
+    files: ["src/core/schedule.js"],
+    languageOptions: {
+      globals: {
+        Intl: "readonly",
+        TextEncoder: "readonly",
+        TextDecoder: "readonly",
+        structuredClone: "readonly",
+      },
+    },
+    rules: {
+      "no-restricted-globals": ["error", ...CORE_RESTRICTED_GLOBALS],
+      "no-restricted-imports": ["error", CORE_RESTRICTED_IMPORTS],
+      "no-restricted-syntax": ["error", ...reviewSyntaxRules({ allowAutoHas: true })],
+    },
+  },
+  {
+    files: ["src/core/tokens.js"],
+    languageOptions: {
+      globals: {
+        Intl: "readonly",
+        TextEncoder: "readonly",
+        TextDecoder: "readonly",
+        structuredClone: "readonly",
+      },
+    },
+    rules: {
+      "no-restricted-globals": ["error", ...CORE_RESTRICTED_GLOBALS],
+      "no-restricted-imports": ["error", CORE_RESTRICTED_IMPORTS],
+      "no-restricted-syntax": ["error", ...reviewSyntaxRules({ allowSplitLines: true })],
+    },
+  },
+  // 2a. Non-host non-plugin public modules: NO Node require/imports, NO local/ imports, full review AST guards
   {
     files: [
       "src/ui/**/*.js",
       "src/editor/**/*.js",
-      "src/plugin/**/*.js",
       "src/storage/**/*.js",
-      "src/local/**/*.js",
-      "src/entry-*.js",
+      "src/entry-public.js",
     ],
     languageOptions: {
       globals: BROWSER_UI_GLOBALS,
@@ -185,45 +317,89 @@ export default [
         { name: "Buffer", message: "Route Node binary helpers through src/host instead of bare Buffer." },
       ],
       "no-restricted-imports": ["error", {
-        paths: NON_HOST_NODE_RESTRICTIONS.map((name) => ({
-          name,
-          message: "Use src/host HostAdapter instead of importing Node/Electron modules outside src/host.",
-        })),
+        paths: NON_HOST_NODE_PATHS,
+        patterns: [
+          { group: ["node:*"], message: "Use src/host instead of node:* imports." },
+          LOCAL_IMPORT_PATTERN,
+        ],
+      }],
+      "no-restricted-syntax": ["error", ...reviewSyntaxRules()],
+    },
+  },
+  // 2b. Plugin modules: same restrictions + require this.registerInterval() around setInterval
+  {
+    files: ["src/plugin/**/*.js"],
+    languageOptions: {
+      globals: BROWSER_UI_GLOBALS,
+    },
+    rules: {
+      "no-restricted-globals": [
+        "error",
+        { name: "require", message: "Route Node/host capabilities through src/host instead of bare require()." },
+        { name: "process", message: "Route OS/process detection through src/host instead of bare process." },
+        { name: "Buffer", message: "Route Node binary helpers through src/host instead of bare Buffer." },
+      ],
+      "no-restricted-imports": ["error", {
+        paths: NON_HOST_NODE_PATHS,
+        patterns: [
+          { group: ["node:*"], message: "Use src/host instead of node:* imports." },
+          LOCAL_IMPORT_PATTERN,
+        ],
+      }],
+      "no-restricted-syntax": ["error", ...reviewSyntaxRules({ requirePluginRegisterInterval: true })],
+    },
+  },
+  // 3. Local extension modules: allowed to import src/local/, still barred from bare Node require & unsafe syntax
+  {
+    files: [
+      "src/local/**/*.js",
+      "src/entry-local.js",
+    ],
+    languageOptions: {
+      globals: BROWSER_UI_GLOBALS,
+    },
+    rules: {
+      "no-restricted-globals": [
+        "error",
+        { name: "require", message: "Route Node/host capabilities through src/host instead of bare require()." },
+        { name: "process", message: "Route OS/process detection through src/host instead of bare process." },
+        { name: "Buffer", message: "Route Node binary helpers through src/host instead of bare Buffer." },
+      ],
+      "no-restricted-imports": ["error", {
+        paths: NON_HOST_NODE_PATHS,
         patterns: [
           { group: ["node:*"], message: "Use src/host instead of node:* imports." },
         ],
       }],
+      "no-restricted-syntax": ["error", ...reviewSyntaxRules()],
     },
   },
-  // 3. Public-leak barrier: only entry-local.js and src/local/ may import src/local/
-  {
-    files: [
-      "src/core/**/*.js",
-      "src/i18n/**/*.js",
-      "src/protocol/**/*.js",
-      "src/host/**/*.js",
-      "src/storage/**/*.js",
-      "src/editor/**/*.js",
-      "src/ui/**/*.js",
-      "src/plugin/**/*.js",
-      "src/entry-public.js",
-    ],
-    rules: {
-      "no-restricted-imports": ["error", {
-        patterns: [
-          { group: ["**/local/**", "**/local"], message: "Public modules cannot import src/local/. Register hooks from src/entry-local.js instead." },
-        ],
-      }],
-    },
-  },
-  // 4. Host layer: allowed Node / Electron / browser bridge access
+  // 4. Host layer: allowed Node / Electron / browser bridge access, barred from local/, retains non-host syntax guards
   {
     files: ["src/host/**/*.js"],
+    ignores: ["src/host/obsidian-guards.js"],
     languageOptions: {
       globals: {
         ...BROWSER_UI_GLOBALS,
         ...NODE_GLOBALS,
       },
+    },
+    rules: {
+      "no-restricted-imports": ["error", { patterns: [LOCAL_IMPORT_PATTERN] }],
+      "no-restricted-syntax": ["error", ...reviewSyntaxRules({ allowHostDom: true })],
+    },
+  },
+  {
+    files: ["src/host/obsidian-guards.js"],
+    languageOptions: {
+      globals: {
+        ...BROWSER_UI_GLOBALS,
+        ...NODE_GLOBALS,
+      },
+    },
+    rules: {
+      "no-restricted-imports": ["error", { patterns: [LOCAL_IMPORT_PATTERN] }],
+      "no-restricted-syntax": ["error", ...reviewSyntaxRules({ allowInstanceofOb: true, allowHostDom: true })],
     },
   },
   // 5. Build and utility scripts

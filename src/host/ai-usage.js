@@ -432,8 +432,10 @@ export class AiUsage {
       this.files.set(p, fc = { size: 0, offset: 0, days: new Map(), msgs: new Map(), titles: new Map(), agent: "dsh", sid, id: sid, cwd: "", app: "dsh" });
     }
     let text;
-    try { text = Buffer.from(dshUnzstd(await this.host.readFileBuffer(p))).toString("utf8"); }
-    catch { return; }
+    try {
+      const rawBuf = await this.host.readFileBuffer(p);
+      text = /\.(?:zst|zstd)$/i.test(p) ? Buffer.from(dshUnzstd(rawBuf)).toString("utf8") : rawBuf.toString("utf8");
+    } catch { return; }
     fc.size = st.size;
     fc.days = new Map();
     fc.msgs = new Map();

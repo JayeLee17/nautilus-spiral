@@ -80,9 +80,11 @@ if os.path.exists("package-lock.json"):
 
 print("版本号 →", new_ver)
 PY
-  # 用新版本号重新打双目标、防泄漏检查、复跑全量测试并同步主库
-  npm run build && npm run build:local && npm run check:public && npm test
+  # 用新版本号重新打双目标、发布前校验、防泄漏检查、复跑全量测试并同步主库
+  npm run build && npm run build:local && npm run check:release && npm run check:public && npm test
   sync_vault_and_reload
+else
+  npm run check:release
 fi
 
 python3 "$HOME/claude/obsidian-plugins/redact.py" "$R" --check

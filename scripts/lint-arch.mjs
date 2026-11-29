@@ -1,0 +1,632 @@
+import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath, pathToFileURL } from "node:url";
+import * as espree from "espree";
+
+const DEFAULT_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+
+export const LAYER_ALLOW = {
+  core: new Set(["core", "i18n", "protocol"]),
+  i18n: new Set(["i18n"]),
+  protocol: new Set(["core", "protocol"]),
+  storage: new Set(["core", "storage", "protocol", "host"]),
+  host: new Set(["core", "host", "i18n", "protocol"]),
+  editor: new Set(["core", "editor", "host", "i18n", "ui", "protocol"]),
+  ui: new Set(["core", "editor", "host", "i18n", "ui", "protocol"]),
+  plugin: new Set(["core", "editor", "host", "i18n", "plugin", "protocol", "storage", "ui"]),
+  local: new Set(["core", "host", "i18n", "local", "protocol", "storage"]),
+};
+
+// Keep tight monolith breakers on primary orchestrators; generous limits elsewhere so normal growth isn't harassed.
+export const FILE_SIZE_CAPS = {
+  defaults: {
+    plugin: 650,
+    core: 1100,
+    ui: 800,
+    host: 900,
+    editor: 450,
+    protocol: 400,
+    storage: 400,
+    i18n: 1400,
+    local: 350,
+  },
+  overrides: {
+    "plugin/nautilus-spiral.js": 1600,
+    "ui/settings/settings-tab.js": 1150,
+  },
+};
+
+export const LEGACY_COMPAT_CONFIG_EXCEPTIONS = new Set(["agentStatus"]);
+
+function walkJsFiles(dir, out = []) {
+  for (const ent of fs.readdirSync(dir, { withFileTypes: true })) {
+    const abs = path.join(dir, ent.name);
+    if (ent.isDirectory()) walkJsFiles(abs, out);
+    else if (ent.name.endsWith(".js")) out.push(abs);
+  }
+  return out.sort();
+}
+
+function walkAst(node, visit) {
+  if (!node || typeof node !== "object") return;
+  if (Array.isArray(node)) {
+    for (const item of node) walkAst(item, visit);
+    return;
+  }
+  if (typeof node.type === "string") visit(node);
+  for (const [key, val] of Object.entries(node)) {
+    if (key === "type" || key === "start" || key === "end" || key === "loc" || key === "range") continue;
+    if (val && typeof val === "object") walkAst(val, visit);
+  }
+}
+
+function parseModuleAst(source) {
+  return espree.parse(String(source || ""), {
+    ecmaVersion: "latest",
+    sourceType: "module",
+  });
+}
+
+/**
+ * Extract relative module specifiers from static `import` / `export ... from`
+ * and dynamic `import("./...")` expressions via full `espree` JS AST parsing.
+ */
+export function parseStaticImports(source) {
+  const ast = parseModuleAst(source);
+  const specs = new Set();
+  walkAst(ast, (node) => {
+    if (
+      (node.type === "ImportDeclaration" || node.type === "ExportNamedDeclaration" || node.type === "ExportAllDeclaration")
+      && node.source?.type === "Literal"
+      && typeof node.source.value === "string"
+      && node.source.value.startsWith(".")
+    ) {
+      specs.add(node.source.value);
+    } else if (
+      node.type === "ImportExpression"
+      && node.source?.type === "Literal"
+      && typeof node.source.value === "string"
+      && node.source.value.startsWith(".")
+    ) {
+      specs.add(node.source.value);
+    }
+  });
+  return [...specs];
+}
+
+export function resolveRelImport(fromRel, spec, existingSet) {
+  const baseDir = path.posix.dirname(fromRel);
+  const raw = path.posix.normalize(path.posix.join(baseDir, spec));
+  const candidates = [raw, `${raw}.js`, path.posix.join(raw, "index.js")];
+  for (const c of candidates) {
+    if (!existingSet || existingSet.has(c)) return c;
+  }
+  return raw.endsWith(".js") ? raw : `${raw}.js`;
+}
+
+export function buildImportGraph(filesByRel) {
+  const relSet = new Set(Object.keys(filesByRel));
+  const graph = new Map();
+  for (const [rel, code] of Object.entries(filesByRel)) {
+    const deps = [];
+    const seen = new Set();
+    for (const spec of parseStaticImports(code)) {
+      const target = resolveRelImport(rel, spec, relSet);
+      if (!seen.has(target)) {
+        seen.add(target);
+        deps.push(target);
+      }
+    }
+    graph.set(rel, deps);
+  }
+  return graph;
+}
+
+export function findImportCycles(graph) {
+  const state = new Map();
+  const cycles = [];
+  const seenKey = new Set();
+
+  function dfs(node, stack) {
+    state.set(node, 1);
+    for (const dep of graph.get(node) || []) {
+      const s = state.get(dep) || 0;
+      if (s === 1) {
+        const start = stack.indexOf(dep);
+        const cyc = [...stack.slice(start), dep];
+        const minNode = cyc.slice(0, -1).reduce((a, b) => (a < b ? a : b));
+        const rotIdx = cyc.indexOf(minNode);
+        const norm = [...cyc.slice(rotIdx, -1), ...cyc.slice(0, rotIdx), minNode].join(" -> ");
+        if (!seenKey.has(norm)) {
+          seenKey.add(norm);
+          cycles.push(cyc);
+        }
+      } else if (s === 0 && graph.has(dep)) {
+        dfs(dep, [...stack, dep]);
+      }
+    }
+    state.set(node, 2);
+  }
+
+  for (const node of [...graph.keys()].sort()) {
+    if (!state.get(node)) dfs(node, [node]);
+  }
+  return cycles;
+}
+
+export function layerOfRel(rel) {
+  const norm = rel.replace(/\\/g, "/");
+  if (!norm.includes("/")) return norm;
+  return norm.split("/")[0];
+}
+
+export function checkLayerBoundaries(graph) {
+  const errors = [];
+  for (const [fromRel, deps] of graph.entries()) {
+    const fromLayer = layerOfRel(fromRel);
+    for (const toRel of deps) {
+      const toLayer = layerOfRel(toRel);
+      if (fromRel === "entry-public.js") {
+        if (toLayer === "local" || toRel === "entry-local.js") {
+          errors.push(`Layer violation: ${fromRel} cannot import ${toRel}`);
+        }
+        continue;
+      }
+      if (fromRel === "entry-local.js") {
+        if (toRel !== "entry-public.js" && toRel !== "host/init-obsidian-locale.js" && toLayer !== "local" && toLayer !== "core" && toLayer !== "i18n") {
+          errors.push(`Layer violation: ${fromRel} should only bootstrap entry-public.js, local/*, and init-obsidian-locale (found ${toRel})`);
+        }
+        continue;
+      }
+      const allowed = LAYER_ALLOW[fromLayer];
+      if (allowed && !allowed.has(toLayer)) {
+        errors.push(`Layer violation: ${fromRel} (${fromLayer}) -> ${toRel} (${toLayer}) is forbidden by architecture rules`);
+      }
+    }
+  }
+  return errors;
+}
+
+export function checkPublicLocalIsolation(graph) {
+  if (!graph.has("entry-public.js")) return [];
+  const visited = new Set();
+  const stack = ["entry-public.js"];
+  const leaks = [];
+  while (stack.length) {
+    const cur = stack.pop();
+    if (visited.has(cur)) continue;
+    visited.add(cur);
+    if (cur.startsWith("local/") || cur === "entry-local.js") {
+      leaks.push(`Public closure leak: src/entry-public.js transitively reaches src/${cur}`);
+      continue;
+    }
+    for (const dep of graph.get(cur) || []) {
+      if (!visited.has(dep)) stack.push(dep);
+    }
+  }
+  return leaks;
+}
+
+export function checkFileSizes(filesByRel, caps = FILE_SIZE_CAPS) {
+  const errors = [];
+  for (const [rel, code] of Object.entries(filesByRel)) {
+    const norm = rel.replace(/\\/g, "/");
+    const layer = layerOfRel(norm);
+    const limit = caps.overrides?.[norm] ?? caps.defaults?.[layer];
+    if (!limit) continue;
+    const lines = String(code).split("\n").length;
+    if (lines > limit) {
+      errors.push(`File size guardrail: src/${norm} is ${lines} lines (limit ${limit}). Split cohesive helpers instead of growing monoliths.`);
+    }
+  }
+  return errors;
+}
+
+export function checkI18nParity(zhMessages, enMessages) {
+  const errors = [];
+  const zhKeys = Object.keys(zhMessages || {}).sort();
+  const enKeys = Object.keys(enMessages || {}).sort();
+  const zhSet = new Set(zhKeys);
+  const enSet = new Set(enKeys);
+  for (const k of zhKeys) {
+    if (!enSet.has(k)) errors.push(`i18n missing EN key: "${k}"`);
+  }
+  for (const k of enKeys) {
+    if (!zhSet.has(k)) errors.push(`i18n missing ZH key: "${k}"`);
+  }
+  const varsOf = (s) => [...new Set([...String(s).matchAll(/\{([A-Za-z0-9_]+)\}/g)].map((m) => m[1]))].sort();
+  const allowedOmit = new Map([["plugin.b_b_tpl", new Set(["v2"])]]);
+  for (const k of zhKeys) {
+    if (!enSet.has(k)) continue;
+    const zv = varsOf(zhMessages[k]);
+    const ev = varsOf(enMessages[k]);
+    const omit = allowedOmit.get(k);
+    const expectedEn = omit ? zv.filter((v) => !omit.has(v)) : zv;
+    if (JSON.stringify(expectedEn) !== JSON.stringify(ev)) {
+      errors.push(`i18n placeholder mismatch on "${k}": zh=${JSON.stringify(zv)} vs en=${JSON.stringify(ev)}`);
+    }
+  }
+  return errors;
+}
+
+function collectStringLiteralsFromExpr(expr, out) {
+  if (!expr || typeof expr !== "object") return;
+  if (expr.type === "Literal" && typeof expr.value === "string") {
+    out.push(expr.value);
+  } else if (expr.type === "ConditionalExpression") {
+    collectStringLiteralsFromExpr(expr.consequent, out);
+    collectStringLiteralsFromExpr(expr.alternate, out);
+  } else if (expr.type === "LogicalExpression") {
+    collectStringLiteralsFromExpr(expr.left, out);
+    collectStringLiteralsFromExpr(expr.right, out);
+  }
+}
+
+export function checkMissingI18nKeys(filesByRel, zhMessages) {
+  const errors = [];
+  const zhSet = new Set(Object.keys(zhMessages || {}));
+  for (const [rel, code] of Object.entries(filesByRel)) {
+    const norm = rel.replace(/\\/g, "/");
+    if (norm.startsWith("i18n/")) continue;
+    const ast = parseModuleAst(code);
+    walkAst(ast, (node) => {
+      if (node.type === "CallExpression" && node.callee?.type === "Identifier" && node.callee.name === "t" && node.arguments?.length) {
+        const keys = [];
+        collectStringLiteralsFromExpr(node.arguments[0], keys);
+        for (const k of keys) {
+          if (!zhSet.has(k)) {
+            errors.push(`Missing i18n key: src/${norm} references t("${k}") which is absent from src/i18n/zh.js`);
+          }
+        }
+      }
+    });
+  }
+  return errors;
+}
+
+export function checkHostSubprocessWindowsHide(filesByRel) {
+  const errors = [];
+  const CP_OBJ_RE = /^(?:cp|child_?process)$/i;
+  for (const [rel, code] of Object.entries(filesByRel)) {
+    const norm = rel.replace(/\\/g, "/");
+    if (!norm.startsWith("host/") || norm === "host/unzstd.js") continue;
+    const ast = parseModuleAst(code);
+    walkAst(ast, (node) => {
+      if (node.type !== "CallExpression") return;
+      const callee = node.callee;
+      let fnName = "";
+      let isSpawn = false;
+      if (callee?.type === "Identifier" && /^(?:exec|execSync|execFile|execFileSync|spawn)$/.test(callee.name)) {
+        fnName = callee.name;
+        isSpawn = callee.name === "spawn";
+      } else if (callee?.type === "MemberExpression") {
+        const prop = callee.property?.name || "";
+        const objName = callee.object?.type === "Identifier" ? callee.object.name : "";
+        // Avoid false positives on RegExp.prototype.exec(...) by only matching exec()/spawn() on child_process objects.
+        if (/^(?:execFile|execFileSync|execSync)$/.test(prop) || ((prop === "exec" || prop === "spawn") && CP_OBJ_RE.test(objName))) {
+          fnName = objName ? `${objName}.${prop}` : prop;
+          isSpawn = prop === "spawn";
+        }
+      }
+      if (!fnName) return;
+      const optsArg = (node.arguments || []).find((a) => a && a.type === "ObjectExpression");
+      const hideProp = optsArg?.properties?.find(
+        (p) => p.type === "Property" && p.key?.name === "windowsHide" && p.value?.type === "Literal",
+      );
+      if (isSpawn) {
+        if (!hideProp || typeof hideProp.value.value !== "boolean") {
+          errors.push(`Windows subprocess guard: src/${norm} calls ${fnName}() without explicit boolean windowsHide (true or false)`);
+        }
+      } else if (hideProp?.value?.value !== true) {
+        errors.push(`Windows subprocess guard: src/${norm} calls ${fnName}() without explicit { windowsHide: true }`);
+      }
+    });
+  }
+  return errors;
+}
+
+export function checkTestRegistry(testFiles, runnerSource) {
+  const errors = [];
+  const ast = parseModuleAst(runnerSource);
+  const registered = new Set();
+  walkAst(ast, (node) => {
+    if (
+      node.type === "VariableDeclarator"
+      && node.id?.type === "Identifier"
+      && (node.id.name === "unitTests" || node.id.name === "bundleSuites")
+      && node.init?.type === "ArrayExpression"
+    ) {
+      for (const el of node.init.elements) {
+        if (el?.type === "Literal" && typeof el.value === "string") {
+          registered.add(el.value);
+        }
+      }
+    }
+  });
+  const onDisk = new Set((testFiles || []).filter((f) => f.endsWith(".test.cjs")));
+  for (const f of [...onDisk].sort()) {
+    if (!registered.has(f)) {
+      errors.push(`Unregistered test file: test/${f} is missing from scripts/run-tests.mjs`);
+    }
+  }
+  for (const f of [...registered].sort()) {
+    if (!onDisk.has(f)) {
+      errors.push(`Missing test file: scripts/run-tests.mjs references test/${f} which does not exist`);
+    }
+  }
+  return errors;
+}
+
+export function extractHostAdapterMethods(desktopAdapterSource) {
+  const ast = parseModuleAst(desktopAdapterSource);
+  const methods = [];
+  walkAst(ast, (node) => {
+    if (node.type === "ClassDeclaration" && node.id?.name === "HostAdapter") {
+      for (const el of node.body?.body || []) {
+        if (el.type !== "MethodDefinition" || el.kind !== "method") continue;
+        const name = el.key?.type === "Identifier" ? el.key.name : "";
+        if (!name || name === "constructor" || name.startsWith("_")) continue;
+        methods.push(name);
+      }
+    }
+  });
+  return methods;
+}
+
+export function checkHostAdapterContract({
+  hostAdapterMethods,
+  hostCapabilityKeys,
+  desktopAdapterSource,
+  createHostCapabilities,
+}) {
+  const errors = [];
+  if (typeof desktopAdapterSource === "string" && Array.isArray(hostAdapterMethods)) {
+    const actualMethods = new Set(extractHostAdapterMethods(desktopAdapterSource));
+    const expectedMethods = new Set(hostAdapterMethods);
+    for (const m of [...actualMethods].sort()) {
+      if (!expectedMethods.has(m)) {
+        errors.push(`HostAdapter contract drift: method "${m}" exists on HostAdapter but is missing from HOST_ADAPTER_METHODS`);
+      }
+    }
+    for (const m of [...expectedMethods].sort()) {
+      if (!actualMethods.has(m)) {
+        errors.push(`HostAdapter contract drift: HOST_ADAPTER_METHODS("${m}") does not exist on HostAdapter`);
+      }
+    }
+  }
+  if (typeof createHostCapabilities === "function" && Array.isArray(hostCapabilityKeys)) {
+    const actualCaps = new Set(Object.keys(createHostCapabilities({}) || {}));
+    const expectedCaps = new Set(hostCapabilityKeys);
+    for (const k of [...actualCaps].sort()) {
+      if (!expectedCaps.has(k)) {
+        errors.push(`Host capability drift: createHostCapabilities() key "${k}" is missing from HOST_CAPABILITY_KEYS`);
+      }
+    }
+    for (const k of [...expectedCaps].sort()) {
+      if (!actualCaps.has(k)) {
+        errors.push(`Host capability drift: HOST_CAPABILITY_KEYS("${k}") missing from createHostCapabilities()`);
+      }
+    }
+  }
+  return errors;
+}
+
+export function checkSettingsContracts({ defaults, removedSettings, stateKeys }) {
+  const errors = [];
+  const defaultKeys = new Set(Object.keys(defaults || {}));
+  for (const k of removedSettings || []) {
+    if (defaultKeys.has(k)) errors.push(`Settings collision: REMOVED_SETTINGS key "${k}" still present in DEFAULTS`);
+  }
+  for (const k of stateKeys || []) {
+    if (!defaultKeys.has(k)) errors.push(`Settings schema drift: STATE_KEYS entry "${k}" missing from DEFAULTS`);
+  }
+  if (defaults?.clockToNote !== true) {
+    errors.push(`Safety contract violation: DEFAULTS.clockToNote must be true (found ${String(defaults?.clockToNote)})`);
+  }
+  if (defaults?.trackNonSteamGames !== false) {
+    errors.push(`Safety contract violation: DEFAULTS.trackNonSteamGames must default to false (found ${String(defaults?.trackNonSteamGames)})`);
+  }
+  return errors;
+}
+
+export function checkProtocolContracts({
+  pluginApiMethods,
+  createNautilusSpiralApi,
+  diskCompatConfigKeys,
+  diskCompatStateKeys,
+  defaults,
+  stateKeys,
+  removedSettings,
+}) {
+  const errors = [];
+  const defaultKeys = new Set(Object.keys(defaults || {}));
+  const stateKeySet = new Set(stateKeys || []);
+  const removedSet = new Set(removedSettings || []);
+
+  if (typeof createNautilusSpiralApi === "function" && Array.isArray(pluginApiMethods)) {
+    const api = createNautilusSpiralApi({
+      today: () => null,
+      journalPath: () => "",
+      journalDetect: () => ({}),
+      journalInitialContent: async () => "",
+      getJournalPolicy: () => ({}),
+      updateJournalPolicy: async () => ({}),
+      ensureToday: async () => null,
+      openToday: async () => {},
+      settings: {},
+      startPomodoro: async () => null,
+      stopPomodoro: async () => null,
+      _pomoModalTask: null,
+      activate: async () => null,
+      clientBridge: { snapshot: async () => ({}), applyCommand: async () => false },
+      store: { config: {}, state: {} },
+      host: { capabilities: {} },
+    });
+    for (const m of pluginApiMethods) {
+      if (typeof api[m] !== "function") {
+        errors.push(`Protocol contract drift: PLUGIN_API_METHODS("${m}") missing or non-function on createNautilusSpiralApi()`);
+      }
+    }
+    const allowedMeta = new Set(["version", "pluginId", "schemaVersion"]);
+    const expectedSet = new Set(pluginApiMethods);
+    for (const k of Object.keys(api)) {
+      if (!expectedSet.has(k) && !allowedMeta.has(k)) {
+        errors.push(`Protocol contract drift: createNautilusSpiralApi() exposes undocumented property "${k}" not listed in PLUGIN_API_METHODS`);
+      }
+    }
+  }
+
+  for (const k of diskCompatConfigKeys || []) {
+    if (removedSet.has(k)) errors.push(`Protocol contract conflict: DISK_COMPAT_CONFIG_KEYS("${k}") is also in REMOVED_SETTINGS`);
+    if (!defaultKeys.has(k) && !LEGACY_COMPAT_CONFIG_EXCEPTIONS.has(k)) {
+      errors.push(`Protocol contract drift: DISK_COMPAT_CONFIG_KEYS("${k}") missing from DEFAULTS`);
+    }
+  }
+  for (const k of diskCompatStateKeys || []) {
+    if (!stateKeySet.has(k)) errors.push(`Protocol contract drift: DISK_COMPAT_STATE_KEYS("${k}") missing from STATE_KEYS`);
+    if (!defaultKeys.has(k)) errors.push(`Protocol contract drift: DISK_COMPAT_STATE_KEYS("${k}") missing from DEFAULTS`);
+  }
+
+  return errors;
+}
+
+export function extractSpecModuleTreeNames(specText) {
+  const m = /### 0\.2[^\n]*\n```text\n([\s\S]*?)\n```(?:\r?\n|$)/m.exec(String(specText || ""));
+  if (!m) return null;
+  const body = m[1].split("工程脚本与测试树")[0];
+  const names = new Set();
+  for (const line of body.split(/\r?\n/)) {
+    const left = line.split("#")[0];
+    for (const hit of left.matchAll(/\b([a-z0-9-]+\.js)\b/g)) names.add(hit[1]);
+  }
+  return names;
+}
+
+export function checkSpecSync(specText, relPaths, versionContracts = {}) {
+  const errors = [];
+  const docNames = extractSpecModuleTreeNames(specText);
+  if (!docNames) {
+    errors.push("Spec sync error: could not locate Section 0.2 module tree block in specs/SPEC.md");
+    return errors;
+  }
+  const srcNames = new Set(relPaths.map((rel) => path.posix.basename(rel)));
+  for (const name of [...srcNames].sort()) {
+    if (!docNames.has(name)) {
+      errors.push(`Spec sync drift: src module "${name}" is not indexed in specs/SPEC.md Section 0.2`);
+    }
+  }
+  for (const name of [...docNames].sort()) {
+    if (!srcNames.has(name)) {
+      errors.push(`Spec ghost entry: specs/SPEC.md Section 0.2 lists "${name}" which no longer exists in src/`);
+    }
+  }
+
+  const { pluginApiVersion, settingsSchemaVersion, gameLogVersion } = versionContracts;
+  if (pluginApiVersion != null && !new RegExp(`PLUGIN_API_VERSION\\(${pluginApiVersion}\\)|plugin\\.api[（(]\`?version:\\s*${pluginApiVersion}`).test(specText)) {
+    errors.push(`Spec version drift: PLUGIN_API_VERSION=${pluginApiVersion} is out of sync with specs/SPEC.md`);
+  }
+  if (settingsSchemaVersion != null && !new RegExp(`SETTINGS_SCHEMA_VERSION\\(${settingsSchemaVersion}\\)|schemaVersion:\\s*${settingsSchemaVersion}`).test(specText)) {
+    errors.push(`Spec version drift: SETTINGS_SCHEMA_VERSION=${settingsSchemaVersion} is out of sync with specs/SPEC.md`);
+  }
+  if (gameLogVersion != null && !new RegExp(`game-log\\.json\\s+v${gameLogVersion}`).test(specText)) {
+    errors.push(`Spec version drift: GAME_LOG_V=${gameLogVersion} is out of sync with specs/SPEC.md`);
+  }
+  return errors;
+}
+
+export async function runArchLint(root = DEFAULT_ROOT) {
+  const srcDir = path.join(root, "src");
+  const absFiles = walkJsFiles(srcDir);
+  const filesByRel = {};
+  for (const abs of absFiles) {
+    const rel = path.relative(srcDir, abs).replace(/\\/g, "/");
+    filesByRel[rel] = fs.readFileSync(abs, "utf8");
+  }
+
+  const graph = buildImportGraph(filesByRel);
+  const errors = [];
+
+  for (const cyc of findImportCycles(graph)) {
+    errors.push(`Circular import detected: ${cyc.map((c) => `src/${c}`).join(" -> ")}`);
+  }
+  errors.push(...checkLayerBoundaries(graph));
+  errors.push(...checkPublicLocalIsolation(graph));
+  errors.push(...checkFileSizes(filesByRel));
+  errors.push(...checkHostSubprocessWindowsHide(filesByRel));
+
+  const [zhMod, enMod, constMod, storeMod, apiMod, contractsMod, capsMod] = await Promise.all([
+    import(pathToFileURL(path.join(srcDir, "i18n/zh.js")).href),
+    import(pathToFileURL(path.join(srcDir, "i18n/en.js")).href),
+    import(pathToFileURL(path.join(srcDir, "core/constants.js")).href),
+    import(pathToFileURL(path.join(srcDir, "storage/settings-store.js")).href),
+    import(pathToFileURL(path.join(srcDir, "protocol/plugin-api.js")).href),
+    import(pathToFileURL(path.join(srcDir, "protocol/contracts.js")).href),
+    import(pathToFileURL(path.join(srcDir, "host/capabilities.js")).href),
+  ]);
+
+  const defaults = constMod.createDefaults();
+  errors.push(...checkI18nParity(zhMod.ZH_MESSAGES, enMod.EN_MESSAGES));
+  errors.push(...checkMissingI18nKeys(filesByRel, zhMod.ZH_MESSAGES));
+  errors.push(...checkSettingsContracts({
+    defaults,
+    removedSettings: constMod.REMOVED_SETTINGS,
+    stateKeys: storeMod.STATE_KEYS,
+  }));
+  errors.push(...checkProtocolContracts({
+    pluginApiMethods: apiMod.PLUGIN_API_METHODS,
+    createNautilusSpiralApi: apiMod.createNautilusSpiralApi,
+    diskCompatConfigKeys: storeMod.DISK_COMPAT_CONFIG_KEYS,
+    diskCompatStateKeys: storeMod.DISK_COMPAT_STATE_KEYS,
+    defaults,
+    stateKeys: storeMod.STATE_KEYS,
+    removedSettings: constMod.REMOVED_SETTINGS,
+  }));
+  errors.push(...checkHostAdapterContract({
+    hostAdapterMethods: contractsMod.HOST_ADAPTER_METHODS,
+    hostCapabilityKeys: contractsMod.HOST_CAPABILITY_KEYS,
+    desktopAdapterSource: filesByRel["host/desktop-adapter.js"],
+    createHostCapabilities: capsMod.createHostCapabilities,
+  }));
+
+  const testDir = path.join(root, "test");
+  const runnerPath = path.join(root, "scripts/run-tests.mjs");
+  if (fs.existsSync(testDir) && fs.existsSync(runnerPath)) {
+    const testFiles = fs.readdirSync(testDir).filter((f) => f.endsWith(".test.cjs"));
+    errors.push(...checkTestRegistry(testFiles, fs.readFileSync(runnerPath, "utf8")));
+  }
+
+  const specPath = path.join(root, "specs/SPEC.md");
+  let specChecked = false;
+  if (fs.existsSync(specPath)) {
+    specChecked = true;
+    const specText = fs.readFileSync(specPath, "utf8");
+    errors.push(...checkSpecSync(specText, Object.keys(filesByRel), {
+      pluginApiVersion: apiMod.PLUGIN_API_VERSION,
+      settingsSchemaVersion: storeMod.SETTINGS_SCHEMA_VERSION,
+      gameLogVersion: constMod.GAME_LOG_V,
+    }));
+  }
+
+  return {
+    ok: errors.length === 0,
+    fileCount: absFiles.length,
+    specChecked,
+    errors,
+  };
+}
+
+const isCli = process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToPath(import.meta.url));
+if (isCli) {
+  runArchLint()
+    .then((res) => {
+      if (!res.ok) {
+        console.error(`✗ arch lint failed (${res.errors.length} issue(s)):\n- ${res.errors.join("\n- ")}`);
+        process.exit(1);
+      }
+      console.log(`PASS lint-arch: ${res.fileCount} src/ files · 0 cycles · strict layer/Windows/protocol/i18n contracts${res.specChecked ? " · specs/SPEC.md bidirectional sync" : ""}`);
+    })
+    .catch((err) => {
+      console.error(err);
+      process.exit(1);
+    });
+}

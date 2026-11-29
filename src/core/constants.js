@@ -6,11 +6,13 @@ export const REVIEW_VIEW_TYPE = "nautilus-spiral-review";
 
 export const MAIN_MAX = 3;
 export const AUTO_MARK = "🤖 ";
+export const GAME_MARK = "🎮 ";
 
 export const AI_IDLE = 5;
 export const DSH_TOUCH = new Set(["user/message", "assistant/message", "tool/call", "tool/result", "turn/started", "turn/completed"]);
 export const AI_FRESH_DAYS = 14;
 export const AI_STORE_V = 5;
+export const GAME_LOG_V = 2;
 
 export const AI_AGENTS = {
   claude: "Claude",
@@ -95,7 +97,7 @@ export function createDefaults() {
     statusBar: true,
     pomoMinutes: 45,
     forgottenMinutes: 120,
-    clockToNote: false,
+    clockToNote: true,
     showMain: true,
     mainNudge: "15:00, 20:00",
     mainLog: {},
@@ -107,8 +109,12 @@ export function createDefaults() {
     workLog: {},
     dayBounds: {},
     trackGames: false,
-    gameProcs: "steamapps/common",
+    trackNonSteamGames: false,
+    gameProcs: "",
     gameFrontApps: "",
+    gameAutoLog: true,
+    gameAutoLogMinMinutes: 5,
+    steamDir: "",
     openTodayOnStartup: true,
     autoCreateJournal: true,
     journalPolicy: { ...SPIRAL_DEFAULT_JOURNAL_POLICY },

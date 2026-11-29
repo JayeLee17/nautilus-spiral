@@ -37,7 +37,7 @@ export const elapsedText = (ms) => {
 export const FMT_TOKEN_RE = /\[[^\]]*\]|YYYY|YY|MM|M|DD|D/g;
 
 export function fmtDate(d, fmt) {
-  if (d && typeof d.format === "function") return d.format(fmt);
+  if (d && !(d instanceof Date) && typeof d.format === "function") return d.format(fmt);
   const dt = d instanceof Date ? d : new Date(d);
   const map = {
     YYYY: dt.getFullYear(),

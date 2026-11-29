@@ -3,7 +3,7 @@ import { DEFAULTS, REVIEW_REASON_MAP } from "./constants.js";
 import { aiAgent, aiFor, fmtTok, tokUsed } from "./ai-core.js";
 import { isReviewItem, mainOf, markMain, parseJournal, parseLink, subtree } from "./journal.js";
 import { pathBase } from "./path-utils.js";
-import { applyWork, pastGaps, useClockTotal } from "./schedule.js";
+import { applyWork, isAutoTask, pastGaps, resolveTaskActualMinutes, resolveTaskWorkSegments, useClockTotal } from "./schedule.js";
 import { cleanLabel, dur, isoWeekFromDayStr, subtract, unionMin, unionSegs, workKey } from "./time.js";
 import { splitLines } from "./tokens.js";
 
@@ -118,8 +118,7 @@ export function correlateDayAgentSessions(items = [], lines = [], aiDay = null, 
 
   const isPlannedTask = (tk) => {
     if (!tk || (tk.kind !== "task" && tk.kind !== "event")) return false;
-    const isAuto = Boolean(tk.auto || autoSet?.has(workKey(tk.label)));
-    return !isAuto;
+    return !isAutoTask(tk, autoSet);
   };
   const sessionAlignments = sessions.map((s) => {
     const linked = sessionTasks.get(s.sid) || [];
@@ -297,7 +296,7 @@ export function buildPeriodReview(daySnapshots = [], cfg = DEFAULTS, opts = {}) 
         eventCount++;
         const eSegs = [[tk.start, tk.end]].filter(([a, b]) => b > a);
         eventSegs.push(...eSegs);
-        const actual = Math.round((useClockTotal(tk) ? tk.clock.total : (tk.spentToday || unionMin(tk.worked || []))) + (tk.spentBefore || 0));
+        const actual = resolveTaskActualMinutes(tk);
         if ((tk.clock || tk._hasChildAiWork) && actual >= 1) {
           const est = Math.max(1, Math.round((tk.end || 0) - (tk.start || 0)));
           const cats = extractCats(lines[tk.line] || "");
@@ -323,8 +322,13 @@ export function buildPeriodReview(daySnapshots = [], cfg = DEFAULTS, opts = {}) 
         reviewSegs.push(...rSegs);
         continue;
       }
+      if (tk.game && tk.state === "done" && !(tk.est > 0)) {
+        const gSegs = tk.actual ? [tk.actual] : (tk.worked || []);
+        gameSegs.push(...gSegs);
+        continue;
+      }
       if (!tk.container && !isReviewItem(tk)) {
-        const isAuto = tk.auto || autoSet.has(workKey(tk.label));
+        const isAuto = isAutoTask(tk, autoSet);
         const isPlanned = !isAuto && (tk.explicitDur || tk.est > 0 || tk.main || tk.mainA || tk.prio);
         if (tk.state === "done") {
           totalDoneTasks++;
@@ -367,8 +371,8 @@ export function buildPeriodReview(daySnapshots = [], cfg = DEFAULTS, opts = {}) 
       }
 
       const clockTot = useClockTotal(tk);
-      const segs = [...(tk.worked || []), ...(tk.state === "done" && tk.actual ? [tk.actual] : [])];
-      const spentAny = Math.round((clockTot ? tk.clock.total : (tk._hasChildAiWork ? Math.max(tk.spentToday || 0, unionMin(segs)) : unionMin(segs))) + (tk.spentBefore || 0));
+      const segs = resolveTaskWorkSegments(tk);
+      const spentAny = resolveTaskActualMinutes(tk);
       const cats = extractCats(lines[tk.line] || "");
       let hMin = Math.round(tk._humanMin || 0), aMin = Math.round(tk._aiMin || 0);
       const aTok = Math.max(tk._aiTok || 0, ta.tokens || 0);
@@ -778,6 +782,46 @@ export function formatReviewMarkdown(review, _cfg = DEFAULTS) {
   lines.push(`- ${t("review.what_worked_well")} `);
   lines.push(`- ${t("review.one_adjustment_for_next_period")} `);
   return lines.join("\n");
+}
+
+export function summarizeEstimateRows(rows = [], days = 0) {
+  if (!rows.length) return { n: 0, days, catMap: {}, worstUnder: [], worst: [], cats: [] };
+  const sumE = rows.reduce((n, r) => n + r.est, 0);
+  const sumA = rows.reduce((n, r) => n + r.actual, 0);
+  const ratios = rows.map((r) => r.actual / r.est).sort((a, b) => a - b);
+  const byCat = new Map();
+  for (const r of rows) {
+    for (const c of r.cats || []) {
+      const v = byCat.get(c) || { n: 0, e: 0, a: 0 };
+      v.n++;
+      v.e += r.est;
+      v.a += r.actual;
+      byCat.set(c, v);
+    }
+  }
+  const catMap = {};
+  for (const [cat, v] of byCat) if (v.e > 0) catMap[cat] = { cat, ...v, ratio: v.a / v.e };
+  const cats = [...byCat]
+    .filter(([, v]) => v.n >= 2)
+    .map(([cat, v]) => ({ cat, ...v, ratio: v.a / v.e }))
+    .sort((x, y) => Math.abs(Math.log(y.ratio)) - Math.abs(Math.log(x.ratio)))
+    .slice(0, 5);
+  const worst = rows.filter((r) => r.actual > r.est * 1.2).sort((x, y) => (y.actual - y.est) - (x.actual - x.est)).slice(0, 3);
+  const worstUnder = rows.filter((r) => r.actual < r.est * 0.8).sort((x, y) => (x.actual - x.est) - (y.actual - y.est)).slice(0, 3);
+  return {
+    n: rows.length,
+    days,
+    sumE,
+    sumA,
+    ratio: sumA / sumE,
+    median: ratios[Math.floor(ratios.length / 2)],
+    over: rows.filter((r) => r.actual > r.est * 1.2).length,
+    under: rows.filter((r) => r.actual < r.est * 0.8).length,
+    cats,
+    catMap,
+    worst,
+    worstUnder,
+  };
 }
 
 export function formatReviewAiPrompt(review, cfg = DEFAULTS) {

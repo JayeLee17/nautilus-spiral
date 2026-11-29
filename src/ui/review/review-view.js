@@ -37,7 +37,7 @@ export class SpiralReviewView extends OB.ItemView {
         : { configured: true, mode: this.plugin.settings.autoCreateJournal === false ? "manual" : "auto" };
       if (!policy.configured && typeof this.plugin.promptJournalPolicyIfNeeded === "function") {
         const res = await this.plugin.promptJournalPolicyIfNeeded({
-          day: typeof d?.format === "function" ? d.format("YYYY-MM-DD") : fmtDate(d, "YYYY-MM-DD"),
+          day: fmtDate(d, "YYYY-MM-DD"),
           targetPath: path,
           manualTrigger: true,
         });
@@ -79,7 +79,7 @@ export class SpiralReviewView extends OB.ItemView {
     const deck = this.plugin.agentDeck();
     if (!deck || typeof deck.delegateDrop !== "function") {
       try {
-        await navigator.clipboard?.writeText(promptText);
+        if (!(await this.plugin.host.writeClipboard(promptText))) throw new Error("clipboard unavailable");
         new OB.Notice(t("reviewView.agent_deck_delegation_unavailable_copied"));
       } catch (e) {
         console.error("[nautilus-spiral] clipboard copy failed", e);
@@ -143,7 +143,7 @@ export class SpiralReviewView extends OB.ItemView {
     const copyBtn = actions.createEl("button", { text: t("reviewView.copy_markdown") });
     copyBtn.onclick = async () => {
       try {
-        await navigator.clipboard?.writeText(formatReviewMarkdown(data, cfg));
+        if (!(await this.plugin.host.writeClipboard(formatReviewMarkdown(data, cfg)))) throw new Error("clipboard unavailable");
         new OB.Notice(t("reviewView.copied_markdown_review"));
       } catch (e) {
         console.error("[nautilus-spiral] clipboard copy failed", e);

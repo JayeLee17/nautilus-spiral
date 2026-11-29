@@ -4,15 +4,9 @@ const path = require("node:path");
 const { pathToFileURL } = require("node:url");
 const { ROOT_DIR, loadBuiltBundle } = require("./helpers.cjs");
 
-function extractVars(str) {
-  return [...new Set([...String(str).matchAll(/\{([A-Za-z0-9_]+)\}/g)].map((m) => m[1]))].sort();
-}
-
 (async () => {
   const [
     i18n,
-    zhMod,
-    enMod,
     caps,
     contracts,
     pluginApiMod,
@@ -22,8 +16,6 @@ function extractVars(str) {
     constantsMod,
   ] = await Promise.all([
     import(pathToFileURL(path.join(ROOT_DIR, "src/i18n/index.js")).href),
-    import(pathToFileURL(path.join(ROOT_DIR, "src/i18n/zh.js")).href),
-    import(pathToFileURL(path.join(ROOT_DIR, "src/i18n/en.js")).href),
     import(pathToFileURL(path.join(ROOT_DIR, "src/host/capabilities.js")).href),
     import(pathToFileURL(path.join(ROOT_DIR, "src/protocol/contracts.js")).href),
     import(pathToFileURL(path.join(ROOT_DIR, "src/protocol/plugin-api.js")).href),
@@ -34,28 +26,14 @@ function extractVars(str) {
   ]);
   const { HostAdapter } = loadBuiltBundle(path.join(ROOT_DIR, "main.js")).core;
 
-  // 1. i18n zh/en 100% key parity & placeholder consistency
-  const zhKeys = Object.keys(zhMod.ZH_MESSAGES).sort();
-  const enKeys = Object.keys(enMod.EN_MESSAGES).sort();
-  assert.deepEqual(zhKeys, enKeys, "zh.js and en.js must have identical key sets");
-  const localeOmittedVars = new Map([["plugin.b_b_tpl", new Set(["v2"])]]);
-  for (const k of zhKeys) {
-    const allowedOmit = localeOmittedVars.get(k);
-    const zv = extractVars(zhMod.ZH_MESSAGES[k]);
-    const ev = extractVars(enMod.EN_MESSAGES[k]);
-    if (allowedOmit) {
-      assert.deepEqual(ev, zv.filter((v) => !allowedOmit.has(v)), `expected only documented omitted vars on ${k}`);
-    } else {
-      assert.deepEqual(zv, ev, `placeholder vars must match for key ${k}`);
-    }
-  }
+  // 1. Runtime i18n locale switching (static key parity & missing-key checks live in scripts/lint-arch.mjs)
   i18n.setLocale("zh-CN");
   assert.equal(i18n.isZh(), true);
   assert.equal(i18n.T("中文", "English"), "中文");
   i18n.setLocale("en-US");
   assert.equal(i18n.isZh(), false);
   assert.equal(i18n.T("中文", "English"), "English");
-  console.log(`PASS i18n parity: ${zhKeys.length} keys match 100% between zh.js & en.js with identical template vars`);
+  console.log("PASS i18n runtime locale switching & T() fallback verified");
 
   // 2. HostAdapter capabilities & Obsidian Mobile graceful degradation (no require/fs/os)
   const mobileHost = new HostAdapter({
@@ -308,7 +286,7 @@ function extractVars(str) {
   assert.deepEqual(caps.parseDshPortLines("DeepSeek 123 user 10u IPv4 0t0 TCP 127.0.0.1:8123 (LISTEN)\nnode 99 IPv4 TCP *:3000 (LISTEN)", "darwin"), [8123]);
   console.log("PASS Windows cross-platform capabilities, terminal args, Steam paths, and DSH port parsers verified");
 
-  // 9. Duck-typed Obsidian file/view guards & static zero-stray-instanceof guard
+  // 9. Duck-typed Obsidian file/view guards (static instanceof OB.* guard lives in eslint.config.mjs)
   const { isVaultFile, isMarkdownView } = publicBundle.core;
   assert.equal(typeof isVaultFile, "function");
   assert.equal(typeof isMarkdownView, "function");
@@ -318,22 +296,36 @@ function extractVars(str) {
   assert.equal(isVaultFile({ path: "foo" }), false, "missing extension rejected");
   assert.equal(isMarkdownView({ getMode: () => "source", editor: {}, file: { path: "a.md", extension: "md" } }), true);
   assert.equal(isMarkdownView({ getMode: () => "source", editor: {}, file: null }), false);
+  console.log("PASS obsidian-guards duck-typing runtime checks verified");
 
-  const srcFiles = [];
-  const walkSrc = (dir) => {
-    for (const ent of fs.readdirSync(dir, { withFileTypes: true })) {
-      const full = path.join(dir, ent.name);
-      if (ent.isDirectory()) walkSrc(full);
-      else if (ent.name.endsWith(".js")) srcFiles.push(full);
-    }
-  };
-  walkSrc(path.join(ROOT_DIR, "src"));
-  for (const f of srcFiles) {
-    if (f.endsWith(path.join("src", "host", "obsidian-guards.js"))) continue;
-    const text = fs.readFileSync(f, "utf8");
-    assert.equal(/instanceof\s+OB\./.test(text), false, `unexpected instanceof OB.* in ${path.relative(ROOT_DIR, f)}`);
+  // 10. Explicit HostAdapter contract + custom non-Obsidian mock host & URL scheme injection
+  const desktopHostRes = contracts.validateHostAdapter(mobileHost);
+  assert.equal(desktopHostRes.ok, true, `mobile HostAdapter must satisfy HOST_ADAPTER_METHODS: ${JSON.stringify(desktopHostRes)}`);
+
+  const ojHost = new HostAdapter({
+    platform: { isDesktopApp: true, isWin: true, isMacOS: false },
+    nodeRequire: null,
+    urlScheme: "outline-journal://nautilus-open",
+  });
+  assert.equal(contracts.validateHostAdapter(ojHost).ok, true);
+  assert.equal(ojHost.openUrlScheme(), "outline-journal://nautilus-open");
+  assert.equal(mobileHost.openUrlScheme(), "obsidian://nautilus-open");
+
+  const pureMockCaps = caps.createHostCapabilities({
+    platform: { isDesktopApp: true, isWin: false, isMacOS: true },
+    nodeRequire: null,
+  });
+  const pureMockHost = { capabilities: pureMockCaps };
+  for (const m of contracts.HOST_ADAPTER_METHODS) {
+    pureMockHost[m] = () => (m === "openUrlScheme" ? "outline-journal://nautilus-open" : null);
   }
-  console.log("PASS obsidian-guards duck-typing & zero stray instanceof OB.* static guard verified");
+  const mockCheck = contracts.validateHostAdapter(pureMockHost);
+  assert.equal(mockCheck.ok, true, `pure zero-Obsidian mock host failed validation: ${JSON.stringify(mockCheck)}`);
+  assert.equal(pureMockHost.openUrlScheme(), "outline-journal://nautilus-open");
+  const badHostCheck = contracts.validateHostAdapter({ capabilities: {} });
+  assert.equal(badHostCheck.ok, false);
+  assert.ok(badHostCheck.missingMethods.length > 0 && badHostCheck.missingCapabilities.length > 0);
+  console.log("PASS HostAdapter contract & pure zero-Obsidian mock host validation verified");
 })().catch((err) => {
   console.error(err);
   process.exit(1);

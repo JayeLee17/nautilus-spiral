@@ -79,8 +79,7 @@ export class AiSessionsModal extends OB.Modal {
     }
     const copyText = async (text) => {
       try {
-        if (!navigator.clipboard?.writeText) throw new Error("clipboard unavailable");
-        await navigator.clipboard.writeText(text);
+        if (!(await this.plugin.host.writeClipboard(text))) throw new Error("clipboard unavailable");
         new OB.Notice(t("modals.copied") + text);
       } catch (e) {
         console.error("[nautilus-spiral] clipboard copy failed", e);

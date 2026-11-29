@@ -305,7 +305,7 @@ export function forEachSpiralSegment(items, plan, orphans, { hideDone, playing, 
       const segs = playing ? (t._fullSegments || t.segments || []) : (t.segments || []);
       for (const [a, b] of segs) {
         const b1 = playing ? Math.min(b, now) : b;
-        if (b1 > a) drawSeg(a, b1, isRev(t) ? "naut-done naut-review" : t.mainA ? "naut-done naut-main-done" : "naut-done", t);
+        if (b1 > a) drawSeg(a, b1, isRev(t) ? "naut-done naut-review" : t.game ? "naut-done naut-game-seg" : t.mainA ? "naut-done naut-main-done" : "naut-done", t);
       }
     }
   }

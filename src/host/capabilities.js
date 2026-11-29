@@ -7,6 +7,16 @@ export function hostManagesPluginUpdates(app) {
   return app?.hostBridge?.managesPluginUpdates === true;
 }
 
+export function setHostTimeout(fn, ms) {
+  const host = typeof window !== "undefined" && typeof window.setTimeout === "function" ? window : globalThis;
+  return host.setTimeout(fn, ms);
+}
+
+export function clearHostTimeout(id) {
+  const host = typeof window !== "undefined" && typeof window.clearTimeout === "function" ? window : globalThis;
+  return host.clearTimeout(id);
+}
+
 export function resolvePlatformName(
   platform = null,
   fallback = typeof process !== "undefined" ? process.platform : "web",
@@ -91,6 +101,23 @@ export function buildWindowsTerminalArgs(cmd, cwd = "") {
   const wtArgs = cleanCwd ? ["-d", cleanCwd, "cmd", "/k", cmd] : ["cmd", "/k", cmd];
   const cmdArgs = cleanCwd ? ["/c", "start", "", "/D", cleanCwd, "cmd", "/k", cmd] : ["/c", "start", "", "cmd", "/k", cmd];
   return { wtArgs, cmdArgs };
+}
+
+export function needsWindowsFullProcessPaths(gameProcs) {
+  return splitList(gameProcs).some((kw) => /[\\/]/.test(kw));
+}
+
+export function parseWindowsTasklistCsv(stdout) {
+  const out = [];
+  for (const raw of splitLines(stdout)) {
+    const line = raw.trim();
+    if (!line.startsWith('"')) continue;
+    const endQuote = line.indexOf('","');
+    const col = endQuote > 0 ? line.slice(1, endQuote) : (/^"((?:[^"]|"")*)"/.exec(line)?.[1] || "");
+    const name = col.replace(/""/g, '"').trim();
+    if (name && !/^Image Name$/i.test(name)) out.push(name);
+  }
+  return out;
 }
 
 export function matchGameProcesses(procLines, gameProcs) {

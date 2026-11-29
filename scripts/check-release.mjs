@@ -1,0 +1,100 @@
+import { execFileSync } from "node:child_process";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+
+const ROOT = process.cwd();
+
+function readJson(relPath) {
+  const abs = path.join(ROOT, relPath);
+  if (!fs.existsSync(abs)) {
+    throw new Error(`Missing required file: ${relPath}`);
+  }
+  return JSON.parse(fs.readFileSync(abs, "utf8"));
+}
+
+function sameTextFile(aPath, bPath) {
+  const bufA = fs.readFileSync(aPath);
+  const bufB = fs.readFileSync(bPath);
+  if (bufA.equals(bufB)) return true;
+  if (process.platform === "win32") {
+    return bufA.toString("utf8").replace(/\r\n/g, "\n") === bufB.toString("utf8").replace(/\r\n/g, "\n");
+  }
+  return false;
+}
+
+const manifest = readJson("manifest.json");
+const pkg = readJson("package.json");
+const versions = readJson("versions.json");
+const version = String(manifest.version || "").trim();
+const minApp = String(manifest.minAppVersion || "").trim();
+
+const errors = [];
+if (!/^\d+\.\d+\.\d+(?:[-+][A-Za-z0-9.-]+)?$/.test(version)) {
+  errors.push(`Invalid manifest.json version: "${version}"`);
+}
+if (pkg.version !== version) {
+  errors.push(`Version mismatch: manifest.json (${version}) !== package.json (${pkg.version})`);
+}
+if (versions[version] !== minApp) {
+  errors.push(`versions.json["${version}"]="${versions[version]}" !== manifest.minAppVersion="${minApp}"`);
+}
+
+const lockPath = path.join(ROOT, "package-lock.json");
+if (fs.existsSync(lockPath)) {
+  const lock = JSON.parse(fs.readFileSync(lockPath, "utf8"));
+  if (lock.version !== version) {
+    errors.push(`package-lock.json version (${lock.version}) !== manifest.json (${version})`);
+  }
+  const rootPkgVer = lock.packages?.[""]?.version;
+  if (rootPkgVer != null && rootPkgVer !== version) {
+    errors.push(`package-lock.json packages[""].version (${rootPkgVer}) !== manifest.json (${version})`);
+  }
+}
+
+for (const art of ["main.js", "styles.css"]) {
+  if (!fs.existsSync(path.join(ROOT, art))) {
+    errors.push(`Missing built public artifact: ${art}`);
+  }
+}
+
+const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "ns-release-check-"));
+try {
+  execFileSync(
+    process.execPath,
+    ["esbuild.config.mjs", "--target=public", `--outdir=${tmpDir}`],
+    { cwd: ROOT, stdio: "pipe", windowsHide: true },
+  );
+  if (fs.existsSync(path.join(ROOT, "main.js")) && !sameTextFile(path.join(tmpDir, "main.js"), path.join(ROOT, "main.js"))) {
+    errors.push("Committed main.js is stale relative to src/. Run `npm run build`.");
+  }
+  if (fs.existsSync(path.join(ROOT, "styles.css")) && !sameTextFile(path.join(tmpDir, "styles.css"), path.join(ROOT, "styles.css"))) {
+    errors.push("Committed styles.css is stale relative to src/styles.css. Run `npm run build`.");
+  }
+  const mainHead = fs.existsSync(path.join(ROOT, "main.js")) ? fs.readFileSync(path.join(ROOT, "main.js"), "utf8").slice(0, 200) : "";
+  if (mainHead && !mainHead.includes(`Nautilus Spiral ${version} (public)`)) {
+    errors.push(`main.js banner does not match current version (${version}).`);
+  }
+} finally {
+  fs.rmSync(tmpDir, { recursive: true, force: true });
+}
+
+if (fs.existsSync(path.join(ROOT, ".git"))) {
+  try {
+    const stagedAssets = execFileSync(
+      "git",
+      ["diff", "--cached", "--name-only", "--", "assets"],
+      { cwd: ROOT, encoding: "utf8", windowsHide: true },
+    ).trim();
+    if (stagedAssets) {
+      errors.push(`Staged files detected under assets/ (excluded media workspace): ${stagedAssets.replace(/\s+/g, ", ")}`);
+    }
+  } catch { /* git unavailable */ }
+}
+
+if (errors.length) {
+  console.error(`✗ check-release failed (${errors.length} issue(s)):\n- ${errors.join("\n- ")}`);
+  process.exit(1);
+}
+
+console.log(`PASS check-release: v${version} aligned (manifest/package/lock/versions), main.js & styles.css fresh, assets/ unstaged`);

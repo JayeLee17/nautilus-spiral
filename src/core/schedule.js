@@ -254,9 +254,22 @@ export function pastGaps(S, E, upto, occupied) {
   return subtract([[S, end]], unionSegs(occupied.map(([a, b]) => [Math.max(a, S), Math.min(b, end)]).filter(([a, b]) => b > a)));
 }
 
+export function isAutoKey(key, autoKeys = null) {
+  const k = workKey(key);
+  return Boolean((k && k.startsWith(AUTO_MARK.trim())) || (autoKeys && autoKeys.has(k)));
+}
+
 export function isAutoTask(tk, autoKeys = null) {
-  if (!tk || tk.kind !== "task") return false;
-  return !!(tk.auto || (tk.label && tk.label.startsWith(AUTO_MARK.trim())) || (autoKeys && autoKeys.has(workKey(tk.label))));
+  if (!tk || (tk.kind && tk.kind !== "task")) return false;
+  return Boolean(tk.auto || isAutoKey(tk.label, autoKeys));
+}
+
+export function resolveTaskWorkSegments(tk) {
+  if (!tk) return [];
+  const worked = tk.worked || [];
+  return tk.kind === "task" && tk.state === "done" && tk.actual
+    ? [...worked, tk.actual]
+    : [...worked];
 }
 
 export function formatTaskDur(tk, autoKeys = null) {
@@ -282,6 +295,23 @@ export function formatTaskTip(tk, autoKeys = null) {
 
 export const useClockTotal = (tk) => !tk._hasChildAiWork && !tk.aiSpan && tk.clock && tk.clock.total != null && (!(tk.doing && tk.state === "open") || !(tk._workLogSegs?.length)) && !(tk.clock.partial && (tk._workLogSegs || []).length) && !/←\s*\S+\s*$/.test(tk.label);
 
+export function resolveTaskActualMinutes(tk, { includeBefore = true, floor = false } = {}) {
+  if (!tk) return 0;
+  const roundFn = floor ? Math.floor : Math.round;
+  const before = includeBefore ? (tk.spentBefore || 0) : 0;
+  if (tk.kind === "event") {
+    const base = useClockTotal(tk) ? tk.clock.total : (tk.spentToday || unionMin(tk.worked || []));
+    return roundFn(base + before);
+  }
+  const segs = resolveTaskWorkSegments(tk);
+  const clockTot = useClockTotal(tk);
+  if (!segs.length && !clockTot) return before > 0 ? roundFn(before) : 0;
+  const base = clockTot
+    ? tk.clock.total
+    : (tk._hasChildAiWork ? Math.max(tk.spentToday || 0, unionMin(segs)) : unionMin(segs));
+  return roundFn(base + before);
+}
+
 export function dayReview(items, cfg, { live = false, auto = new Set() } = {}) {
   const isRev = (item) => getHooks().extraReviewParser?.(item) || false;
   const rows = [];
@@ -289,7 +319,7 @@ export function dayReview(items, cfg, { live = false, auto = new Set() } = {}) {
     if (tk.kind === "event") {
       if (!tk.clock && !tk._hasChildAiWork) continue;
       const planned = Math.max(1, Math.round((tk.end || 0) - (tk.start || 0)));
-      const actual = useClockTotal(tk) ? Math.floor(tk.clock.total) : Math.floor(tk.spentToday || unionMin(tk.worked || []));
+      const actual = resolveTaskActualMinutes(tk, { includeBefore: false, floor: true });
       if (!(actual > 0)) continue;
       const done = tk.state === "done" || !live;
       const state = done ? "compared" : tk._childAiDoing ? "live" : "paused";
@@ -297,14 +327,12 @@ export function dayReview(items, cfg, { live = false, auto = new Set() } = {}) {
       continue;
     }
     if (tk.kind !== "task" || tk.container || isRev(tk)) continue;
+    if (tk.game && !(tk.est > 0)) continue;
     const done = tk.state === "done";
-    const worked = tk.worked || [];
-    const noPlan = auto.has(workKey(tk.label)) || tk.label.startsWith(AUTO_MARK.trim()) || (done && !(tk.est > 0) && tk.explicitDur === true && !tk.actual);
+    const noPlan = isAutoTask(tk, auto) || (done && !(tk.est > 0) && tk.explicitDur === true && !tk.actual);
     const planned = noPlan ? null : done ? (tk.est > 0 ? tk.est : cfg.defaultDur) : tk.dur;
-    let actual = useClockTotal(tk)
-      ? Math.floor(tk.clock.total)
-      : Math.floor(tk._hasChildAiWork ? Math.max(tk.spentToday || 0, unionMin([...worked, ...(done && tk.actual ? [tk.actual] : [])])) : unionMin([...worked, ...(done && tk.actual ? [tk.actual] : [])]));
-    if (!actual && noPlan && done && tk.explicitDur === true && !tk.actual && !auto.has(workKey(tk.label))) actual = Math.round(tk.dur);
+    let actual = resolveTaskActualMinutes(tk, { includeBefore: false, floor: true });
+    if (!actual && noPlan && done && tk.explicitDur === true && !tk.actual && !isAutoTask(tk, auto)) actual = Math.round(tk.dur);
     const state = done ? (actual > 0 ? (planned == null ? "no-estimate" : "compared") : "not-tracked")
       : live && (tk.doing || tk._childAiDoing) && actual > 0 ? "live" : actual > 0 ? "paused" : "not-started";
     rows.push({ item: tk, label: tk.label, done, state, plannedMinutes: planned, actualMinutes: actual, varianceMinutes: state === "compared" ? actual - planned : null });

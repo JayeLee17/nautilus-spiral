@@ -24,6 +24,7 @@ import {
 import { detectObsidianDailyTemplatePath } from "../../core/welcome-guide.js";
 import { codexHome } from "../../host/ai-usage.js";
 import { defaultHost } from "../../host/desktop-adapter.js";
+import { discoverSteamRoot } from "../../host/game-tracker.js";
 import { hostManagesPluginUpdates } from "../../host/capabilities.js";
 import { VaultTemplatePickerModal } from "../modals/journal-setup-modal.js";
 import { SchedulePresetModal } from "../modals/schedule-preset-modal.js";
@@ -818,7 +819,7 @@ export class SpiralSettings extends OB.PluginSettingTab {
     containerEl.createEl("h3", { text: t("settings.timing_review") });
     this.toggleSetting(containerEl, t("settings.estimate_vs_actual"), t("settings.at_the_bottom_of_the"), "showReview", { defaultOn: true });
     this.toggleSetting(containerEl, t("settings.day_review"), t("settings.today_s_review_in_the"), "showDayReview", { defaultOn: true });
-    this.toggleSetting(containerEl, t("settings.write_actual_time_into_the"), t("settings.when_a_task_you_did"), "clockToNote");
+    this.toggleSetting(containerEl, t("settings.write_actual_time_into_the"), t("settings.when_a_task_you_did"), "clockToNote", { defaultOn: true });
     {
       const options = this.advancedSettings(containerEl, t("settings.estimate_calibration_range"));
       this.numberSetting(options, t("settings.review_the_last_n_days"), t("settings.the_plugin_keeps_its_own"), "reviewDays", 7, 365);
@@ -964,18 +965,67 @@ export class SpiralSettings extends OB.PluginSettingTab {
 
     if (host.capabilities.gameTracking) {
       containerEl.createEl("h3", { text: t("config.gaming") });
-      this.toggleSetting(containerEl, t("settings.track_gaming_time"), t("settings.optional_macos_only_checks_running"), "trackGames", { redraw: true });
+      this.toggleSetting(containerEl, t("settings.track_gaming_time"), t("settings.optional_macos_only_checks_running"), "trackGames", {
+        redraw: true,
+        after: async (v) => {
+          if (v) await this.plugin.pollGames?.({ force: true });
+          else this.plugin.stopGameWatcher?.();
+        },
+      });
       if (s.trackGames) {
-        const options = this.advancedSettings(containerEl, t("settings.customize_game_detection"));
-        this.chipListSetting(options, t("settings.game_process_keywords"), t("settings.playing_counts_when_a_process"), "gameProcs", {
-          defaultValue: DEFAULTS.gameProcs,
-          placeholder: "steamapps/common, Minecraft",
+        const steamStatusEl = containerEl.createDiv({ cls: "setting-item-description" });
+        const updateSteamStatus = () => {
+          const foundRoot = discoverSteamRoot(host, s.steamDir || "");
+          steamStatusEl.setText(foundRoot
+            ? t("settings.steam_status_found_tpl", { v0: foundRoot })
+            : t("settings.steam_status_not_found"));
+        };
+        updateSteamStatus();
+
+        this.toggleSetting(containerEl, t("settings.game_auto_log"), t("settings.game_auto_log_desc"), "gameAutoLog", {
+          defaultOn: true,
+          redraw: true,
+          after: async (v) => {
+            if (v) await this.plugin.pollGames?.({ force: true });
+          },
         });
-        if (macOS) {
-          this.chipListSetting(options, t("settings.apps_that_count_only_in"), t("settings.these_apps_stay_running_in"), "gameFrontApps", {
-            placeholder: "Steam",
-          });
+        if (s.gameAutoLog !== false) {
+          this.numberSetting(containerEl, t("settings.game_auto_log_min"), t("settings.game_auto_log_min_desc"), "gameAutoLogMinMinutes", 1, 240);
         }
+
+        this.toggleSetting(containerEl, t("settings.track_non_steam_games"), t("settings.track_non_steam_games_desc"), "trackNonSteamGames", {
+          redraw: true,
+          after: async (v) => {
+            if (v) await this.plugin.pollGames?.({ force: true });
+          },
+        });
+        if (s.trackNonSteamGames) {
+          this.chipListSetting(containerEl, t("settings.game_process_keywords"), t("settings.playing_counts_when_a_process"), "gameProcs", {
+            defaultValue: DEFAULTS.gameProcs,
+            placeholder: "Minecraft, Genshin",
+          });
+          if (macOS) {
+            this.chipListSetting(containerEl, t("settings.apps_that_count_only_in"), t("settings.these_apps_stay_running_in"), "gameFrontApps", {
+              placeholder: "Steam",
+            });
+          }
+        }
+
+        const options = this.advancedSettings(containerEl, t("settings.customize_game_detection"));
+        new OB.Setting(options)
+          .setName(t("settings.steam_dir"))
+          .setDesc(t("settings.steam_dir_desc"))
+          .addText((inp) => {
+            inp.setPlaceholder("~/Library/Application Support/Steam").setValue(s.steamDir || "").onChange(async (v) => {
+              s.steamDir = String(v || "").trim();
+              await this.plugin.saveData(s);
+              updateSteamStatus();
+            });
+            inp.inputEl.addEventListener("blur", async () => {
+              await this.plugin.pollGames?.({ force: true });
+              updateSteamStatus();
+            });
+          });
       }
     }
   }

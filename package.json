@@ -1,14 +1,17 @@
 {
   "name": "nautilus-spiral",
-  "version": "2.7.3",
+  "version": "2.7.4",
   "description": "See your day as a spiral — Obsidian plugin combining calendar events, markdown tasks, Pomodoro, AI sessions, and period reviews.",
   "type": "module",
   "scripts": {
-    "lint": "eslint src scripts esbuild.config.mjs eslint.config.mjs",
+    "lint:eslint": "eslint src scripts esbuild.config.mjs eslint.config.mjs",
+    "lint:arch": "node scripts/lint-arch.mjs",
+    "lint": "npm run lint:eslint && npm run lint:arch",
     "build": "node esbuild.config.mjs --target=public",
     "build:local": "node esbuild.config.mjs --target=local",
     "build:sync": "node esbuild.config.mjs --target=local --sync-vault --reload && node esbuild.config.mjs --target=public",
     "check:public": "node scripts/check-public.mjs",
+    "check:release": "node scripts/check-release.mjs",
     "test": "node scripts/run-tests.mjs"
   },
   "keywords": [

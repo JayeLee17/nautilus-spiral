@@ -32,6 +32,7 @@ export const POMO_RING_OFFSET = 11.5;
 export function resolveToneClass(item, deckState = null) {
   if (item.kind === "event") return item.prio ? "is-prio" : "is-event";
   if (isReviewItem(item) && item.state === "done") return "is-review";
+  if (item.game && item.state === "done") return "is-game";
   if (item.main || item.mainA) return "is-main";
   if (item.prio) return "is-prio";
   const st = taskStatus(item, deckState);

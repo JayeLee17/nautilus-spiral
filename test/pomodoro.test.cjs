@@ -136,6 +136,8 @@ assert.equal(pomoFormatLeft(-5000), '00:00');
   assert.equal(plan.queue.length, 1);
 
   // Completing task-bound Pomodoro writes ⏱ actual time line & workLog even when clockToNote is false
+  assert.equal(DEFAULTS.clockToNote, true);
+  p.settings.clockToNote = false;
   assert.equal(p.settings.clockToNote, false);
   const baseStart = new Date(2026, 10, 21, 14, 0, 0).getTime();
   p.settings.pomodoro.active.start = baseStart;

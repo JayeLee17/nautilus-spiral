@@ -10,6 +10,98 @@ import { fmtDate } from "../core/time.js";
 
 export const CLIENT_BRIDGE_SCHEMA_VERSION = 1;
 export const WIDGETS_SCHEMA_VERSION = 1;
+export const HOST_ADAPTER_CONTRACT_VERSION = 1;
+
+export const HOST_CAPABILITY_KEYS = Object.freeze([
+  "platform",
+  "desktop",
+  "macDesktop",
+  "windows",
+  "mobile",
+  "hasNode",
+  "hasFs",
+  "hasChildProcess",
+  "hasHttp",
+  "hasCrypto",
+  "hasZlib",
+  "hasElectronShell",
+  "macCalendar",
+  "gameTracking",
+  "terminalLaunch",
+  "dshPortDiscovery",
+  "widgets",
+  "localAiScan",
+  "localAudioFile",
+  "googleOAuthLoopback",
+  "homedir",
+]);
+
+export const HOST_ADAPTER_METHODS = Object.freeze([
+  "safeNode",
+  "isDesktop",
+  "isMacDesktop",
+  "env",
+  "platform",
+  "homedir",
+  "expandHome",
+  "quoteShellPath",
+  "isPidAlive",
+  "systemBootTimeMs",
+  "pathJoin",
+  "pathDirname",
+  "pathBasename",
+  "appCacheDir",
+  "appDataDir",
+  "pathExists",
+  "stat",
+  "readdir",
+  "mkdirp",
+  "readFileBuffer",
+  "readTextFile",
+  "writeTextFile",
+  "readFileTailBuffer",
+  "unlink",
+  "readJsonFile",
+  "writeJsonFileAtomic",
+  "readGzipJson",
+  "writeGzipJsonAtomicSync",
+  "writeGzipJsonAtomic",
+  "readVaultJson",
+  "writeVaultJson",
+  "watchDirectory",
+  "run",
+  "openExternalUrl",
+  "openUrlScheme",
+  "writeClipboard",
+  "openInMacTerminal",
+  "openInTerminal",
+  "openAppleCalendarApp",
+  "activateObsidianApp",
+  "triggerWidgetReload",
+  "playMacSound",
+  "playSystemSound",
+  "pollGames",
+  "pollMacGames",
+  "compileSwiftBinary",
+  "ensureSignedSwiftApp",
+  "listDshPorts",
+  "httpGetLocalJson",
+]);
+
+/**
+ * Validate that a custom HostAdapter implementation satisfies all required methods
+ * and exposes every capability flag expected by Nautilus Spiral runtime modules.
+ */
+export function validateHostAdapter(host) {
+  const missingMethods = HOST_ADAPTER_METHODS.filter((m) => typeof host?.[m] !== "function");
+  const caps = host?.capabilities;
+  const missingCapabilities = HOST_CAPABILITY_KEYS.filter((k) => !caps || !(k in caps));
+  return {
+    ok: missingMethods.length === 0 && missingCapabilities.length === 0,
+    missingMethods,
+    missingCapabilities,
+  };
+}
 
 /**
  * `plugin.today()` logical day boundary contract.

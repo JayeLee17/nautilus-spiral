@@ -213,6 +213,7 @@ function walkJsFiles(dir) {
       googleClientId: "secret-id",
       priorityMarkers: "[[secret]]",
       gameProcs: "SecretGame",
+      steamDir: "/Users/secret-user/Steam",
       journalPolicy: { configured: true, mode: "auto", templateSource: "custom", templateText: "SECRET", aiPlacement: "bottom" },
       updateCheck: true,
     },
@@ -222,6 +223,7 @@ function walkJsFiles(dir) {
   assert.equal("googleClientId" in dbg.config, false);
   assert.equal("priorityMarkers" in dbg.config, false);
   assert.equal("gameProcs" in dbg.config, false);
+  assert.equal("steamDir" in dbg.config, false);
   assert.equal("templateText" in dbg.config.journalPolicy, false);
   assert.equal(dbg.config.dayStart, 7);
   assert.equal(dbg.config.updateCheck, true);
@@ -265,6 +267,34 @@ function walkJsFiles(dir) {
   assert.equal(pmItems[4].label, "紧急发布");
   assert.equal(pmItems[5].label, "处理反馈");
   assert.equal(pmItems[6].label, "核心事项");
+
+  const { summarizeEstimateRows } = await import(pathToFileURL(path.join(ROOT_DIR, "src/core/review.js")).href);
+  const emptyEstSummary = summarizeEstimateRows([], 30);
+  assert.deepEqual(emptyEstSummary, { n: 0, days: 30, catMap: {}, worstUnder: [], worst: [], cats: [] });
+  const estSummary = summarizeEstimateRows([
+    { day: "2026-11-28", label: "开发 A", est: 60, actual: 90, cats: ["#dev"] },
+    { day: "2026-11-29", label: "开发 B", est: 60, actual: 30, cats: ["#dev"] },
+    { day: "2026-11-30", label: "整理 C", est: 40, actual: 42, cats: ["#ops"] },
+  ], 30);
+  assert.equal(estSummary.n, 3);
+  assert.equal(estSummary.sumE, 160);
+  assert.equal(estSummary.sumA, 162);
+  assert.equal(estSummary.over, 1);
+  assert.equal(estSummary.under, 1);
+  assert.equal(estSummary.catMap["#dev"].n, 2);
+  assert.equal(estSummary.cats.length, 1);
+  assert.equal(estSummary.worst[0].label, "开发 A");
+  assert.equal(estSummary.worstUnder[0].label, "开发 B");
+
+  // Guard fmtDate against hostile Date.prototype.format monkey-patching by third-party plugins
+  const { fmtDate } = await import(pathToFileURL(path.join(ROOT_DIR, "src/core/time.js")).href);
+  Date.prototype.format = function () { return "2026-02-16 00:00:00"; };
+  try {
+    assert.equal(fmtDate(new Date(2026, 1, 16, 0, 0, 0), "YYYY_MM_DD"), "2026_02_16");
+    assert.equal(fmtDate({ format: (f) => `M:${f}` }, "YYYY_MM_DD"), "M:YYYY_MM_DD");
+  } finally {
+    delete Date.prototype.format;
+  }
 
   console.log("PASS unit-core: pure core isolation, buildSpiralScene ViewModel, label policy/scale, pomodoro, journal, CRLF, update-check, chip-list, and review passed");
 })().catch((err) => {
