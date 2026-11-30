@@ -58,6 +58,24 @@ function walkJsFiles(dir) {
   setLocale("zh");
   const cfg = { ...constants.DEFAULTS, dayStart: 8, dayEnd: 24, dayCutoff: 0, folder: "日记", format: "YYYY-MM-DD" };
 
+  const late = { ...cfg, dayEnd: 28, dayCutoff: 4 };
+  const dawnSleep = journal.parseJournal("- 02:46–09:42 😴 睡觉", late)[0];
+  assert.deepEqual([dawnSleep.kind, dawnSleep.start, dawnSleep.end], ["event", 166, 582], "sleep crossing 04:00 uses this journal's calendar morning");
+  assert.equal(dawnSleep.morningSleep, true, "peer organizers can use the same morning sleep classification");
+  const fixedTimeCases = [
+    ["- 02:46–09:42 🛏️ 睡眠", 166, 582],
+    ["- 2:46am to 9:42am Sleep", 166, 582],
+    ["- 02:46–09:42 值班", 1606, 2022],
+    ["- 02:46–09:42 睡眠讲座", 1606, 2022],
+    ["- 02:46–03:50 睡觉", 1606, 1670],
+    ["- 23:00–09:42 睡觉", 1380, 2022],
+    ["- 02:46–次日09:42 睡觉", 1606, 2022],
+  ];
+  for (const [line, start, end] of fixedTimeCases) {
+    const [item] = journal.parseJournal(line, late);
+    assert.deepEqual([item.start, item.end], [start, end], line);
+  }
+
   // 2. Pure declarative buildSpiralScene ViewModel test (zero DOM / Obsidian / moment)
   const md = [
     "- 09:00-10:00 架构评审",

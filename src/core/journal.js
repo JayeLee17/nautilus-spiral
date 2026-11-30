@@ -1,4 +1,5 @@
 import { getHooks } from "./hooks.js";
+import { resolveGameRange } from "./game-core.js";
 import { t } from "../i18n/index.js";
 import {
   AGENT_KW_RE,
@@ -47,6 +48,8 @@ import {
   cleanLabel,
   currentClockHHMM,
   fmtDate,
+  journalDayCutoff,
+  matchSchedulePreset,
   normalize,
   parseDuration,
   parseEnglishRange,
@@ -307,8 +310,11 @@ export function detectJournal(app, cfg) {
 
 export { inJournalDir };
 
+const SLEEP_EVENT_LABEL = /^(?:[😴🛏🛌]\uFE0F?\s*)?(?:睡觉|睡眠|sleep)(?:$|\s*[（(：:])/iu;
+
 export function parseJournal(content, cfg) {
   const prioMatchers = compilePriorityMarkers(cfg.priorityMarkers);
+  const sleepCutoff = matchSchedulePreset(cfg)?.id === "late" ? journalDayCutoff(cfg) * 60 : 0;
   const items = [];
   const lines = withTodos(splitLines(content));
   const anc = [];
@@ -402,18 +408,17 @@ export function parseJournal(content, cfg) {
       const les = esHead && ts.startsWith(esHead.raw) ? esHead : null;
       const lsRaw = !ler && !lr && !les && new RegExp("^" + SINGLE_RE.source).exec(ts);
       const ls = lsRaw ? parseSingleMatch(lsRaw) : null;
-      if (state === "done" && ler) {
-        const start = normalize(ler.start, cfg);
-        let end = ler.end >= 1440 ? ler.end : normalize(ler.end, cfg);
-        if (end <= start) end += 1440;
-        items.push({ ...base, kind: "task", dur: end - start, explicitDur: true, doneAt: end, actual: [start, end], est: game ? null : parseDuration(ts.slice(ler.raw.length)) });
-        return;
-      }
-      if (state === "done" && lr) {
-        const start = normalize(lr.start, cfg);
-        let end = normalize(lr.end, cfg);
-        if (end <= start) end += 1440;
-        items.push({ ...base, kind: "task", dur: end - start, explicitDur: true, doneAt: end, actual: [start, end], est: game ? null : parseDuration(ts.slice(lrRaw[0].length)) });
+      const range = ler || lr;
+      if (state === "done" && range) {
+        let start, end;
+        if (game) [start, end] = resolveGameRange(range, cfg);
+        else {
+          start = normalize(range.start, cfg);
+          end = normalize(range.end, cfg);
+          if (end <= start) end += 1440;
+        }
+        const est = game ? null : parseDuration(ts.slice((ler?.raw ?? lrRaw[0]).length));
+        items.push({ ...base, kind: "task", dur: end - start, explicitDur: true, doneAt: end, actual: [start, end], est });
         return;
       }
       const br = !ler && !lr && state === "done" && /^(\d{1,2})\s*(?:-|–|~|～|到|至)\s*(\d{1,2})(?![\d:：点a-zA-Z]|个?小时|分钟?)/.exec(ts);
@@ -447,20 +452,15 @@ export function parseJournal(content, cfg) {
     }
 
     const erm = parseEnglishRange(ps);
-    if (erm) {
-      const start = normalize(erm.start, cfg);
-      let end = erm.end >= 1440 ? erm.end : normalize(erm.end, cfg);
+    const rm = erm ? null : parseRangeMatch(RANGE_RE.exec(ps));
+    const eventRange = erm || rm;
+    if (eventRange) {
+      const morningSleep = eventRange.start < sleepCutoff && eventRange.end >= sleepCutoff && eventRange.end < 1440
+        && !rm?.explicitNext && SLEEP_EVENT_LABEL.test(label);
+      const start = morningSleep ? eventRange.start : normalize(eventRange.start, cfg);
+      let end = morningSleep ? eventRange.end : normalize(eventRange.end, cfg);
       if (end <= start) end += 1440;
-      items.push({ ...base, kind: "event", start, end });
-      return;
-    }
-    const rmRaw = RANGE_RE.exec(ps);
-    const rm = rmRaw ? parseRangeMatch(rmRaw) : null;
-    if (rm) {
-      const start = normalize(rm.start, cfg);
-      let end = normalize(rm.end, cfg);
-      if (end <= start) end += 1440;
-      items.push({ ...base, kind: "event", start, end });
+      items.push({ ...base, kind: "event", start, end, ...(morningSleep ? { morningSleep: true } : {}) });
       return;
     }
     if (state === "none") {

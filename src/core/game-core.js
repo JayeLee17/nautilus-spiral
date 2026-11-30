@@ -5,7 +5,6 @@ import {
   clock,
   fmtDate,
   journalDayCutoff,
-  normalize,
   parseRangeMatch,
 } from "./time.js";
 import { LIST_RE, splitLines } from "./tokens.js";
@@ -436,6 +435,13 @@ function formatGameClock(min, allow24 = false) {
   return clock(m);
 }
 
+export function resolveGameRange({ start, end, explicitNext }, cfg) {
+  // Steam writes slices already assigned to a journal day. The display window can extend beyond its cutoff.
+  const dayOffset = start < journalDayCutoff(cfg) * 60 ? 1440 : 0;
+  const overnight = explicitNext || end <= start ? 1440 : 0;
+  return [start + dayOffset, end + dayOffset + overnight];
+}
+
 /**
  * Format a finished game segment into a daily note Markdown bullet line.
  */
@@ -467,9 +473,7 @@ export function findExistingGameLine(lines, seg, cfg = {}) {
     const rmRaw = RANGE_RE.exec(lm[2]);
     const rm = rmRaw ? parseRangeMatch(rmRaw) : null;
     if (!rm) continue;
-    const start = normalize(rm.start, cfg);
-    let end = normalize(rm.end, cfg);
-    if (end <= start) end += 1440;
+    const [start, end] = resolveGameRange(rm, cfg);
 
     if (Math.min(end, seg.endMin) + 2 < Math.max(start, seg.startMin)) continue;
     const rawName = lm[2]

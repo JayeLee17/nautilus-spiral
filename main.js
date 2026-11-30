@@ -1,4 +1,4 @@
-/* Nautilus Spiral 2.7.4 (public) — built from src/ by `npm run build` */
+/* Nautilus Spiral 2.7.5 (public) — built from src/ by `npm run build` */
 var __create = Object.create;
 var __defProp = Object.defineProperty;
 var __getOwnPropDesc = Object.getOwnPropertyDescriptor;
@@ -2246,58 +2246,6 @@ function pastDayRenderSig({ computeSig, cfg, aiDay: aiDay2, gameDay, deckCount, 
   ]);
 }
 
-// src/core/tokens.js
-var LIST_RE = /^(\s*)(?:[-*+]|\d+[.)])\s+(.*)$/;
-var STAMP_RE = /^\*\*(\d{1,2})[:：](\d{2})\*\*\s*/;
-var CHECKBOX_RE = /^\[([ xX/-])\]\s*/;
-var BLOCK_ID_RE = /^\^[\w-]+\s*$/;
-var KEYWORD_RE = new RegExp(`^(${KW_ALT})\\s+`);
-var SHORT_KW_RE = new RegExp(`^(${KW_ALT})`, "i");
-var MAIN_KW_RE_SRC = `TODOFORAI|TODO4AI|TODO2AI|TODOTOAI|${KW_ALT}`;
-var MAIN_KW_RE = new RegExp(`^(TODOFORAI|TODO4AI|TODO2AI|TODOTOAI|${KW_ALT})`, "i");
-var MAIN_KW_FULL_RE = new RegExp(`^(TODOFORAI|TODO4AI|TODO2AI|TODOTOAI|${KW_ALT})\\s+`);
-var MAIN_KW_SPACE_I_RE = new RegExp(`^(${MAIN_KW_RE_SRC})[ \\t]+`, "i");
-var TODOS_HEAD_RE = /^\s*(?:[-*+]|\d+[.)])\s+(?:\*\*)?todos(?:\*\*)?\s*(?:[:：]|$)/i;
-var TODOS_KID_RE = /^(\s*(?:[-*+]|\d+[.)])\s+)(.*)$/;
-var TODOS_KW_RE = new RegExp(`^(?:${KW_ALT}|TODOFORAI|TODO4AI|TODO2AI|TODOTOAI)(?=\\s|$)`, "i");
-var PRIO_TAG_RE = /\[#([ABC])\](?!\s*[[(])/i;
-var PRIO_TAG_G_RE = /\[#([ABC])\](?!\s*[[(])/gi;
-var ATTACHED_PRIO_RE = /^([abcABC])(?=$|[\s:：]|[^\x00-\x7f])/;
-var FUZZY_PRIO_RE = /^(?:([aA])(?=$|[:：]|[^\x00-\x7f]|[ \t]+(?![ \tA-Za-z]))|([bBcC])(?=$|[\s:：]|[^\x00-\x7f]))/;
-var PRIO_LEAD_PART_RE = /^(?:\d{1,2}[:：]\d{2}(?:\s*[-–~～到至]\s*\d{1,2}[:：]\d{2})?|🤖)[ \t]+/;
-var GOAL_RE = /^🎯\s*(?:目标|Goal)\s*[:：]\s*(.*)$/iu;
-var isGoal = (s) => GOAL_RE.test(s);
-var isSubMark = (s) => /^🤖\s*(?:子代理|side chat)/.test(s);
-var isMarkText = (s) => /^(?:⏱|🔗|💬)/.test(s) || isSubMark(s) || isGoal(s);
-var indW = (l) => /^\s*/.exec(l)[0].replace(/\t/g, "    ").length;
-function inlineCodeRanges(line) {
-  const ranges = [];
-  const re = /(`+)([\s\S]*?)\1/g;
-  let m;
-  while (m = re.exec(line)) ranges.push([m.index, m.index + m[0].length]);
-  return ranges;
-}
-function inRanges(pos, end, ranges) {
-  for (const [a, b] of ranges) if (pos < b && end > a) return true;
-  return false;
-}
-var stripInlineCode = (s) => String(s || "").replace(/(`+)[\s\S]*?\1/g, (m) => " ".repeat(m.length));
-var trimSlash = (s) => String(s || "").trim().replace(/^\/+|\/+$/g, "");
-var inJournalDir = (path, folder, format = "") => {
-  if (folder) return path.startsWith(folder + "/");
-  const depth = (String(format || "").match(/\//g) || []).length;
-  return (String(path || "").match(/\//g) || []).length === depth;
-};
-var joinFolder = (folder, name) => folder ? `${folder}/${name}` : name;
-var splitLines = (text) => String(text ?? "").split(/\r?\n/);
-var stripCr = (line) => String(line ?? "").replace(/\r$/, "");
-function withLineCr(raw, fn) {
-  const s = String(raw ?? "");
-  const hasCr = s.endsWith("\r");
-  const out = fn(hasCr ? s.slice(0, -1) : s);
-  return hasCr && typeof out === "string" && !out.endsWith("\r") ? out + "\r" : out;
-}
-
 // src/core/path-utils.js
 var normPath = (p) => String(p || "").replace(/\\/g, "/");
 var pathBase = (p) => normPath(p).replace(/\/+$/, "").split("/").pop() || "";
@@ -2324,289 +2272,6 @@ function mergeChipValues(existing, incoming) {
   return { items: next, changed };
 }
 var formatChipList = (items) => (items || []).map((x) => String(x || "").trim()).filter(Boolean).join(", ");
-
-// src/core/priority.js
-var isShortKwAllowed = (rawKw) => rawKw.length > 2 || rawKw === rawKw.toUpperCase();
-function prioShort(s, re) {
-  if (PRIO_TAG_RE.test(stripInlineCode(s))) return null;
-  const k = re.exec(s);
-  if (!k || !isShortKwAllowed(k[1])) return null;
-  const r = s.slice(k[0].length);
-  if (k[1].length > 2) {
-    const am = ATTACHED_PRIO_RE.exec(r);
-    if (am) return { kw: k[1].toUpperCase(), prio: am[1].toUpperCase(), rest: r.slice(am[0].length).replace(/^[\s:：]+/, ""), prioOffset: k[0].length, attached: true };
-  }
-  const sp = /^[ \t]+/.exec(r);
-  if (!sp) return null;
-  const fm = FUZZY_PRIO_RE.exec(r.slice(sp[0].length));
-  if (!fm) return null;
-  return { kw: k[1].toUpperCase(), prio: (fm[1] || fm[2]).toUpperCase(), rest: r.slice(sp[0].length + fm[0].length).replace(/^[\s:：]+/, ""), prioOffset: k[0].length + sp[0].length, attached: false };
-}
-function stripFuzzyPrioLead(s) {
-  if (PRIO_TAG_RE.test(stripInlineCode(s))) return null;
-  let lead = "", leadLen = 0;
-  for (let i = 0; i < 3; i++) {
-    const lm = PRIO_LEAD_PART_RE.exec(s.slice(leadLen));
-    if (!lm) break;
-    lead += lm[0];
-    leadLen += lm[0].length;
-  }
-  const m = FUZZY_PRIO_RE.exec(s.slice(leadLen));
-  if (!m) return null;
-  const prio = (m[1] || m[2]).toUpperCase();
-  const body = s.slice(leadLen + m[0].length).replace(/^[\s:：]+/, "");
-  return { prio, lead, body, rest: `${lead}[#${prio}]${body ? " " + body : ""}`, prioOffset: leadLen };
-}
-function placePrioAfterLead(prio, rest) {
-  let lead = "", off = 0;
-  for (let i = 0; i < 3; i++) {
-    const lm = PRIO_LEAD_PART_RE.exec(rest.slice(off));
-    if (!lm) break;
-    lead += lm[0];
-    off += lm[0].length;
-  }
-  const body = rest.slice(off).replace(/^\s+/, "");
-  return `${lead}[#${prio}]${body ? " " + body : ""}`;
-}
-function todosKidRest(rest) {
-  const s = rest.replace(STAMP_RE, "");
-  return !!s.trim() && !CHECKBOX_RE.test(s) && !TODOS_KW_RE.test(s) && !prioShort(s, MAIN_KW_RE) && !/^-{3,}\s*$/.test(s) && !isMarkText(s);
-}
-var withTodo = (l) => l.replace(/^(\s*(?:[-*+]|\d+[.)])\s+(?:\*\*\d{1,2}[:：]\d{2}\*\*\s*)?)/, "$1TODO ");
-function withTodos(lines) {
-  if (!lines.some((l) => TODOS_HEAD_RE.test(l))) return lines;
-  const out = lines.slice(), stack = [];
-  let inCode = false;
-  for (let i = 0; i < lines.length; i++) {
-    const l = lines[i];
-    if (/^\s*```/.test(l)) {
-      inCode = !inCode;
-      continue;
-    }
-    if (inCode || !l.trim()) continue;
-    const m = TODOS_KID_RE.exec(l);
-    if (!m) continue;
-    const w = indW(l);
-    while (stack.length && stack[stack.length - 1].w >= w) stack.pop();
-    if (stack.length && stack[stack.length - 1].head && todosKidRest(m[2])) out[i] = withTodo(l);
-    stack.push({ w, head: TODOS_HEAD_RE.test(l) });
-  }
-  return out;
-}
-function analyzePriorityLine(raw, inTodos = false) {
-  const m = /^(\s*(?:[-*+]|\d+[.)])\s+)(\*\*\d{1,2}[:：]\d{2}\*\*\s*)?(.*)$/.exec(stripCr(raw));
-  if (!m) return null;
-  const [, listPrefix, stamp = "", rest] = m;
-  if (/^-{3,}\s*$/.test(rest) || isMarkText(rest)) return null;
-  if (PRIO_TAG_RE.test(stripInlineCode(rest))) return null;
-  const head = `${listPrefix}${stamp}`, headLen = head.length;
-  const cb = CHECKBOX_RE.exec(rest);
-  if (cb) {
-    const afterCb = rest.slice(cb[0].length), cbBase = headLen + cb[0].length;
-    const ps2 = prioShort(afterCb, MAIN_KW_RE);
-    if (ps2) return { prio: ps2.prio, start: cbBase + ps2.prioOffset, end: cbBase + ps2.prioOffset + 1, attached: ps2.attached, expanded: `${head}${cb[0]}${ps2.kw} ${placePrioAfterLead(ps2.prio, ps2.rest)}` };
-    const kw2 = MAIN_KW_SPACE_I_RE.exec(afterCb);
-    if (kw2 && isShortKwAllowed(kw2[1])) {
-      const fp2 = stripFuzzyPrioLead(afterCb.slice(kw2[0].length));
-      if (fp2) {
-        const start = cbBase + kw2[0].length + fp2.prioOffset;
-        return { prio: fp2.prio, start, end: start + 1, attached: false, expanded: `${head}${cb[0]}${kw2[1].toUpperCase()} ${fp2.rest}` };
-      }
-    }
-    const fp = stripFuzzyPrioLead(afterCb);
-    if (fp) {
-      const start = cbBase + fp.prioOffset;
-      return { prio: fp.prio, start, end: start + 1, attached: false, expanded: `${head}${cb[0]}${fp.rest}` };
-    }
-    return null;
-  }
-  const ps = prioShort(rest, MAIN_KW_RE);
-  if (ps) return { prio: ps.prio, start: headLen + ps.prioOffset, end: headLen + ps.prioOffset + 1, attached: ps.attached, expanded: `${head}${ps.kw} ${placePrioAfterLead(ps.prio, ps.rest)}` };
-  const kw = MAIN_KW_SPACE_I_RE.exec(rest);
-  if (kw && isShortKwAllowed(kw[1])) {
-    const fp = stripFuzzyPrioLead(rest.slice(kw[0].length));
-    if (fp && fp.lead) {
-      const start = headLen + kw[0].length + fp.prioOffset;
-      return { prio: fp.prio, start, end: start + 1, attached: false, expanded: `${head}${kw[1].toUpperCase()} ${fp.rest}` };
-    }
-  }
-  if (inTodos && todosKidRest(rest)) {
-    const fp = stripFuzzyPrioLead(rest);
-    if (fp) {
-      const start = headLen + fp.prioOffset;
-      return { prio: fp.prio, start, end: start + 1, attached: false, expanded: `${head}${fp.rest}` };
-    }
-  }
-  return null;
-}
-function findFuzzyPrioInLine(lineText, inTodos = false) {
-  const a = analyzePriorityLine(lineText, inTodos);
-  return a ? { start: a.start, end: a.end, prio: a.prio, attached: a.attached } : null;
-}
-function expandPriorityLine(raw, inTodos = false) {
-  return withLineCr(raw, (s) => {
-    const m = /^(\s*(?:[-*+]|\d+[.)])\s+)(\*\*\d{1,2}[:：]\d{2}\*\*\s*)?(.*)$/.exec(s);
-    if (!m) return null;
-    const rest = m[3];
-    if (/^-{3,}\s*$/.test(rest) || isMarkText(rest)) return null;
-    if (PRIO_TAG_RE.test(stripInlineCode(rest))) {
-      const codeRanges = inlineCodeRanges(s);
-      const next = s.replace(PRIO_TAG_G_RE, (tag, p, off) => inRanges(off, off + tag.length, codeRanges) ? tag : `[#${p.toUpperCase()}]`);
-      return next !== s ? next : null;
-    }
-    const a = analyzePriorityLine(s, inTodos);
-    return a && a.expanded !== s ? a.expanded : null;
-  });
-}
-function findPriorityTokens(text) {
-  const tokens = [];
-  const str = String(text || "");
-  const len = str.length;
-  let pos = 0, lineNo = 0;
-  let inFrontmatter = false, fenceChar = "", fenceLen = 0;
-  const todoStack = [];
-  while (pos <= len) {
-    let nl = str.indexOf("\n", pos);
-    if (nl === -1) nl = len;
-    const rawEnd = nl > pos && str.charCodeAt(nl - 1) === 13 ? nl - 1 : nl;
-    const line = str.slice(pos, rawEnd);
-    if (lineNo === 0 && /^---\s*$/.test(line) && nl < len && /^(?:---|\.\.\.)\s*$/m.test(str.slice(nl + 1))) {
-      inFrontmatter = true;
-    } else if (inFrontmatter) {
-      if (/^(?:---|\.\.\.)\s*$/.test(line)) inFrontmatter = false;
-    } else {
-      const fm = /^\s*(`{3,}|~{3,})/.exec(line);
-      if (!fenceChar && fm && !(fm[1][0] === "`" && line.slice(fm[0].length).includes("`"))) {
-        fenceChar = fm[1][0];
-        fenceLen = fm[1].length;
-      } else if (fenceChar) {
-        if (new RegExp(`^\\s*${fenceChar}{${fenceLen},}\\s*$`).test(line)) {
-          fenceChar = "";
-          fenceLen = 0;
-        }
-      } else {
-        let inTodos = false;
-        const lm = TODOS_KID_RE.exec(line);
-        if (lm) {
-          const w = indW(line);
-          while (todoStack.length && todoStack[todoStack.length - 1].w >= w) todoStack.pop();
-          inTodos = !!(todoStack.length && todoStack[todoStack.length - 1].head);
-          todoStack.push({ w, head: TODOS_HEAD_RE.test(line) });
-        } else if (line.trim() && !BLOCK_ID_RE.test(line)) {
-          todoStack.length = 0;
-        }
-        const codeRanges = inlineCodeRanges(line);
-        let lineHasExplicit = false;
-        PRIO_TAG_G_RE.lastIndex = 0;
-        let tm;
-        while (tm = PRIO_TAG_G_RE.exec(line)) {
-          const s = tm.index, e = s + tm[0].length;
-          if (inRanges(s, e, codeRanges)) continue;
-          lineHasExplicit = true;
-          tokens.push({ line: lineNo, from: pos + s, to: pos + e, prio: tm[1].toUpperCase(), raw: tm[0], fuzzy: false, attached: false });
-        }
-        if (!lineHasExplicit) {
-          const fz = findFuzzyPrioInLine(line, inTodos);
-          if (fz && !inRanges(fz.start, fz.end, codeRanges)) {
-            tokens.push({ line: lineNo, from: pos + fz.start, to: pos + fz.end, prio: fz.prio, raw: line.slice(fz.start, fz.end), fuzzy: true, attached: !!fz.attached });
-          }
-        }
-      }
-    }
-    if (nl === len) break;
-    pos = nl + 1;
-    lineNo++;
-  }
-  return tokens;
-}
-function taskPriority(raw, inTodos = false) {
-  const clean = stripCr(raw);
-  const a = analyzePriorityLine(clean, inTodos);
-  if (a) return a.prio;
-  const m = PRIO_TAG_RE.exec(stripInlineCode(clean));
-  return m ? m[1].toUpperCase() : "";
-}
-function toPriority(raw, prio, bareTask = false) {
-  return withLineCr(raw, (clean) => {
-    const m = /^(\s*(?:[-*+]|\d+[.)])\s+)(.*)$/.exec(clean);
-    if (!m) return clean;
-    let [, head, rest] = m;
-    const st = STAMP_RE.exec(rest);
-    if (st) {
-      head += st[0];
-      rest = rest.slice(st[0].length);
-    }
-    const cb = CHECKBOX_RE.exec(rest);
-    if (cb) {
-      head += cb[0];
-      rest = rest.slice(cb[0].length);
-    }
-    const ps = prioShort(rest, MAIN_KW_RE);
-    if (ps) rest = `${ps.kw} [#${ps.prio}] ${ps.rest}`;
-    const kw = MAIN_KW_FULL_RE.exec(rest);
-    if (kw) {
-      head += kw[0];
-      rest = rest.slice(kw[0].length);
-    }
-    if (kw || cb || bareTask) {
-      for (let i = 0; i < 3; i++) {
-        const lm = PRIO_LEAD_PART_RE.exec(rest);
-        if (!lm) break;
-        head += lm[0];
-        rest = rest.slice(lm[0].length);
-      }
-      if (!PRIO_TAG_RE.test(stripInlineCode(rest))) {
-        const fp = stripFuzzyPrioLead(rest);
-        if (fp) rest = fp.rest;
-      }
-    }
-    const codeRanges = inlineCodeRanges(rest);
-    rest = rest.replace(PRIO_TAG_G_RE, (tag, _p, off) => inRanges(off, off + tag.length, codeRanges) ? tag : "").replace(/\s{2,}/g, " ").trimStart();
-    const target = ["A", "B", "C"].includes(String(prio || "").toUpperCase()) ? String(prio).toUpperCase() : "";
-    return target ? `${head}[#${target}]${rest ? " " + rest : ""}` : `${head}${rest}`;
-  });
-}
-var PRIO_MARKER_CACHE = /* @__PURE__ */ new Map();
-var escapeRegex = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-function compilePriorityMarkers(markersInput) {
-  const tokens = Array.isArray(markersInput) ? markersInput.map((x) => String(x || "").trim()).filter(Boolean) : splitList(markersInput);
-  const key = tokens.join("\0");
-  if (PRIO_MARKER_CACHE.has(key)) return PRIO_MARKER_CACHE.get(key);
-  const compiled = tokens.map((token) => {
-    const esc = escapeRegex(token);
-    const needsBoundary = /^[\x21-\x7e]+$/.test(token) || token.startsWith("#");
-    return needsBoundary ? {
-      token,
-      needsBoundary: true,
-      testRe: new RegExp(`(?:^|\\s)${esc}(?=$|\\s)`),
-      stripRe: new RegExp(`(^|\\s)${esc}(?=$|\\s)`, "g")
-    } : {
-      token,
-      needsBoundary: false,
-      testRe: null,
-      stripRe: new RegExp(esc, "g")
-    };
-  });
-  if (PRIO_MARKER_CACHE.size >= 32) {
-    const oldest = PRIO_MARKER_CACHE.keys().next().value;
-    if (oldest !== void 0) PRIO_MARKER_CACHE.delete(oldest);
-  }
-  PRIO_MARKER_CACHE.set(key, compiled);
-  return compiled;
-}
-function hasPriorityMarker(text, compiledMarkers) {
-  const s = String(text || "");
-  if (!s || !compiledMarkers?.length) return false;
-  return compiledMarkers.some((m) => m.testRe ? m.testRe.test(s) : s.includes(m.token));
-}
-function stripPriorityMarkers(text, compiledMarkers) {
-  let out = String(text || "");
-  if (!out || !compiledMarkers?.length) return out;
-  for (const m of compiledMarkers) {
-    out = m.needsBoundary ? out.replace(m.stripRe, "$1") : out.replace(m.stripRe, "");
-  }
-  return out.replace(/\s+/g, " ").trim();
-}
 
 // src/core/time.js
 var pad = (n) => String(n).padStart(2, "0");
@@ -3002,6 +2667,750 @@ function resolveBoundInput(kind, rawValue, s1, cfg) {
   return { t: tVal };
 }
 
+// src/core/tokens.js
+var LIST_RE = /^(\s*)(?:[-*+]|\d+[.)])\s+(.*)$/;
+var STAMP_RE = /^\*\*(\d{1,2})[:：](\d{2})\*\*\s*/;
+var CHECKBOX_RE = /^\[([ xX/-])\]\s*/;
+var BLOCK_ID_RE = /^\^[\w-]+\s*$/;
+var KEYWORD_RE = new RegExp(`^(${KW_ALT})\\s+`);
+var SHORT_KW_RE = new RegExp(`^(${KW_ALT})`, "i");
+var MAIN_KW_RE_SRC = `TODOFORAI|TODO4AI|TODO2AI|TODOTOAI|${KW_ALT}`;
+var MAIN_KW_RE = new RegExp(`^(TODOFORAI|TODO4AI|TODO2AI|TODOTOAI|${KW_ALT})`, "i");
+var MAIN_KW_FULL_RE = new RegExp(`^(TODOFORAI|TODO4AI|TODO2AI|TODOTOAI|${KW_ALT})\\s+`);
+var MAIN_KW_SPACE_I_RE = new RegExp(`^(${MAIN_KW_RE_SRC})[ \\t]+`, "i");
+var TODOS_HEAD_RE = /^\s*(?:[-*+]|\d+[.)])\s+(?:\*\*)?todos(?:\*\*)?\s*(?:[:：]|$)/i;
+var TODOS_KID_RE = /^(\s*(?:[-*+]|\d+[.)])\s+)(.*)$/;
+var TODOS_KW_RE = new RegExp(`^(?:${KW_ALT}|TODOFORAI|TODO4AI|TODO2AI|TODOTOAI)(?=\\s|$)`, "i");
+var PRIO_TAG_RE = /\[#([ABC])\](?!\s*[[(])/i;
+var PRIO_TAG_G_RE = /\[#([ABC])\](?!\s*[[(])/gi;
+var ATTACHED_PRIO_RE = /^([abcABC])(?=$|[\s:：]|[^\x00-\x7f])/;
+var FUZZY_PRIO_RE = /^(?:([aA])(?=$|[:：]|[^\x00-\x7f]|[ \t]+(?![ \tA-Za-z]))|([bBcC])(?=$|[\s:：]|[^\x00-\x7f]))/;
+var PRIO_LEAD_PART_RE = /^(?:\d{1,2}[:：]\d{2}(?:\s*[-–~～到至]\s*\d{1,2}[:：]\d{2})?|🤖)[ \t]+/;
+var GOAL_RE = /^🎯\s*(?:目标|Goal)\s*[:：]\s*(.*)$/iu;
+var isGoal = (s) => GOAL_RE.test(s);
+var isSubMark = (s) => /^🤖\s*(?:子代理|side chat)/.test(s);
+var isMarkText = (s) => /^(?:⏱|🔗|💬)/.test(s) || isSubMark(s) || isGoal(s);
+var indW = (l) => /^\s*/.exec(l)[0].replace(/\t/g, "    ").length;
+function inlineCodeRanges(line) {
+  const ranges = [];
+  const re = /(`+)([\s\S]*?)\1/g;
+  let m;
+  while (m = re.exec(line)) ranges.push([m.index, m.index + m[0].length]);
+  return ranges;
+}
+function inRanges(pos, end, ranges) {
+  for (const [a, b] of ranges) if (pos < b && end > a) return true;
+  return false;
+}
+var stripInlineCode = (s) => String(s || "").replace(/(`+)[\s\S]*?\1/g, (m) => " ".repeat(m.length));
+var trimSlash = (s) => String(s || "").trim().replace(/^\/+|\/+$/g, "");
+var inJournalDir = (path, folder, format = "") => {
+  if (folder) return path.startsWith(folder + "/");
+  const depth = (String(format || "").match(/\//g) || []).length;
+  return (String(path || "").match(/\//g) || []).length === depth;
+};
+var joinFolder = (folder, name) => folder ? `${folder}/${name}` : name;
+var splitLines = (text) => String(text ?? "").split(/\r?\n/);
+var stripCr = (line) => String(line ?? "").replace(/\r$/, "");
+function withLineCr(raw, fn) {
+  const s = String(raw ?? "");
+  const hasCr = s.endsWith("\r");
+  const out = fn(hasCr ? s.slice(0, -1) : s);
+  return hasCr && typeof out === "string" && !out.endsWith("\r") ? out + "\r" : out;
+}
+
+// src/core/game-core.js
+var STEAM_LOG_LINE_RE = /^\[(\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2})\]\s+(.*)$/;
+var CLIENT_VERSION_RE = /^Client version:\s*(\d+)/;
+var ADD_PID_RE = /^AppID\s+(\d+)\s+adding PID\s+(\d+)\s+as a tracked process(?:\s+(.*))?$/;
+var REMOVE_PID_RE = /^AppID\s+(\d+)\s+no longer tracking PID\s+(\d+)/;
+var REMOVE_LIST_RE = /^Remove\s+(\d+)\s+from running list/;
+var SSGL_APP_RE = /^SSGL:.*\[(\d+)\]/;
+function stripOuterQuotes(raw) {
+  let s = String(raw || "").trim();
+  while (s.length >= 2 && (s.startsWith('"') && s.endsWith('"') || s.startsWith("'") && s.endsWith("'"))) {
+    s = s.slice(1, -1).trim();
+  }
+  return s;
+}
+function unescapeVdf(raw) {
+  return String(raw || "").replace(/\\\\/g, "\\").replace(/\\"/g, '"').trim();
+}
+function parseSteamVdfLibraryPaths(vdfText) {
+  const out = [];
+  const seen = /* @__PURE__ */ new Set();
+  const pushPath = (raw) => {
+    const val = unescapeVdf(raw);
+    if (!val || seen.has(val)) return;
+    seen.add(val);
+    out.push(val);
+  };
+  for (const m of String(vdfText || "").matchAll(/"path"\s+"((?:[^"\\]|\\.)*)"/gi)) {
+    pushPath(m[1]);
+  }
+  for (const m of String(vdfText || "").matchAll(/^\s*"\d+"\s+"((?:[^"\\]|\\.)*)"/gm)) {
+    const val = unescapeVdf(m[1]);
+    if (/[\\/]/.test(val)) pushPath(val);
+  }
+  return out;
+}
+function parseSteamAppManifest(acfText) {
+  const text = String(acfText || "");
+  const readField = (key) => {
+    const re = new RegExp(`"${key}"\\s+"((?:[^"\\\\]|\\\\.)*)"`, "i");
+    const m = re.exec(text);
+    return m ? unescapeVdf(m[1]) : "";
+  };
+  const appId = readField("appid");
+  const name = readField("name");
+  if (!appId || !name) return null;
+  const installDir = readField("installdir");
+  const lastPlayedRaw = Number(readField("LastPlayed") || 0);
+  return {
+    appId,
+    name,
+    installDir,
+    lastPlayed: Number.isFinite(lastPlayedRaw) && lastPlayedRaw > 0 ? lastPlayedRaw : 0
+  };
+}
+function extractSteamFolderName(exePath) {
+  const m = /steamapps[\\/](?:common)[\\/]([^\\/]+)/i.exec(String(exePath || ""));
+  return m && m[1] ? m[1].trim() : "";
+}
+function parseSteamTimestamp(tsStr) {
+  const m = /^(\d{4})-(\d{2})-(\d{2}) (\d{2}):(\d{2}):(\d{2})$/.exec(String(tsStr || "").trim());
+  if (!m) return null;
+  const dt = new Date(+m[1], +m[2] - 1, +m[3], +m[4], +m[5], +m[6], 0);
+  const ms = dt.getTime();
+  return Number.isFinite(ms) ? ms : null;
+}
+function parseSteamGameProcessLog(text, {
+  appNames = {},
+  nowMs = null,
+  bootMs = null,
+  isPidAlive = null,
+  mergeGapSec = 120,
+  minDurationSec = 60
+} = {}) {
+  const rawSessions = [];
+  const open = /* @__PURE__ */ new Map();
+  const flushAsAbnormal = (entry) => {
+    const endMs = Math.max(entry.startMs, entry.lastSeenMs);
+    rawSessions.push({
+      appId: entry.appId,
+      startMs: entry.startMs,
+      endMs,
+      active: false,
+      abnormal: true,
+      exePath: entry.exePath
+    });
+  };
+  for (const rawLine of splitLines(text)) {
+    const lineMatch = STEAM_LOG_LINE_RE.exec(rawLine);
+    if (!lineMatch) continue;
+    const ts = parseSteamTimestamp(lineMatch[1]);
+    if (ts == null) continue;
+    const body = lineMatch[2];
+    if (CLIENT_VERSION_RE.test(body)) {
+      for (const entry of open.values()) flushAsAbnormal(entry);
+      open.clear();
+      continue;
+    }
+    let m;
+    if (m = ADD_PID_RE.exec(body)) {
+      const appId = m[1];
+      const pid = Number(m[2]);
+      const exePath = m[3] ? stripOuterQuotes(m[3]) : "";
+      const existing = open.get(appId);
+      if (existing) {
+        if (pid > 0) existing.pids.add(pid);
+        if (ts > existing.lastSeenMs) existing.lastSeenMs = ts;
+        if (!existing.exePath && exePath) existing.exePath = exePath;
+      } else {
+        const pids = /* @__PURE__ */ new Set();
+        if (pid > 0) pids.add(pid);
+        open.set(appId, {
+          appId,
+          startMs: ts,
+          lastSeenMs: ts,
+          pids,
+          exePath
+        });
+      }
+      continue;
+    }
+    if (m = REMOVE_PID_RE.exec(body)) {
+      const entry = open.get(m[1]);
+      if (entry) {
+        entry.pids.delete(Number(m[2]));
+        if (ts > entry.lastSeenMs) entry.lastSeenMs = ts;
+      }
+      continue;
+    }
+    if (m = REMOVE_LIST_RE.exec(body)) {
+      const appId = m[1];
+      const entry = open.get(appId);
+      if (entry) {
+        open.delete(appId);
+        rawSessions.push({
+          appId,
+          startMs: entry.startMs,
+          endMs: Math.max(entry.startMs, ts),
+          active: false,
+          abnormal: false,
+          exePath: entry.exePath
+        });
+      }
+      continue;
+    }
+    if (m = SSGL_APP_RE.exec(body)) {
+      const entry = open.get(m[1]);
+      if (entry && ts > entry.lastSeenMs) entry.lastSeenMs = ts;
+      continue;
+    }
+    if (body.startsWith("SSGL:") && open.size > 0) {
+      for (const entry of open.values()) {
+        if (ts > entry.lastSeenMs) entry.lastSeenMs = ts;
+      }
+    }
+  }
+  for (const entry of open.values()) {
+    if (bootMs != null && entry.startMs < bootMs - 6e4) {
+      flushAsAbnormal(entry);
+      continue;
+    }
+    if (typeof isPidAlive === "function") {
+      const alive = [...entry.pids].some((pid) => isPidAlive(pid));
+      if (alive) {
+        rawSessions.push({
+          appId: entry.appId,
+          startMs: entry.startMs,
+          endMs: Math.max(entry.lastSeenMs, nowMs ?? entry.lastSeenMs),
+          active: true,
+          abnormal: false,
+          exePath: entry.exePath
+        });
+      } else {
+        flushAsAbnormal(entry);
+      }
+      continue;
+    }
+    if (nowMs != null) {
+      rawSessions.push({
+        appId: entry.appId,
+        startMs: entry.startMs,
+        endMs: Math.max(entry.lastSeenMs, nowMs),
+        active: true,
+        abnormal: false,
+        exePath: entry.exePath
+      });
+    } else {
+      flushAsAbnormal(entry);
+    }
+  }
+  rawSessions.sort((a, b) => a.startMs - b.startMs || Number(a.appId) - Number(b.appId));
+  const mergeGapMs = Math.max(0, Number(mergeGapSec) || 0) * 1e3;
+  const merged = [];
+  for (const cur of rawSessions) {
+    let prevIdx = -1;
+    for (let i = merged.length - 1; i >= 0; i--) {
+      if (merged[i].appId === cur.appId) {
+        prevIdx = i;
+        break;
+      }
+    }
+    if (prevIdx >= 0 && cur.startMs - merged[prevIdx].endMs <= mergeGapMs) {
+      const prev = merged[prevIdx];
+      prev.endMs = Math.max(prev.endMs, cur.endMs);
+      prev.active = prev.active || cur.active;
+      prev.abnormal = cur.abnormal && !prev.active;
+      if (!prev.exePath && cur.exePath) prev.exePath = cur.exePath;
+    } else {
+      merged.push({ ...cur });
+    }
+  }
+  const minMs = Math.max(0, Number(minDurationSec) || 0) * 1e3;
+  return merged.filter((s) => s.active || s.endMs - s.startMs >= minMs).map((s) => {
+    const folder = extractSteamFolderName(s.exePath);
+    const name = appNames && appNames[s.appId] || folder || `Steam #${s.appId}`;
+    return {
+      id: `steam:${s.appId}:${Math.floor(s.startMs / 1e3)}`,
+      appId: s.appId,
+      name,
+      source: "steam",
+      startMs: s.startMs,
+      endMs: s.endMs,
+      active: s.active,
+      abnormal: s.abnormal,
+      exePath: s.exePath
+    };
+  });
+}
+function logicalDayWindow(ms, cfg) {
+  const cutoff = journalDayCutoff(cfg);
+  const shifted = new Date(ms - cutoff * 36e5);
+  const midDate = new Date(shifted.getFullYear(), shifted.getMonth(), shifted.getDate(), 0, 0, 0, 0);
+  const nextMidDate = new Date(shifted.getFullYear(), shifted.getMonth(), shifted.getDate() + 1, 0, 0, 0, 0);
+  const midMs = midDate.getTime();
+  return {
+    dayKey: fmtDate(midDate, cfg?.format || "YYYY-MM-DD"),
+    midMs,
+    dayStartMs: midMs + cutoff * 36e5,
+    dayEndMs: nextMidDate.getTime() + cutoff * 36e5
+  };
+}
+function splitGameSessionsByDay(sessions, cfg = {}) {
+  const days = {};
+  const daySessions = {};
+  for (const s of sessions || []) {
+    if (!s || !Number.isFinite(s.startMs) || !Number.isFinite(s.endMs)) continue;
+    if (s.endMs <= s.startMs && !s.active) continue;
+    let cursorMs = s.startMs;
+    const endTarget = Math.max(s.startMs + (s.active ? 6e4 : 0), s.endMs);
+    const slices = [];
+    while (cursorMs < endTarget) {
+      const win = logicalDayWindow(cursorMs, cfg);
+      const sliceEndMs = Math.min(endTarget, win.dayEndMs);
+      const startMin = Math.round((cursorMs - win.midMs) / 6e4);
+      let endMin = Math.round((sliceEndMs - win.midMs) / 6e4);
+      if (endMin <= startMin && s.active && sliceEndMs === endTarget) {
+        endMin = startMin + 1;
+      }
+      if (endMin > startMin) {
+        slices.push({
+          win,
+          startMs: cursorMs,
+          endMs: sliceEndMs,
+          startMin,
+          endMin
+        });
+      }
+      if (sliceEndMs >= endTarget) break;
+      cursorMs = sliceEndMs;
+    }
+    const multiDay = slices.length > 1;
+    for (const sl of slices) {
+      const dk = sl.win.dayKey;
+      const sliceId = multiDay ? `${s.id}:${dk}` : s.id;
+      (daySessions[dk] || (daySessions[dk] = [])).push({
+        id: sliceId,
+        appId: s.appId || "",
+        name: s.name,
+        source: s.source || "steam",
+        startMin: sl.startMin,
+        endMin: sl.endMin,
+        startMs: sl.startMs,
+        endMs: sl.endMs,
+        active: Boolean(s.active && sl.endMs === endTarget),
+        abnormal: Boolean(s.abnormal)
+      });
+      const list = days[dk] || (days[dk] = []);
+      list.push([sl.startMin, sl.endMin, s.name]);
+    }
+  }
+  for (const dk of Object.keys(days)) {
+    const raw = days[dk].sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+    const compact = [];
+    for (const seg of raw) {
+      const prev = [...compact].reverse().find((x) => x[2] === seg[2]);
+      if (prev && seg[0] - prev[1] <= 2) prev[1] = Math.max(prev[1], seg[1]);
+      else compact.push([...seg]);
+    }
+    days[dk] = compact;
+    if (daySessions[dk]) {
+      daySessions[dk].sort((a, b) => a.startMin - b.startMin || a.endMin - b.endMin);
+    }
+  }
+  return { days, daySessions };
+}
+function extractNonSteamKeywords(gameProcs) {
+  return splitList(gameProcs).filter((kw) => !/^steamapps[\\/]common$/i.test(kw.trim()));
+}
+function hasNonSteamPollingConfig(gameProcs, gameFrontApps) {
+  return extractNonSteamKeywords(gameProcs).length > 0 || splitList(gameFrontApps).length > 0;
+}
+var normGameName = (s) => String(s || "").toLowerCase().replace(/[^a-z0-9\u4e00-\u9fff]+/g, "");
+function mergeGameDays(steamDays = {}, procDays = {}) {
+  const keys = /* @__PURE__ */ new Set([...Object.keys(steamDays || {}), ...Object.keys(procDays || {})]);
+  const out = {};
+  for (const dk of keys) {
+    const steamSegs = Array.isArray(steamDays?.[dk]) ? steamDays[dk].map((s) => [...s]) : [];
+    const procSegs = Array.isArray(procDays?.[dk]) ? procDays[dk] : [];
+    const merged = [...steamSegs];
+    for (const p of procSegs) {
+      if (!Array.isArray(p) || p.length < 3 || !(p[1] > p[0])) continue;
+      const [pa, pb, pn] = p;
+      const pNorm = normGameName(pn);
+      const pLen = pb - pa;
+      const covered = steamSegs.some(([sa, sb, sn]) => {
+        const ov = Math.min(sb, pb) - Math.max(sa, pa);
+        if (ov >= pLen * 0.8) return true;
+        const looseOv = Math.min(sb + 2, pb) - Math.max(sa - 2, pa);
+        if (looseOv <= 0) return false;
+        const sNorm = normGameName(sn);
+        return Boolean(pNorm && sNorm && (pNorm === sNorm || sNorm.includes(pNorm) || pNorm.includes(sNorm)));
+      });
+      if (!covered) merged.push([pa, pb, pn]);
+    }
+    if (merged.length) {
+      merged.sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+      out[dk] = merged;
+    }
+  }
+  return out;
+}
+function formatGameClock(min, allow24 = false) {
+  const m = Math.round(min);
+  if (allow24 && m === 1440) return "24:00";
+  return clock(m);
+}
+function resolveGameRange({ start, end, explicitNext }, cfg) {
+  const dayOffset = start < journalDayCutoff(cfg) * 60 ? 1440 : 0;
+  const overnight = explicitNext || end <= start ? 1440 : 0;
+  return [start + dayOffset, end + dayOffset + overnight];
+}
+function formatGameJournalLine(seg) {
+  const start = formatGameClock(seg.startMin, false);
+  const end = formatGameClock(seg.endMin, seg.startMin < 1440);
+  const name = String(seg.name || "").replace(/[\r\n]+/g, " ").trim();
+  return `- DONE ${start}-${end} ${GAME_MARK}${name}`;
+}
+function findExistingGameLine(lines, seg, cfg = {}) {
+  const mark = GAME_MARK.trim();
+  const targetNorm = normGameName(seg.name);
+  let inCode = false;
+  for (let i = 0; i < lines.length; i++) {
+    const raw = lines[i];
+    if (/^\s*```/.test(raw)) {
+      inCode = !inCode;
+      continue;
+    }
+    if (inCode) continue;
+    const lm = LIST_RE.exec(raw);
+    if (!lm || !lm[2].includes(mark)) continue;
+    const rmRaw = RANGE_RE.exec(lm[2]);
+    const rm = rmRaw ? parseRangeMatch(rmRaw) : null;
+    if (!rm) continue;
+    const [start, end] = resolveGameRange(rm, cfg);
+    if (Math.min(end, seg.endMin) + 2 < Math.max(start, seg.startMin)) continue;
+    const rawName = lm[2].slice(lm[2].indexOf(mark) + mark.length).replace(/\s*\^[A-Za-z0-9-]+\s*$/, "").replace(/<!--[\s\S]*?-->/g, "");
+    const lineGameNorm = normGameName(rawName);
+    if (lineGameNorm && targetNorm && lineGameNorm === targetNorm) return i;
+  }
+  return -1;
+}
+function upsertGameJournalLines(lines, segs, cfg = {}) {
+  const sorted = [...segs || []].sort((a, b) => a.startMin - b.startMin || a.endMin - b.endMin);
+  let added = 0;
+  const addedIds = [];
+  const skippedIds = [];
+  for (const seg of sorted) {
+    if (!seg || !(seg.endMin > seg.startMin) || !seg.name) continue;
+    if (findExistingGameLine(lines, seg, cfg) >= 0) {
+      if (seg.id) skippedIds.push(seg.id);
+      continue;
+    }
+    let insertAt = lines.length;
+    while (insertAt > 0 && !String(lines[insertAt - 1] || "").trim()) insertAt--;
+    let inCode = false;
+    for (let i = 0; i < insertAt; i++) {
+      if (/^\s*```/.test(lines[i])) inCode = !inCode;
+    }
+    if (inCode) insertAt = lines.length;
+    if (insertAt > 0 && String(lines[insertAt - 1] || "").trim() === "---") {
+      lines.splice(insertAt, 0, "");
+      insertAt++;
+    }
+    lines.splice(insertAt, 0, formatGameJournalLine(seg));
+    added++;
+    if (seg.id) addedIds.push(seg.id);
+  }
+  return { added, addedIds, skippedIds };
+}
+
+// src/core/priority.js
+var isShortKwAllowed = (rawKw) => rawKw.length > 2 || rawKw === rawKw.toUpperCase();
+function prioShort(s, re) {
+  if (PRIO_TAG_RE.test(stripInlineCode(s))) return null;
+  const k = re.exec(s);
+  if (!k || !isShortKwAllowed(k[1])) return null;
+  const r = s.slice(k[0].length);
+  if (k[1].length > 2) {
+    const am = ATTACHED_PRIO_RE.exec(r);
+    if (am) return { kw: k[1].toUpperCase(), prio: am[1].toUpperCase(), rest: r.slice(am[0].length).replace(/^[\s:：]+/, ""), prioOffset: k[0].length, attached: true };
+  }
+  const sp = /^[ \t]+/.exec(r);
+  if (!sp) return null;
+  const fm = FUZZY_PRIO_RE.exec(r.slice(sp[0].length));
+  if (!fm) return null;
+  return { kw: k[1].toUpperCase(), prio: (fm[1] || fm[2]).toUpperCase(), rest: r.slice(sp[0].length + fm[0].length).replace(/^[\s:：]+/, ""), prioOffset: k[0].length + sp[0].length, attached: false };
+}
+function stripFuzzyPrioLead(s) {
+  if (PRIO_TAG_RE.test(stripInlineCode(s))) return null;
+  let lead = "", leadLen = 0;
+  for (let i = 0; i < 3; i++) {
+    const lm = PRIO_LEAD_PART_RE.exec(s.slice(leadLen));
+    if (!lm) break;
+    lead += lm[0];
+    leadLen += lm[0].length;
+  }
+  const m = FUZZY_PRIO_RE.exec(s.slice(leadLen));
+  if (!m) return null;
+  const prio = (m[1] || m[2]).toUpperCase();
+  const body = s.slice(leadLen + m[0].length).replace(/^[\s:：]+/, "");
+  return { prio, lead, body, rest: `${lead}[#${prio}]${body ? " " + body : ""}`, prioOffset: leadLen };
+}
+function placePrioAfterLead(prio, rest) {
+  let lead = "", off = 0;
+  for (let i = 0; i < 3; i++) {
+    const lm = PRIO_LEAD_PART_RE.exec(rest.slice(off));
+    if (!lm) break;
+    lead += lm[0];
+    off += lm[0].length;
+  }
+  const body = rest.slice(off).replace(/^\s+/, "");
+  return `${lead}[#${prio}]${body ? " " + body : ""}`;
+}
+function todosKidRest(rest) {
+  const s = rest.replace(STAMP_RE, "");
+  return !!s.trim() && !CHECKBOX_RE.test(s) && !TODOS_KW_RE.test(s) && !prioShort(s, MAIN_KW_RE) && !/^-{3,}\s*$/.test(s) && !isMarkText(s);
+}
+var withTodo = (l) => l.replace(/^(\s*(?:[-*+]|\d+[.)])\s+(?:\*\*\d{1,2}[:：]\d{2}\*\*\s*)?)/, "$1TODO ");
+function withTodos(lines) {
+  if (!lines.some((l) => TODOS_HEAD_RE.test(l))) return lines;
+  const out = lines.slice(), stack = [];
+  let inCode = false;
+  for (let i = 0; i < lines.length; i++) {
+    const l = lines[i];
+    if (/^\s*```/.test(l)) {
+      inCode = !inCode;
+      continue;
+    }
+    if (inCode || !l.trim()) continue;
+    const m = TODOS_KID_RE.exec(l);
+    if (!m) continue;
+    const w = indW(l);
+    while (stack.length && stack[stack.length - 1].w >= w) stack.pop();
+    if (stack.length && stack[stack.length - 1].head && todosKidRest(m[2])) out[i] = withTodo(l);
+    stack.push({ w, head: TODOS_HEAD_RE.test(l) });
+  }
+  return out;
+}
+function analyzePriorityLine(raw, inTodos = false) {
+  const m = /^(\s*(?:[-*+]|\d+[.)])\s+)(\*\*\d{1,2}[:：]\d{2}\*\*\s*)?(.*)$/.exec(stripCr(raw));
+  if (!m) return null;
+  const [, listPrefix, stamp = "", rest] = m;
+  if (/^-{3,}\s*$/.test(rest) || isMarkText(rest)) return null;
+  if (PRIO_TAG_RE.test(stripInlineCode(rest))) return null;
+  const head = `${listPrefix}${stamp}`, headLen = head.length;
+  const cb = CHECKBOX_RE.exec(rest);
+  if (cb) {
+    const afterCb = rest.slice(cb[0].length), cbBase = headLen + cb[0].length;
+    const ps2 = prioShort(afterCb, MAIN_KW_RE);
+    if (ps2) return { prio: ps2.prio, start: cbBase + ps2.prioOffset, end: cbBase + ps2.prioOffset + 1, attached: ps2.attached, expanded: `${head}${cb[0]}${ps2.kw} ${placePrioAfterLead(ps2.prio, ps2.rest)}` };
+    const kw2 = MAIN_KW_SPACE_I_RE.exec(afterCb);
+    if (kw2 && isShortKwAllowed(kw2[1])) {
+      const fp2 = stripFuzzyPrioLead(afterCb.slice(kw2[0].length));
+      if (fp2) {
+        const start = cbBase + kw2[0].length + fp2.prioOffset;
+        return { prio: fp2.prio, start, end: start + 1, attached: false, expanded: `${head}${cb[0]}${kw2[1].toUpperCase()} ${fp2.rest}` };
+      }
+    }
+    const fp = stripFuzzyPrioLead(afterCb);
+    if (fp) {
+      const start = cbBase + fp.prioOffset;
+      return { prio: fp.prio, start, end: start + 1, attached: false, expanded: `${head}${cb[0]}${fp.rest}` };
+    }
+    return null;
+  }
+  const ps = prioShort(rest, MAIN_KW_RE);
+  if (ps) return { prio: ps.prio, start: headLen + ps.prioOffset, end: headLen + ps.prioOffset + 1, attached: ps.attached, expanded: `${head}${ps.kw} ${placePrioAfterLead(ps.prio, ps.rest)}` };
+  const kw = MAIN_KW_SPACE_I_RE.exec(rest);
+  if (kw && isShortKwAllowed(kw[1])) {
+    const fp = stripFuzzyPrioLead(rest.slice(kw[0].length));
+    if (fp && fp.lead) {
+      const start = headLen + kw[0].length + fp.prioOffset;
+      return { prio: fp.prio, start, end: start + 1, attached: false, expanded: `${head}${kw[1].toUpperCase()} ${fp.rest}` };
+    }
+  }
+  if (inTodos && todosKidRest(rest)) {
+    const fp = stripFuzzyPrioLead(rest);
+    if (fp) {
+      const start = headLen + fp.prioOffset;
+      return { prio: fp.prio, start, end: start + 1, attached: false, expanded: `${head}${fp.rest}` };
+    }
+  }
+  return null;
+}
+function findFuzzyPrioInLine(lineText, inTodos = false) {
+  const a = analyzePriorityLine(lineText, inTodos);
+  return a ? { start: a.start, end: a.end, prio: a.prio, attached: a.attached } : null;
+}
+function expandPriorityLine(raw, inTodos = false) {
+  return withLineCr(raw, (s) => {
+    const m = /^(\s*(?:[-*+]|\d+[.)])\s+)(\*\*\d{1,2}[:：]\d{2}\*\*\s*)?(.*)$/.exec(s);
+    if (!m) return null;
+    const rest = m[3];
+    if (/^-{3,}\s*$/.test(rest) || isMarkText(rest)) return null;
+    if (PRIO_TAG_RE.test(stripInlineCode(rest))) {
+      const codeRanges = inlineCodeRanges(s);
+      const next = s.replace(PRIO_TAG_G_RE, (tag, p, off) => inRanges(off, off + tag.length, codeRanges) ? tag : `[#${p.toUpperCase()}]`);
+      return next !== s ? next : null;
+    }
+    const a = analyzePriorityLine(s, inTodos);
+    return a && a.expanded !== s ? a.expanded : null;
+  });
+}
+function findPriorityTokens(text) {
+  const tokens = [];
+  const str = String(text || "");
+  const len = str.length;
+  let pos = 0, lineNo = 0;
+  let inFrontmatter = false, fenceChar = "", fenceLen = 0;
+  const todoStack = [];
+  while (pos <= len) {
+    let nl = str.indexOf("\n", pos);
+    if (nl === -1) nl = len;
+    const rawEnd = nl > pos && str.charCodeAt(nl - 1) === 13 ? nl - 1 : nl;
+    const line = str.slice(pos, rawEnd);
+    if (lineNo === 0 && /^---\s*$/.test(line) && nl < len && /^(?:---|\.\.\.)\s*$/m.test(str.slice(nl + 1))) {
+      inFrontmatter = true;
+    } else if (inFrontmatter) {
+      if (/^(?:---|\.\.\.)\s*$/.test(line)) inFrontmatter = false;
+    } else {
+      const fm = /^\s*(`{3,}|~{3,})/.exec(line);
+      if (!fenceChar && fm && !(fm[1][0] === "`" && line.slice(fm[0].length).includes("`"))) {
+        fenceChar = fm[1][0];
+        fenceLen = fm[1].length;
+      } else if (fenceChar) {
+        if (new RegExp(`^\\s*${fenceChar}{${fenceLen},}\\s*$`).test(line)) {
+          fenceChar = "";
+          fenceLen = 0;
+        }
+      } else {
+        let inTodos = false;
+        const lm = TODOS_KID_RE.exec(line);
+        if (lm) {
+          const w = indW(line);
+          while (todoStack.length && todoStack[todoStack.length - 1].w >= w) todoStack.pop();
+          inTodos = !!(todoStack.length && todoStack[todoStack.length - 1].head);
+          todoStack.push({ w, head: TODOS_HEAD_RE.test(line) });
+        } else if (line.trim() && !BLOCK_ID_RE.test(line)) {
+          todoStack.length = 0;
+        }
+        const codeRanges = inlineCodeRanges(line);
+        let lineHasExplicit = false;
+        PRIO_TAG_G_RE.lastIndex = 0;
+        let tm;
+        while (tm = PRIO_TAG_G_RE.exec(line)) {
+          const s = tm.index, e = s + tm[0].length;
+          if (inRanges(s, e, codeRanges)) continue;
+          lineHasExplicit = true;
+          tokens.push({ line: lineNo, from: pos + s, to: pos + e, prio: tm[1].toUpperCase(), raw: tm[0], fuzzy: false, attached: false });
+        }
+        if (!lineHasExplicit) {
+          const fz = findFuzzyPrioInLine(line, inTodos);
+          if (fz && !inRanges(fz.start, fz.end, codeRanges)) {
+            tokens.push({ line: lineNo, from: pos + fz.start, to: pos + fz.end, prio: fz.prio, raw: line.slice(fz.start, fz.end), fuzzy: true, attached: !!fz.attached });
+          }
+        }
+      }
+    }
+    if (nl === len) break;
+    pos = nl + 1;
+    lineNo++;
+  }
+  return tokens;
+}
+function taskPriority(raw, inTodos = false) {
+  const clean = stripCr(raw);
+  const a = analyzePriorityLine(clean, inTodos);
+  if (a) return a.prio;
+  const m = PRIO_TAG_RE.exec(stripInlineCode(clean));
+  return m ? m[1].toUpperCase() : "";
+}
+function toPriority(raw, prio, bareTask = false) {
+  return withLineCr(raw, (clean) => {
+    const m = /^(\s*(?:[-*+]|\d+[.)])\s+)(.*)$/.exec(clean);
+    if (!m) return clean;
+    let [, head, rest] = m;
+    const st = STAMP_RE.exec(rest);
+    if (st) {
+      head += st[0];
+      rest = rest.slice(st[0].length);
+    }
+    const cb = CHECKBOX_RE.exec(rest);
+    if (cb) {
+      head += cb[0];
+      rest = rest.slice(cb[0].length);
+    }
+    const ps = prioShort(rest, MAIN_KW_RE);
+    if (ps) rest = `${ps.kw} [#${ps.prio}] ${ps.rest}`;
+    const kw = MAIN_KW_FULL_RE.exec(rest);
+    if (kw) {
+      head += kw[0];
+      rest = rest.slice(kw[0].length);
+    }
+    if (kw || cb || bareTask) {
+      for (let i = 0; i < 3; i++) {
+        const lm = PRIO_LEAD_PART_RE.exec(rest);
+        if (!lm) break;
+        head += lm[0];
+        rest = rest.slice(lm[0].length);
+      }
+      if (!PRIO_TAG_RE.test(stripInlineCode(rest))) {
+        const fp = stripFuzzyPrioLead(rest);
+        if (fp) rest = fp.rest;
+      }
+    }
+    const codeRanges = inlineCodeRanges(rest);
+    rest = rest.replace(PRIO_TAG_G_RE, (tag, _p, off) => inRanges(off, off + tag.length, codeRanges) ? tag : "").replace(/\s{2,}/g, " ").trimStart();
+    const target = ["A", "B", "C"].includes(String(prio || "").toUpperCase()) ? String(prio).toUpperCase() : "";
+    return target ? `${head}[#${target}]${rest ? " " + rest : ""}` : `${head}${rest}`;
+  });
+}
+var PRIO_MARKER_CACHE = /* @__PURE__ */ new Map();
+var escapeRegex = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+function compilePriorityMarkers(markersInput) {
+  const tokens = Array.isArray(markersInput) ? markersInput.map((x) => String(x || "").trim()).filter(Boolean) : splitList(markersInput);
+  const key = tokens.join("\0");
+  if (PRIO_MARKER_CACHE.has(key)) return PRIO_MARKER_CACHE.get(key);
+  const compiled = tokens.map((token) => {
+    const esc = escapeRegex(token);
+    const needsBoundary = /^[\x21-\x7e]+$/.test(token) || token.startsWith("#");
+    return needsBoundary ? {
+      token,
+      needsBoundary: true,
+      testRe: new RegExp(`(?:^|\\s)${esc}(?=$|\\s)`),
+      stripRe: new RegExp(`(^|\\s)${esc}(?=$|\\s)`, "g")
+    } : {
+      token,
+      needsBoundary: false,
+      testRe: null,
+      stripRe: new RegExp(esc, "g")
+    };
+  });
+  if (PRIO_MARKER_CACHE.size >= 32) {
+    const oldest = PRIO_MARKER_CACHE.keys().next().value;
+    if (oldest !== void 0) PRIO_MARKER_CACHE.delete(oldest);
+  }
+  PRIO_MARKER_CACHE.set(key, compiled);
+  return compiled;
+}
+function hasPriorityMarker(text, compiledMarkers) {
+  const s = String(text || "");
+  if (!s || !compiledMarkers?.length) return false;
+  return compiledMarkers.some((m) => m.testRe ? m.testRe.test(s) : s.includes(m.token));
+}
+function stripPriorityMarkers(text, compiledMarkers) {
+  let out = String(text || "");
+  if (!out || !compiledMarkers?.length) return out;
+  for (const m of compiledMarkers) {
+    out = m.needsBoundary ? out.replace(m.stripRe, "$1") : out.replace(m.stripRe, "");
+  }
+  return out.replace(/\s+/g, " ").trim();
+}
+
 // src/core/journal.js
 var LINK_LINE_RE = /^\s*[-*+]\s+🔗/;
 var SID_RE = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/;
@@ -3249,8 +3658,10 @@ function detectJournal(app, cfg) {
   _jdet = { ...out, key, app, at: Date.now() };
   return _jdet;
 }
+var SLEEP_EVENT_LABEL = /^(?:[😴🛏🛌]\uFE0F?\s*)?(?:睡觉|睡眠|sleep)(?:$|\s*[（(：:])/iu;
 function parseJournal(content, cfg) {
   const prioMatchers = compilePriorityMarkers(cfg.priorityMarkers);
+  const sleepCutoff = matchSchedulePreset(cfg)?.id === "late" ? journalDayCutoff(cfg) * 60 : 0;
   const items = [];
   const lines = withTodos(splitLines(content));
   const anc = [];
@@ -3355,18 +3766,17 @@ function parseJournal(content, cfg) {
       const les = esHead && ts.startsWith(esHead.raw) ? esHead : null;
       const lsRaw = !ler && !lr && !les && new RegExp("^" + SINGLE_RE.source).exec(ts);
       const ls = lsRaw ? parseSingleMatch(lsRaw) : null;
-      if (state === "done" && ler) {
-        const start = normalize(ler.start, cfg);
-        let end = ler.end >= 1440 ? ler.end : normalize(ler.end, cfg);
-        if (end <= start) end += 1440;
-        items.push({ ...base, kind: "task", dur: end - start, explicitDur: true, doneAt: end, actual: [start, end], est: game ? null : parseDuration(ts.slice(ler.raw.length)) });
-        return;
-      }
-      if (state === "done" && lr) {
-        const start = normalize(lr.start, cfg);
-        let end = normalize(lr.end, cfg);
-        if (end <= start) end += 1440;
-        items.push({ ...base, kind: "task", dur: end - start, explicitDur: true, doneAt: end, actual: [start, end], est: game ? null : parseDuration(ts.slice(lrRaw[0].length)) });
+      const range = ler || lr;
+      if (state === "done" && range) {
+        let start, end;
+        if (game) [start, end] = resolveGameRange(range, cfg);
+        else {
+          start = normalize(range.start, cfg);
+          end = normalize(range.end, cfg);
+          if (end <= start) end += 1440;
+        }
+        const est = game ? null : parseDuration(ts.slice((ler?.raw ?? lrRaw[0]).length));
+        items.push({ ...base, kind: "task", dur: end - start, explicitDur: true, doneAt: end, actual: [start, end], est });
         return;
       }
       const br = !ler && !lr && state === "done" && /^(\d{1,2})\s*(?:-|–|~|～|到|至)\s*(\d{1,2})(?![\d:：点a-zA-Z]|个?小时|分钟?)/.exec(ts);
@@ -3399,20 +3809,14 @@ function parseJournal(content, cfg) {
       }
     }
     const erm = parseEnglishRange(ps);
-    if (erm) {
-      const start = normalize(erm.start, cfg);
-      let end = erm.end >= 1440 ? erm.end : normalize(erm.end, cfg);
+    const rm = erm ? null : parseRangeMatch(RANGE_RE.exec(ps));
+    const eventRange = erm || rm;
+    if (eventRange) {
+      const morningSleep = eventRange.start < sleepCutoff && eventRange.end >= sleepCutoff && eventRange.end < 1440 && !rm?.explicitNext && SLEEP_EVENT_LABEL.test(label);
+      const start = morningSleep ? eventRange.start : normalize(eventRange.start, cfg);
+      let end = morningSleep ? eventRange.end : normalize(eventRange.end, cfg);
       if (end <= start) end += 1440;
-      items.push({ ...base, kind: "event", start, end });
-      return;
-    }
-    const rmRaw = RANGE_RE.exec(ps);
-    const rm = rmRaw ? parseRangeMatch(rmRaw) : null;
-    if (rm) {
-      const start = normalize(rm.start, cfg);
-      let end = normalize(rm.end, cfg);
-      if (end <= start) end += 1440;
-      items.push({ ...base, kind: "event", start, end });
+      items.push({ ...base, kind: "event", start, end, ...morningSleep ? { morningSleep: true } : {} });
       return;
     }
     if (state === "none") {
@@ -6751,412 +7155,6 @@ var JournalWriteQueue = class {
     }
   }
 };
-
-// src/core/game-core.js
-var STEAM_LOG_LINE_RE = /^\[(\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2})\]\s+(.*)$/;
-var CLIENT_VERSION_RE = /^Client version:\s*(\d+)/;
-var ADD_PID_RE = /^AppID\s+(\d+)\s+adding PID\s+(\d+)\s+as a tracked process(?:\s+(.*))?$/;
-var REMOVE_PID_RE = /^AppID\s+(\d+)\s+no longer tracking PID\s+(\d+)/;
-var REMOVE_LIST_RE = /^Remove\s+(\d+)\s+from running list/;
-var SSGL_APP_RE = /^SSGL:.*\[(\d+)\]/;
-function stripOuterQuotes(raw) {
-  let s = String(raw || "").trim();
-  while (s.length >= 2 && (s.startsWith('"') && s.endsWith('"') || s.startsWith("'") && s.endsWith("'"))) {
-    s = s.slice(1, -1).trim();
-  }
-  return s;
-}
-function unescapeVdf(raw) {
-  return String(raw || "").replace(/\\\\/g, "\\").replace(/\\"/g, '"').trim();
-}
-function parseSteamVdfLibraryPaths(vdfText) {
-  const out = [];
-  const seen = /* @__PURE__ */ new Set();
-  const pushPath = (raw) => {
-    const val = unescapeVdf(raw);
-    if (!val || seen.has(val)) return;
-    seen.add(val);
-    out.push(val);
-  };
-  for (const m of String(vdfText || "").matchAll(/"path"\s+"((?:[^"\\]|\\.)*)"/gi)) {
-    pushPath(m[1]);
-  }
-  for (const m of String(vdfText || "").matchAll(/^\s*"\d+"\s+"((?:[^"\\]|\\.)*)"/gm)) {
-    const val = unescapeVdf(m[1]);
-    if (/[\\/]/.test(val)) pushPath(val);
-  }
-  return out;
-}
-function parseSteamAppManifest(acfText) {
-  const text = String(acfText || "");
-  const readField = (key) => {
-    const re = new RegExp(`"${key}"\\s+"((?:[^"\\\\]|\\\\.)*)"`, "i");
-    const m = re.exec(text);
-    return m ? unescapeVdf(m[1]) : "";
-  };
-  const appId = readField("appid");
-  const name = readField("name");
-  if (!appId || !name) return null;
-  const installDir = readField("installdir");
-  const lastPlayedRaw = Number(readField("LastPlayed") || 0);
-  return {
-    appId,
-    name,
-    installDir,
-    lastPlayed: Number.isFinite(lastPlayedRaw) && lastPlayedRaw > 0 ? lastPlayedRaw : 0
-  };
-}
-function extractSteamFolderName(exePath) {
-  const m = /steamapps[\\/](?:common)[\\/]([^\\/]+)/i.exec(String(exePath || ""));
-  return m && m[1] ? m[1].trim() : "";
-}
-function parseSteamTimestamp(tsStr) {
-  const m = /^(\d{4})-(\d{2})-(\d{2}) (\d{2}):(\d{2}):(\d{2})$/.exec(String(tsStr || "").trim());
-  if (!m) return null;
-  const dt = new Date(+m[1], +m[2] - 1, +m[3], +m[4], +m[5], +m[6], 0);
-  const ms = dt.getTime();
-  return Number.isFinite(ms) ? ms : null;
-}
-function parseSteamGameProcessLog(text, {
-  appNames = {},
-  nowMs = null,
-  bootMs = null,
-  isPidAlive = null,
-  mergeGapSec = 120,
-  minDurationSec = 60
-} = {}) {
-  const rawSessions = [];
-  const open = /* @__PURE__ */ new Map();
-  const flushAsAbnormal = (entry) => {
-    const endMs = Math.max(entry.startMs, entry.lastSeenMs);
-    rawSessions.push({
-      appId: entry.appId,
-      startMs: entry.startMs,
-      endMs,
-      active: false,
-      abnormal: true,
-      exePath: entry.exePath
-    });
-  };
-  for (const rawLine of splitLines(text)) {
-    const lineMatch = STEAM_LOG_LINE_RE.exec(rawLine);
-    if (!lineMatch) continue;
-    const ts = parseSteamTimestamp(lineMatch[1]);
-    if (ts == null) continue;
-    const body = lineMatch[2];
-    if (CLIENT_VERSION_RE.test(body)) {
-      for (const entry of open.values()) flushAsAbnormal(entry);
-      open.clear();
-      continue;
-    }
-    let m;
-    if (m = ADD_PID_RE.exec(body)) {
-      const appId = m[1];
-      const pid = Number(m[2]);
-      const exePath = m[3] ? stripOuterQuotes(m[3]) : "";
-      const existing = open.get(appId);
-      if (existing) {
-        if (pid > 0) existing.pids.add(pid);
-        if (ts > existing.lastSeenMs) existing.lastSeenMs = ts;
-        if (!existing.exePath && exePath) existing.exePath = exePath;
-      } else {
-        const pids = /* @__PURE__ */ new Set();
-        if (pid > 0) pids.add(pid);
-        open.set(appId, {
-          appId,
-          startMs: ts,
-          lastSeenMs: ts,
-          pids,
-          exePath
-        });
-      }
-      continue;
-    }
-    if (m = REMOVE_PID_RE.exec(body)) {
-      const entry = open.get(m[1]);
-      if (entry) {
-        entry.pids.delete(Number(m[2]));
-        if (ts > entry.lastSeenMs) entry.lastSeenMs = ts;
-      }
-      continue;
-    }
-    if (m = REMOVE_LIST_RE.exec(body)) {
-      const appId = m[1];
-      const entry = open.get(appId);
-      if (entry) {
-        open.delete(appId);
-        rawSessions.push({
-          appId,
-          startMs: entry.startMs,
-          endMs: Math.max(entry.startMs, ts),
-          active: false,
-          abnormal: false,
-          exePath: entry.exePath
-        });
-      }
-      continue;
-    }
-    if (m = SSGL_APP_RE.exec(body)) {
-      const entry = open.get(m[1]);
-      if (entry && ts > entry.lastSeenMs) entry.lastSeenMs = ts;
-      continue;
-    }
-    if (body.startsWith("SSGL:") && open.size > 0) {
-      for (const entry of open.values()) {
-        if (ts > entry.lastSeenMs) entry.lastSeenMs = ts;
-      }
-    }
-  }
-  for (const entry of open.values()) {
-    if (bootMs != null && entry.startMs < bootMs - 6e4) {
-      flushAsAbnormal(entry);
-      continue;
-    }
-    if (typeof isPidAlive === "function") {
-      const alive = [...entry.pids].some((pid) => isPidAlive(pid));
-      if (alive) {
-        rawSessions.push({
-          appId: entry.appId,
-          startMs: entry.startMs,
-          endMs: Math.max(entry.lastSeenMs, nowMs ?? entry.lastSeenMs),
-          active: true,
-          abnormal: false,
-          exePath: entry.exePath
-        });
-      } else {
-        flushAsAbnormal(entry);
-      }
-      continue;
-    }
-    if (nowMs != null) {
-      rawSessions.push({
-        appId: entry.appId,
-        startMs: entry.startMs,
-        endMs: Math.max(entry.lastSeenMs, nowMs),
-        active: true,
-        abnormal: false,
-        exePath: entry.exePath
-      });
-    } else {
-      flushAsAbnormal(entry);
-    }
-  }
-  rawSessions.sort((a, b) => a.startMs - b.startMs || Number(a.appId) - Number(b.appId));
-  const mergeGapMs = Math.max(0, Number(mergeGapSec) || 0) * 1e3;
-  const merged = [];
-  for (const cur of rawSessions) {
-    let prevIdx = -1;
-    for (let i = merged.length - 1; i >= 0; i--) {
-      if (merged[i].appId === cur.appId) {
-        prevIdx = i;
-        break;
-      }
-    }
-    if (prevIdx >= 0 && cur.startMs - merged[prevIdx].endMs <= mergeGapMs) {
-      const prev = merged[prevIdx];
-      prev.endMs = Math.max(prev.endMs, cur.endMs);
-      prev.active = prev.active || cur.active;
-      prev.abnormal = cur.abnormal && !prev.active;
-      if (!prev.exePath && cur.exePath) prev.exePath = cur.exePath;
-    } else {
-      merged.push({ ...cur });
-    }
-  }
-  const minMs = Math.max(0, Number(minDurationSec) || 0) * 1e3;
-  return merged.filter((s) => s.active || s.endMs - s.startMs >= minMs).map((s) => {
-    const folder = extractSteamFolderName(s.exePath);
-    const name = appNames && appNames[s.appId] || folder || `Steam #${s.appId}`;
-    return {
-      id: `steam:${s.appId}:${Math.floor(s.startMs / 1e3)}`,
-      appId: s.appId,
-      name,
-      source: "steam",
-      startMs: s.startMs,
-      endMs: s.endMs,
-      active: s.active,
-      abnormal: s.abnormal,
-      exePath: s.exePath
-    };
-  });
-}
-function logicalDayWindow(ms, cfg) {
-  const cutoff = journalDayCutoff(cfg);
-  const shifted = new Date(ms - cutoff * 36e5);
-  const midDate = new Date(shifted.getFullYear(), shifted.getMonth(), shifted.getDate(), 0, 0, 0, 0);
-  const nextMidDate = new Date(shifted.getFullYear(), shifted.getMonth(), shifted.getDate() + 1, 0, 0, 0, 0);
-  const midMs = midDate.getTime();
-  return {
-    dayKey: fmtDate(midDate, cfg?.format || "YYYY-MM-DD"),
-    midMs,
-    dayStartMs: midMs + cutoff * 36e5,
-    dayEndMs: nextMidDate.getTime() + cutoff * 36e5
-  };
-}
-function splitGameSessionsByDay(sessions, cfg = {}) {
-  const days = {};
-  const daySessions = {};
-  for (const s of sessions || []) {
-    if (!s || !Number.isFinite(s.startMs) || !Number.isFinite(s.endMs)) continue;
-    if (s.endMs <= s.startMs && !s.active) continue;
-    let cursorMs = s.startMs;
-    const endTarget = Math.max(s.startMs + (s.active ? 6e4 : 0), s.endMs);
-    const slices = [];
-    while (cursorMs < endTarget) {
-      const win = logicalDayWindow(cursorMs, cfg);
-      const sliceEndMs = Math.min(endTarget, win.dayEndMs);
-      const startMin = Math.round((cursorMs - win.midMs) / 6e4);
-      let endMin = Math.round((sliceEndMs - win.midMs) / 6e4);
-      if (endMin <= startMin && s.active && sliceEndMs === endTarget) {
-        endMin = startMin + 1;
-      }
-      if (endMin > startMin) {
-        slices.push({
-          win,
-          startMs: cursorMs,
-          endMs: sliceEndMs,
-          startMin,
-          endMin
-        });
-      }
-      if (sliceEndMs >= endTarget) break;
-      cursorMs = sliceEndMs;
-    }
-    const multiDay = slices.length > 1;
-    for (const sl of slices) {
-      const dk = sl.win.dayKey;
-      const sliceId = multiDay ? `${s.id}:${dk}` : s.id;
-      (daySessions[dk] || (daySessions[dk] = [])).push({
-        id: sliceId,
-        appId: s.appId || "",
-        name: s.name,
-        source: s.source || "steam",
-        startMin: sl.startMin,
-        endMin: sl.endMin,
-        startMs: sl.startMs,
-        endMs: sl.endMs,
-        active: Boolean(s.active && sl.endMs === endTarget),
-        abnormal: Boolean(s.abnormal)
-      });
-      const list = days[dk] || (days[dk] = []);
-      list.push([sl.startMin, sl.endMin, s.name]);
-    }
-  }
-  for (const dk of Object.keys(days)) {
-    const raw = days[dk].sort((a, b) => a[0] - b[0] || a[1] - b[1]);
-    const compact = [];
-    for (const seg of raw) {
-      const prev = [...compact].reverse().find((x) => x[2] === seg[2]);
-      if (prev && seg[0] - prev[1] <= 2) prev[1] = Math.max(prev[1], seg[1]);
-      else compact.push([...seg]);
-    }
-    days[dk] = compact;
-    if (daySessions[dk]) {
-      daySessions[dk].sort((a, b) => a.startMin - b.startMin || a.endMin - b.endMin);
-    }
-  }
-  return { days, daySessions };
-}
-function extractNonSteamKeywords(gameProcs) {
-  return splitList(gameProcs).filter((kw) => !/^steamapps[\\/]common$/i.test(kw.trim()));
-}
-function hasNonSteamPollingConfig(gameProcs, gameFrontApps) {
-  return extractNonSteamKeywords(gameProcs).length > 0 || splitList(gameFrontApps).length > 0;
-}
-var normGameName = (s) => String(s || "").toLowerCase().replace(/[^a-z0-9\u4e00-\u9fff]+/g, "");
-function mergeGameDays(steamDays = {}, procDays = {}) {
-  const keys = /* @__PURE__ */ new Set([...Object.keys(steamDays || {}), ...Object.keys(procDays || {})]);
-  const out = {};
-  for (const dk of keys) {
-    const steamSegs = Array.isArray(steamDays?.[dk]) ? steamDays[dk].map((s) => [...s]) : [];
-    const procSegs = Array.isArray(procDays?.[dk]) ? procDays[dk] : [];
-    const merged = [...steamSegs];
-    for (const p of procSegs) {
-      if (!Array.isArray(p) || p.length < 3 || !(p[1] > p[0])) continue;
-      const [pa, pb, pn] = p;
-      const pNorm = normGameName(pn);
-      const pLen = pb - pa;
-      const covered = steamSegs.some(([sa, sb, sn]) => {
-        const ov = Math.min(sb, pb) - Math.max(sa, pa);
-        if (ov >= pLen * 0.8) return true;
-        const looseOv = Math.min(sb + 2, pb) - Math.max(sa - 2, pa);
-        if (looseOv <= 0) return false;
-        const sNorm = normGameName(sn);
-        return Boolean(pNorm && sNorm && (pNorm === sNorm || sNorm.includes(pNorm) || pNorm.includes(sNorm)));
-      });
-      if (!covered) merged.push([pa, pb, pn]);
-    }
-    if (merged.length) {
-      merged.sort((a, b) => a[0] - b[0] || a[1] - b[1]);
-      out[dk] = merged;
-    }
-  }
-  return out;
-}
-function formatGameClock(min, allow24 = false) {
-  const m = Math.round(min);
-  if (allow24 && m === 1440) return "24:00";
-  return clock(m);
-}
-function formatGameJournalLine(seg) {
-  const start = formatGameClock(seg.startMin, false);
-  const end = formatGameClock(seg.endMin, seg.startMin < 1440);
-  const name = String(seg.name || "").replace(/[\r\n]+/g, " ").trim();
-  return `- DONE ${start}-${end} ${GAME_MARK}${name}`;
-}
-function findExistingGameLine(lines, seg, cfg = {}) {
-  const mark = GAME_MARK.trim();
-  const targetNorm = normGameName(seg.name);
-  let inCode = false;
-  for (let i = 0; i < lines.length; i++) {
-    const raw = lines[i];
-    if (/^\s*```/.test(raw)) {
-      inCode = !inCode;
-      continue;
-    }
-    if (inCode) continue;
-    const lm = LIST_RE.exec(raw);
-    if (!lm || !lm[2].includes(mark)) continue;
-    const rmRaw = RANGE_RE.exec(lm[2]);
-    const rm = rmRaw ? parseRangeMatch(rmRaw) : null;
-    if (!rm) continue;
-    const start = normalize(rm.start, cfg);
-    let end = normalize(rm.end, cfg);
-    if (end <= start) end += 1440;
-    if (Math.min(end, seg.endMin) + 2 < Math.max(start, seg.startMin)) continue;
-    const rawName = lm[2].slice(lm[2].indexOf(mark) + mark.length).replace(/\s*\^[A-Za-z0-9-]+\s*$/, "").replace(/<!--[\s\S]*?-->/g, "");
-    const lineGameNorm = normGameName(rawName);
-    if (lineGameNorm && targetNorm && lineGameNorm === targetNorm) return i;
-  }
-  return -1;
-}
-function upsertGameJournalLines(lines, segs, cfg = {}) {
-  const sorted = [...segs || []].sort((a, b) => a.startMin - b.startMin || a.endMin - b.endMin);
-  let added = 0;
-  const addedIds = [];
-  const skippedIds = [];
-  for (const seg of sorted) {
-    if (!seg || !(seg.endMin > seg.startMin) || !seg.name) continue;
-    if (findExistingGameLine(lines, seg, cfg) >= 0) {
-      if (seg.id) skippedIds.push(seg.id);
-      continue;
-    }
-    let insertAt = lines.length;
-    while (insertAt > 0 && !String(lines[insertAt - 1] || "").trim()) insertAt--;
-    let inCode = false;
-    for (let i = 0; i < insertAt; i++) {
-      if (/^\s*```/.test(lines[i])) inCode = !inCode;
-    }
-    if (inCode) insertAt = lines.length;
-    if (insertAt > 0 && String(lines[insertAt - 1] || "").trim() === "---") {
-      lines.splice(insertAt, 0, "");
-      insertAt++;
-    }
-    lines.splice(insertAt, 0, formatGameJournalLine(seg));
-    added++;
-    if (seg.id) addedIds.push(seg.id);
-  }
-  return { added, addedIds, skippedIds };
-}
 
 // src/storage/settings-store.js
 var SETTINGS_SCHEMA_VERSION = 2;

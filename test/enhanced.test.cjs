@@ -354,15 +354,15 @@ const { DEFAULTS } = C;
     const lateCfg = { ...DEFAULTS, dayStart: 8, dayEnd: 28, dayCutoff: 4 };
     const sleepEv = C.parseJournal('- 2:46~9:42 😴 睡觉', lateCfg)[0];
     assert.equal(sleepEv.kind, 'event');
-    assert.equal(sleepEv.start, 1606);
-    assert.equal(sleepEv.end, 2022);
+    assert.equal(sleepEv.start, 166);
+    assert.equal(sleepEv.end, 582);
     assert.equal(sleepEv.end - sleepEv.start, 416);
 
     const sleepDoneEv = C.parseJournal('- DONE 😴 睡觉 2:46~9:42', lateCfg)[0];
     assert.equal(sleepDoneEv.kind, 'event');
     assert.equal(sleepDoneEv.state, 'done');
-    assert.equal(sleepDoneEv.start, 1606);
-    assert.equal(sleepDoneEv.end, 2022);
+    assert.equal(sleepDoneEv.start, 166);
+    assert.equal(sleepDoneEv.end, 582);
     assert.equal(sleepDoneEv.end - sleepDoneEv.start, 416);
 
     const sleepDoneTask = C.parseJournal('- DONE 2:46~9:42 😴 睡觉', lateCfg)[0];
@@ -378,8 +378,8 @@ const { DEFAULTS } = C;
 
     const sleepToEv = C.parseJournal('- 2:46 to 9:42 Sleep', lateCfg)[0];
     assert.equal(sleepToEv.kind, 'event');
-    assert.equal(sleepToEv.start, 1606);
-    assert.equal(sleepToEv.end, 2022);
+    assert.equal(sleepToEv.start, 166);
+    assert.equal(sleepToEv.end, 582);
     assert.equal(sleepToEv.end - sleepToEv.start, 416);
 
     const overnight23 = C.parseJournal('- 23:00~09:42 睡觉', lateCfg)[0];
@@ -424,7 +424,7 @@ const { DEFAULTS } = C;
     const sleepGaps = C.pastGaps(lateCfg.dayStart * 60, lateCfg.dayEnd * 60, 1700, [[sleepEv.start, sleepEv.end]]);
     const sleepDayRev = C.dayReview(sleepItems, lateCfg, { live: true });
     const sleepPeriodRev = C.buildPeriodReview([{ dayKey: '2026_11_27', dateStr: '2026-11-27', content: sleepNote, isToday: true, now: 1700 }], lateCfg);
-    assert.ok(sleepPlan.available >= 0 && sleepCapDefault.totalFixed === 74 && sleepCapOwl.totalFixed === 314);
+    assert.ok(sleepPlan.available >= 0 && sleepCapDefault.totalFixed === 102 && sleepCapOwl.totalFixed === 314);
     assert.ok(sleepGaps.every(([a, b]) => b > a));
     assert.ok(sleepDayRev.rows.every((r) => (r.actualMinutes ?? 0) >= 0));
     assert.ok(sleepPeriodRev.timeBudget.events >= 0 && sleepPeriodRev.timeBudget.unrecorded >= 0);
@@ -502,7 +502,7 @@ const { DEFAULTS } = C;
       ['- 晚上10点-12点 写总结', 1320, 1440, '写总结'],
       ['- 晚上11点-2点 加班', 1380, 1560, '加班'],
       ['- 晚上11点到早上7点 睡觉', 1380, 1860, '睡觉'],
-      ['- 凌晨2点46到早上9点42 睡觉', 1606, 2022, '睡觉'],
+      ['- 凌晨2点46到早上9点42 睡觉', 166, 582, '睡觉'],
     ];
     for (const [line, expS, expE, expLabel] of cnCases) {
       const it = C.parseJournal(line, { ...DEFAULTS, dayStart: 8, dayEnd: 28, dayCutoff: 4 })[0];

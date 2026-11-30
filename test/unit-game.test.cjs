@@ -233,6 +233,31 @@ function makeMoment(dateStr) {
   assert.deepEqual(edgeLines, ["---", "---", "", "- DONE 23:40-24:00 🎮 Hades"]);
   assert.equal(gameCore.upsertGameJournalLines(edgeLines, [{ id: "e1", name: "Hades", startMin: 23 * 60 + 40, endMin: 24 * 60 }], { dayStart: 7, dayEnd: 24, dayCutoff: 0 }).added, 0);
 
+  // A split at the late preset's 04:00 boundary belongs to two different journals.
+  const late = { ...constants.DEFAULTS, format: "YYYY-MM-DD", dayStart: 8, dayEnd: 28, dayCutoff: 4 };
+  const { daySessions: lateSlices } = gameCore.splitGameSessionsByDay([{
+    id: "boundary-game",
+    name: "Hades",
+    startMs: gameCore.parseSteamTimestamp("2026-11-29 03:50:00"),
+    endMs: gameCore.parseSteamTimestamp("2026-11-29 04:10:00"),
+  }], late);
+  for (const [day, expected] of [["2026-11-28", [1670, 1680]], ["2026-11-29", [240, 250]]]) {
+    const slices = lateSlices[day];
+    assert.deepEqual(slices.map(s => [s.startMin, s.endMin]), [expected]);
+    const lines = [];
+    assert.equal(gameCore.upsertGameJournalLines(lines, slices, late).added, 1);
+    assert.equal(gameCore.upsertGameJournalLines(lines, slices, late).added, 0, `${day}: duplicate write`);
+    const items = journal.parseJournal(lines.join("\n"), late);
+    assert.deepEqual(items[0].actual, expected, `${day}: game slice must round-trip without changing day`);
+    assert.equal(items[0].dur, 10);
+    const replay = review.buildPeriodReview([{
+      dayKey: day, content: lines.join("\n"), gameSegs: [expected], bounds: { start: 240, end: 1680 },
+    }], late);
+    assert.equal(replay.timeBudget.games, 10);
+  }
+  const [normalEvent] = journal.parseJournal("- 03:10-03:20 普通事件", late);
+  assert.deepEqual([normalEvent.start, normalEvent.end], [1630, 1640]);
+
   const cfg = { ...constants.DEFAULTS, format: "YYYY-MM-DD", trackGames: true };
   const parsed = journal.parseJournal(noteLines.join("\n"), cfg);
   const gameTask = parsed.find((i) => i.game);
