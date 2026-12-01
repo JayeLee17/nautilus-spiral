@@ -1,6 +1,6 @@
 import * as OB from "obsidian";
 import { t } from "../../i18n/index.js";
-import { AI_AGENTS, COLORS, DEFAULTS } from "../../core/constants.js";
+import { AI_AGENTS, COLORS, DEFAULTS, EXPERIENCE_PRESETS, matchExperiencePreset } from "../../core/constants.js";
 import { aiOn, aiPrimary } from "../../core/ai-core.js";
 import { getHooks } from "../../core/hooks.js";
 import { formatChipList, mergeChipValues, parseChipTokens, splitList } from "../../core/path-utils.js";
@@ -28,9 +28,10 @@ import { discoverSteamRoot } from "../../host/game-tracker.js";
 import { hostManagesPluginUpdates } from "../../host/capabilities.js";
 import { VaultTemplatePickerModal } from "../modals/journal-setup-modal.js";
 import { SchedulePresetModal } from "../modals/schedule-preset-modal.js";
+import { renderReviewSettings } from "./review-section.js";
 
 /**
- * Four-page Obsidian plugin settings tab with sticky TOC and host-gated sections.
+ * Six-page Obsidian plugin settings tab with sticky TOC and host-gated sections.
  */
 export class SpiralSettings extends OB.PluginSettingTab {
   constructor(app, plugin) {
@@ -63,7 +64,8 @@ export class SpiralSettings extends OB.PluginSettingTab {
     const pages = [
       [t("settings.schedule_daily_notes"), this.renderSchedule],
       [t("settings.calendars_reminders"), this.renderCalendars],
-      [t("settings.display_timing"), this.renderDisplay],
+      [t("settings.display_appearance"), this.renderDisplay],
+      [t("settings.review_timing"), this.renderReview],
       [t("settings.agents_activity"), this.renderActivity],
       [t("settings.about"), this.renderAbout],
     ];
@@ -158,6 +160,7 @@ export class SpiralSettings extends OB.PluginSettingTab {
     defaultValue,
     validate = null,
     normalize = null,
+    after = null,
   } = {}) {
     const s = this.plugin.settings;
     const setting = new OB.Setting(containerEl).setName(name).setDesc(desc);
@@ -202,6 +205,7 @@ export class SpiralSettings extends OB.PluginSettingTab {
       s[key] = formatChipList(items);
       renderChips();
       await this.plugin.saveData(s);
+      if (after) await after(s[key]);
       this.plugin.refresh();
     };
 
@@ -302,7 +306,7 @@ export class SpiralSettings extends OB.PluginSettingTab {
     return setting;
   }
 
-  numberSetting(containerEl, name, desc, key, min, max) {
+  numberSetting(containerEl, name, desc, key, min, max, { after = null } = {}) {
     const s = this.plugin.settings;
     return new OB.Setting(containerEl).setName(name).setDesc(desc).addText((inp) => {
       inp.setValue(String(s[key])).onChange(async (v) => {
@@ -312,6 +316,7 @@ export class SpiralSettings extends OB.PluginSettingTab {
         if (!ok) return;
         s[key] = n;
         await this.plugin.saveData(s);
+        if (after) await after(n);
         this.plugin.refresh();
       });
       inp.inputEl.addEventListener("blur", () => {
@@ -540,7 +545,17 @@ export class SpiralSettings extends OB.PluginSettingTab {
     containerEl.createEl("h3", { text: t("settings.task_scheduling") });
     this.numberSetting(containerEl, t("settings.default_task_length_minutes"), t("settings.used_for_tasks_without_a"), "defaultDur", 1, 240);
     this.toggleSetting(containerEl, t("settings.run_doing_tasks_in_parallel"), t("settings.several_doing_tasks_all_start"), "parallelDoing", { defaultOn: true });
-    this.numberSetting(containerEl, t("settings.shortest_chunk_minutes"), t("settings.when_events_split_a_task"), "minChunk", 0, 240);
+    this.toggleSetting(containerEl, t("settings.split_tasks_across_events"), t("settings.split_tasks_across_events_desc"), "splitTasks", {
+      defaultOn: true,
+      redraw: true,
+      after: () => { this.plugin.pastDayCache?.clear(); this.plugin.refreshCapacity(); },
+    });
+    if (s.splitTasks !== false) {
+      this.numberSetting(containerEl, t("settings.shortest_chunk_minutes"), t("settings.when_events_split_a_task"), "minChunk", 0, 240);
+    }
+    this.toggleSetting(containerEl, t("settings.top_level_budget_only"), t("settings.top_level_budget_only_desc"), "topLevelBudgetOnly", {
+      after: () => { this.plugin.pastDayCache?.clear(); this.plugin.spiralJournalCache?.clear?.(); this.plugin.refreshCapacity(); },
+    });
     this.toggleSetting(containerEl, t("settings.respect_journal_event_order"), t("settings.when_on_open_to_dos"), "respectEventOrder", {
       after: () => this.plugin.pastDayCache?.clear(),
     });
@@ -739,7 +754,33 @@ export class SpiralSettings extends OB.PluginSettingTab {
     const macOS = host.capabilities.platform === "darwin";
 
     containerEl.createEl("h3", { text: t("settings.spiral_display") });
-    this.toggleSetting(containerEl, t("settings.show_unrecorded_time"), t("settings.past_time_with_no_event"), "showUnrecorded", { defaultOn: true });
+    const expBtns = [];
+    const syncExpBtns = () => {
+      const cur = matchExperiencePreset(s);
+      for (const { p, btn } of expBtns) cur?.id === p.id ? btn.setCta() : btn.removeCta();
+    };
+    {
+      const expRow = new OB.Setting(containerEl)
+        .setName(t("settings.experience_preset"))
+        .setDesc(t("settings.experience_preset_desc"));
+      for (const preset of EXPERIENCE_PRESETS) {
+        expRow.addButton((b) => {
+          b.setButtonText(preset.name).setTooltip(preset.desc);
+          expBtns.push({ p: preset, btn: b });
+          b.onClick(async () => {
+            Object.assign(s, preset.values);
+            this.plugin.pastDayCache?.clear();
+            await this.plugin.saveData(s);
+            this.plugin.refresh();
+            this.plugin.refreshCapacity();
+            this.display();
+          });
+        });
+      }
+      syncExpBtns();
+    }
+    this.toggleSetting(containerEl, t("settings.show_pomodoro_bar"), t("settings.show_pomodoro_bar_desc"), "showPomodoro", { defaultOn: true, after: syncExpBtns });
+    this.toggleSetting(containerEl, t("settings.show_unrecorded_time"), t("settings.past_time_with_no_event"), "showUnrecorded", { defaultOn: true, after: syncExpBtns });
     {
       const options = this.advancedSettings(containerEl, t("settings.progress_shortcuts"));
       new OB.Setting(options)
@@ -808,21 +849,13 @@ export class SpiralSettings extends OB.PluginSettingTab {
       after: () => this.plugin.refreshCapacity(),
     });
     if (s.showMain !== false) {
+      this.toggleSetting(containerEl, t("settings.require_main_goal"), t("settings.require_main_goal_desc"), "requireMainGoal", { defaultOn: true, after: syncExpBtns });
       this.chipListSetting(containerEl, t("settings.mainline_reminder_times"), t("settings.at_these_times_if_the"), "mainNudge", {
         defaultValue: DEFAULTS.mainNudge,
         placeholder: t("settings.add_time_placeholder"),
         validate: (v) => parseHourClock(v) != null,
         normalize: (v) => fmtHourClock(parseHourClock(v)),
       });
-    }
-
-    containerEl.createEl("h3", { text: t("settings.timing_review") });
-    this.toggleSetting(containerEl, t("settings.estimate_vs_actual"), t("settings.at_the_bottom_of_the"), "showReview", { defaultOn: true });
-    this.toggleSetting(containerEl, t("settings.day_review"), t("settings.today_s_review_in_the"), "showDayReview", { defaultOn: true });
-    this.toggleSetting(containerEl, t("settings.write_actual_time_into_the"), t("settings.when_a_task_you_did"), "clockToNote", { defaultOn: true });
-    {
-      const options = this.advancedSettings(containerEl, t("settings.estimate_calibration_range"));
-      this.numberSetting(options, t("settings.review_the_last_n_days"), t("settings.the_plugin_keeps_its_own"), "reviewDays", 7, 365);
     }
 
     containerEl.createEl("h3", { text: t("settings.status_sound_startup") });
@@ -851,6 +884,7 @@ export class SpiralSettings extends OB.PluginSettingTab {
         .addToggle((tgl) => tgl.setValue(!!s.widgets).onChange(async (v) => {
           s.widgets = v;
           this.plugin._widgetText = "";
+          this.plugin._widgetUsageCache = null;
           await this.plugin.saveData(s);
           if (v) { this.plugin.ensureWidgetInbox?.(); this.plugin.widgetTick(); }
           else this.plugin.stopWidgetInbox?.();
@@ -878,6 +912,10 @@ export class SpiralSettings extends OB.PluginSettingTab {
             }).open()));
       }
     }
+  }
+
+  renderReview(containerEl) {
+    renderReviewSettings(this, containerEl);
   }
 
   renderActivity(containerEl) {

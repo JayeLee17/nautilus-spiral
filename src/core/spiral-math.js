@@ -1,4 +1,5 @@
 import { getHooks } from "./hooks.js";
+import { isCountedDoneTask } from "./journal.js";
 import { clockRange, dur } from "./time.js";
 
 export function displayWidth(s) {
@@ -285,7 +286,7 @@ export function spiralSegmentPath(a, b, laneOffset, rad, arc) {
 export function spiralTaskSpans(items, plan, orphans, playing = false) {
   return [
     ...items.filter((i) => i.kind === "event").map((e) => [e.start, e.end]),
-    ...items.filter((i) => i.kind === "task" && i.state === "done").flatMap((t) => (playing ? (t._fullSegments || t.segments || []) : (t.segments || []))),
+    ...items.filter((i) => isCountedDoneTask(i)).flatMap((t) => (playing ? (t._fullSegments || t.segments || []) : (t.segments || []))),
     ...plan.queue.flatMap((t) => t.segments || []),
     ...plan.suspended.flatMap((t) => t.worked || []),
     ...orphans.flatMap((o) => o.segs || []),
@@ -301,7 +302,7 @@ export function forEachSpiralSegment(items, plan, orphans, { hideDone, playing, 
   for (const o of orphans) for (const [a, b] of o.segs) drawSeg(a, b, "naut-task naut-worked", o);
   for (const t of shallowTop(plan.suspended)) for (const [a, b] of t.worked || []) drawSeg(a, b, "naut-task naut-worked", t);
   if (!hideDone) {
-    for (const t of shallowTop(items.filter((i) => i.kind === "task" && i.state === "done"))) {
+    for (const t of shallowTop(items.filter((i) => isCountedDoneTask(i)))) {
       const segs = playing ? (t._fullSegments || t.segments || []) : (t.segments || []);
       for (const [a, b] of segs) {
         const b1 = playing ? Math.min(b, now) : b;

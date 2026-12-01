@@ -1,4 +1,5 @@
 import Foundation
+import WidgetKit
 import os
 
 // 螺旋日程（Obsidian 插件）写的 ~/Library/Application Support/Nautilus Spiral/widgets.json：今天的主线、今天在做的、计划笔记的甘特图。
@@ -69,7 +70,46 @@ struct WidgetData: Decodable {
         return URL(fileURLWithPath: home).appendingPathComponent("Library/Application Support/Nautilus Spiral")
     }
     static var file: URL { dir.appendingPathComponent("widgets.json") }
+    static var stateFile: URL { dir.appendingPathComponent("widget-state.json") }
     private static let log = Logger(subsystem: "site.matsuri.nautilus-widgets", category: "data")
+
+    static func recordActiveWidgets(_ kinds: [String]) {
+        var unique: [String] = []
+        for k in kinds where !k.isEmpty && !unique.contains(k) { unique.append(k) }
+        let payload: [String: Any] = [
+            "installed": true,
+            "active": !unique.isEmpty,
+            "kinds": unique,
+            "updatedAt": Int(Date.now.timeIntervalSince1970 * 1000)
+        ]
+        do {
+            try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+            let data = try JSONSerialization.data(withJSONObject: payload)
+            try data.write(to: stateFile, options: .atomic)
+        } catch {
+            log.error("写状态失败：\(String(describing: error), privacy: .public)")
+        }
+    }
+
+    static func syncActiveWidgets() {
+        WidgetCenter.shared.getCurrentConfigurations { result in
+            if case .success(let infos) = result {
+                recordActiveWidgets(infos.map(\.kind))
+            }
+        }
+    }
+
+    static func requestRefreshIfMissingData() {
+        guard !FileManager.default.fileExists(atPath: file.path) else { return }
+        let inbox = dir.appendingPathComponent("inbox")
+        do {
+            try FileManager.default.createDirectory(at: inbox, withIntermediateDirectories: true)
+            let data = try JSONSerialization.data(withJSONObject: ["kind": "refresh"])
+            try data.write(to: inbox.appendingPathComponent("refresh-\(Int(Date().timeIntervalSince1970 * 1000)).json"), options: .atomic)
+        } catch {
+            log.error("请求刷新失败：\(String(describing: error), privacy: .public)")
+        }
+    }
 
     // 读不到、解不开都写进系统日志（log show --predicate 'subsystem == "site.matsuri.nautilus-widgets"'），小组件上只显示「还没有数据」
     static func load() -> WidgetData? {

@@ -1,7 +1,7 @@
 import { isZh, t } from "../../i18n/index.js";
 import { AI_AGENTS } from "../../core/constants.js";
 import { aiAgentColor, aiAgentName, aiPick, dayAgentKeys, fmtTok } from "../../core/ai-core.js";
-import { canonKw, isReviewItem } from "../../core/journal.js";
+import { canonKw, isCountedDoneTask, isReviewItem } from "../../core/journal.js";
 import { calibratedEstimate } from "../../core/review.js";
 import { dayReview, formatTaskDur, formatTaskTip, isAutoTask } from "../../core/schedule.js";
 import { clockDay, clockRange, dur, signed, workKey } from "../../core/time.js";
@@ -246,7 +246,9 @@ export function renderTaskSectionsInto({
 
   const over = curPlan.queue.filter((tk) => tk.overflow);
   section(
-    dayRel < 0 ? t("spiral.unfinished") : t("spiral.won_t_fit"),
+    dayRel < 0
+      ? t("spiral.unfinished_summary_tpl", { v0: over.length })
+      : t("spiral.won_t_fit_summary_tpl", { v0: dur(curPlan.unplaced || 0), v1: over.length }),
     over.map((tk) => ({
       item: tk,
       canMenu: !playing && dayRel >= 0,
@@ -272,7 +274,7 @@ export function renderTaskSectionsInto({
     time: clockRange(o.segs[0][0], o.segs.at(-1)[1]),
     dur: dur(o.segs.reduce((n, [a, b]) => n + b - a, 0)),
   })));
-  const doneTasks = items.filter((i) => i.kind === "task" && i.state === "done").sort((a, b) => (a.doneAt ?? 1e9) - (b.doneAt ?? 1e9));
+  const doneTasks = items.filter((i) => isCountedDoneTask(i)).sort((a, b) => (a.doneAt ?? 1e9) - (b.doneAt ?? 1e9));
   section(t("spiral.done_tpl", { v0: doneTasks.length }), doneTasks.map((tk) => ({
     item: tk,
     cls: isReviewItem(tk) ? "is-done is-review" : "is-done",
@@ -477,5 +479,5 @@ export function renderReviewSection({ list, view, plugin }) {
     }
   }
   const openFull = list.createEl("button", { cls: "naut-rev-linkbtn", text: t("spiral.open_full_day_week_month") });
-  openFull.onclick = () => plugin.openReviewView({ mode: "week", offset: 0 });
+  openFull.onclick = () => plugin.openReviewView({ offset: 0 });
 }

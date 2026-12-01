@@ -1,7 +1,6 @@
 import { t } from "../../i18n/index.js";
-import { MAIN_MAX } from "../../core/constants.js";
 import { getHooks } from "../../core/hooks.js";
-import { mainNext, mainPips } from "../../core/journal.js";
+import { isCountedDoneTask, mainNext, mainPips } from "../../core/journal.js";
 import { calibratedEstimate } from "../../core/review.js";
 import { pastGaps } from "../../core/schedule.js";
 import { dur, unionMin } from "../../core/time.js";
@@ -49,7 +48,7 @@ export function renderCapacitySection({
   const upto = dayRel === 0 ? Math.min(Math.max(now, S1), E1) : dayRel < 0 ? E1 : S1;
   const mine = [
     ...items.filter((i) => i.kind === "event").map((e) => [e.start, e.end]),
-    ...items.filter((i) => i.kind === "task" && i.state === "done").flatMap((tk) => tk.segments || []),
+    ...items.filter((i) => isCountedDoneTask(i)).flatMap((tk) => tk.segments || []),
     ...plan.queue.flatMap((tk) => tk.segments.slice(0, tk.workedN)),
     ...plan.suspended.flatMap((tk) => tk.worked || []),
     ...orphans.flatMap((o) => o.segs || []),
@@ -116,7 +115,7 @@ export function renderCapacitySection({
     }));
   }
 
-  const plan1 = row("naut-cap-plan", C.burning === "available" ? "🔥" : "📋", notes.join("\n"), C.burning === "available" ? "naut-burn" : "");
+  const plan1 = row("naut-cap-plan", "📋", notes.join("\n"));
   const planDemandEl = plan1.createSpan({ text: t("spiral.planned_tpl", { v0: dur(C.demand) }) });
   const planStatusEl = plan1.createSpan({
     cls: C.status.key === "remaining" ? "naut-cap-ok" : "naut-over-text",
@@ -127,13 +126,31 @@ export function renderCapacitySection({
     text: t("spiral.free_tpl", { v0: C.left }),
   });
 
+  let updateBudget = null;
+  if (dayRel >= 0 || C.totalFixed > 0) {
+    const budgetRow = row("naut-cap-budget", "", notes.join("\n"));
+    const budgetAvailEl = budgetRow.createSpan({ cls: "naut-cap-budget-part" });
+    const budgetAvailFire = budgetRow.createSpan({ cls: "naut-burn", text: "🔥" });
+    const budgetEventsWrap = C.totalFixed > 0 ? budgetRow.createSpan({ cls: "naut-cap-budget-events" }) : null;
+    const budgetEventsEl = budgetEventsWrap ? budgetEventsWrap.createSpan({ cls: "naut-cap-budget-part" }) : null;
+    const budgetEventsFire = budgetEventsWrap ? budgetEventsWrap.createSpan({ cls: "naut-burn", text: "🔥" }) : null;
+    updateBudget = (curC) => {
+      budgetAvailEl.setText(t("spiral.budget_avail_tpl", { v0: dur(curC.available), v1: dur(curC.totalAvailable) }));
+      budgetAvailFire.style.display = curC.burning === "available" ? "" : "none";
+      if (budgetEventsEl && budgetEventsFire) {
+        budgetEventsEl.setText(` · ${t("spiral.budget_events_tpl", { v0: dur(curC.fixed), v1: dur(curC.totalFixed) })}`);
+        budgetEventsFire.style.display = curC.burning === "events" ? "" : "none";
+      }
+    };
+    updateBudget(C);
+  }
+
   if (cfg.showMain !== false && (M.blocks.length || dayRel >= 0)) {
     const nx = mainNext(M);
     const hist = plugin.mainHistory(date);
     const tip = [
-      t("spiral.mainline_tasks_whose_block_carries_tpl", { v0: MAIN_MAX }),
+      t("spiral.mainline_tasks_whose_block_carries_tpl"),
       ...M.blocks.map((b) => `${b.done === b.total ? "●" : b.tasks.some((tk) => tk.state === "doing") ? "◐" : "○"} ${b.label}${b.total > 1 ? t("spiral.msg_tpl", { v0: b.done, v1: b.total }) : ""}`),
-      M.over.length ? t("spiral.extra_block_s_don_t_tpl", { v0: M.over.length, v1: M.over.join(t("spiral.msg_1")) }) : "",
       hist.length ? t("spiral.last_7_days") + hist.map((h) => `${h.d.format("dd")} ${h.done}/${h.total}`).join(" · ") : "",
       nx ? t("spiral.click_to_jump_to_the") : "",
     ].filter(Boolean).join("\n");
@@ -146,7 +163,6 @@ export function renderCapacitySection({
       if (!nx) v.createSpan({ cls: "naut-cap-ok", text: t("spiral.all_done") });
       else if (dayRel >= 0) v.createSpan({ text: ` · ${nx.state === "doing" ? t("modals.doing") : t("spiral.next")} ${nx.label}` });
       else v.createSpan({ cls: "naut-over-text", text: t("spiral.to_go_tpl", { v0: M.total - M.done }) });
-      if (M.over.length) v.createSpan({ cls: "naut-over-text", text: t("spiral.extra_tpl", { v0: M.over.length }) });
       v.parentElement.addClass("mod-clickable");
       v.parentElement.onclick = () => plugin.openLine(file, nx ? nx.line : M.blocks[0].line);
     }
@@ -154,5 +170,5 @@ export function renderCapacitySection({
 
   if (cal && cal.error) row("is-error", "📅", cal.error).setText(splitLines(cal.error)[0]);
 
-  return { barTask, barFree, barOver, planDemandEl, planStatusEl, planLeftEl };
+  return { barTask, barFree, barOver, planDemandEl, planStatusEl, planLeftEl, updateBudget };
 }

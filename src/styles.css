@@ -646,6 +646,10 @@ input.naut-chips-input:focus {
 /* 进度条下面那几行：左边一格图标、文字从同一条线开始，数字等宽；细账在悬停提示里 */
 .naut-cap-row { display: grid; grid-template-columns: 1.6em minmax(0, 1fr); align-items: baseline; margin-top: 3px; font-size: var(--naut-font-xs); color: var(--naut-text-muted); font-variant-numeric: tabular-nums; cursor: help; }
 .naut-cap-row.naut-cap-plan { margin-top: 6px; color: var(--naut-text); }
+.naut-cap-row.naut-cap-budget { margin-top: 2px; font-size: var(--naut-font-xs); color: var(--naut-text-muted); }
+.naut-cap-row.naut-cap-budget .naut-cap-val { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 3px; white-space: normal; }
+.naut-cap-budget-events { display: inline-flex; align-items: baseline; gap: 3px; }
+.naut-cap-row.naut-cap-budget .naut-burn { margin-right: 0; font-size: .88em; }
 .naut-cap-ico { justify-self: center; font-size: .95em; line-height: 1; }
 .naut-cap-ico.naut-burn { margin-right: 0; }
 .naut-cap-val { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
@@ -760,6 +764,7 @@ body:not(.is-focused) .naut-enter .naut-seg.naut-live { animation-play-state: ru
 .naut-prio-raw.is-prio-c { color: var(--naut-prio-c); background: color-mix(in srgb, var(--naut-prio-c) 12%, transparent); }
 .naut-row .naut-prio-badge, .naut-st-row .naut-prio-badge { margin-right: 5px; border-radius: 3px; min-width: 1.38em; height: 1.38em; }
 .naut-row.is-done .naut-prio-badge { opacity: 0.65; }
+.naut-block-id-hidden { display: none !important; }
 
 /* 📏 独立螺旋复盘视图（日 / 周 / 月） */
 .naut-rev-linkbtn { margin-top: 6px; padding: 3px 9px; font-size: var(--naut-font-xs); }

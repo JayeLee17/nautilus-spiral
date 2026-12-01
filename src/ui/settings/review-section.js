@@ -1,0 +1,90 @@
+import * as OB from "obsidian";
+import { t } from "../../i18n/index.js";
+import { getReviewReasons } from "../../core/constants.js";
+import { defaultReviewAiPrompt } from "../../core/review.js";
+
+/**
+ * Render the dedicated "Review & timing" settings tab.
+ */
+export function renderReviewSettings(tab, containerEl) {
+  const s = tab.plugin.settings;
+  const refreshReview = () => {
+    tab.plugin._review = null;
+    tab.plugin.refreshReviewViews?.();
+  };
+
+  containerEl.createEl("h3", { text: t("settings.review_sidebar_timing") });
+  new OB.Setting(containerEl)
+    .setName(t("settings.review_open_full"))
+    .setDesc(t("settings.review_open_full_desc"))
+    .addButton((b) => b
+      .setButtonText(t("settings.review_open_full_btn"))
+      .setCta()
+      .onClick(() => {
+        tab.app?.setting?.close?.();
+        tab.plugin.openReviewView?.({ offset: 0 });
+      }));
+  tab.toggleSetting(containerEl, t("settings.estimate_vs_actual"), t("settings.at_the_bottom_of_the"), "showReview", { defaultOn: true });
+  tab.toggleSetting(containerEl, t("settings.day_review"), t("settings.today_s_review_in_the"), "showDayReview", { defaultOn: true });
+  tab.toggleSetting(containerEl, t("settings.write_actual_time_into_the"), t("settings.when_a_task_you_did"), "clockToNote", { defaultOn: true });
+  {
+    const options = tab.advancedSettings(containerEl, t("settings.estimate_calibration_range"));
+    tab.numberSetting(options, t("settings.review_the_last_n_days"), t("settings.the_plugin_keeps_its_own"), "reviewDays", 7, 365, { after: refreshReview });
+  }
+
+  containerEl.createEl("h3", { text: t("settings.review_full_view") });
+  new OB.Setting(containerEl)
+    .setName(t("settings.review_default_mode"))
+    .setDesc(t("settings.review_default_mode_desc"))
+    .addDropdown((d) => d
+      .addOption("day", t("settings.review_mode_day"))
+      .addOption("week", t("settings.review_mode_week"))
+      .addOption("month", t("settings.review_mode_month"))
+      .setValue(["day", "week", "month"].includes(s.reviewDefaultMode) ? s.reviewDefaultMode : "week")
+      .onChange(async (v) => {
+        s.reviewDefaultMode = v;
+        await tab.plugin.saveData(s);
+        tab.plugin.refresh();
+      }));
+  tab.toggleSetting(containerEl, t("settings.review_show_trend"), t("settings.review_show_trend_desc"), "reviewShowTrend", { defaultOn: true, after: refreshReview });
+  tab.toggleSetting(containerEl, t("settings.review_show_rhythm"), t("settings.review_show_rhythm_desc"), "reviewShowRhythm", { defaultOn: true, after: refreshReview });
+  tab.toggleSetting(containerEl, t("settings.review_show_ai_synergy"), t("settings.review_show_ai_synergy_desc"), "reviewShowAiSynergy", { defaultOn: true, after: refreshReview });
+
+  containerEl.createEl("h3", { text: t("settings.review_reasons_ai") });
+  const builtInReasons = getReviewReasons().map((r) => r.label).join(t("settings.list_sep"));
+  tab.chipListSetting(
+    containerEl,
+    t("settings.review_custom_reasons"),
+    t("settings.review_custom_reasons_desc_tpl", { v0: builtInReasons }),
+    "reviewCustomReasons",
+    {
+      defaultValue: "",
+      placeholder: t("settings.review_custom_reasons_placeholder"),
+      after: refreshReview,
+    },
+  );
+
+  let promptTa = null;
+  const promptSetting = new OB.Setting(containerEl)
+    .setName(t("settings.review_ai_prompt"))
+    .setDesc(t("settings.review_ai_prompt_desc"));
+  promptSetting.addTextArea((ta) => {
+    promptTa = ta;
+    ta.setPlaceholder(defaultReviewAiPrompt());
+    ta.setValue(s.reviewAiPrompt || "");
+    ta.inputEl.rows = 5;
+    ta.inputEl.addClass("naut-jpolicy-ta");
+    ta.onChange(async (v) => {
+      s.reviewAiPrompt = v;
+      await tab.plugin.saveData(s);
+    });
+  });
+  promptSetting.addExtraButton((b) => b
+    .setIcon("rotate-ccw")
+    .setTooltip(t("settings.restore_default"))
+    .onClick(async () => {
+      s.reviewAiPrompt = "";
+      promptTa?.setValue("");
+      await tab.plugin.saveData(s);
+    }));
+}

@@ -231,7 +231,7 @@ export function registerSpiralEmbedsPlugin(plugin) {
           : null;
         const key = JSON.stringify([
           pastDayComputeSig({ dayKey, content, cfg, cal, mirrorSig: sig }),
-          dayRel, dayRel === 0 ? now : null, cfg.parallelDoing, cfg.minChunk, effectiveHideDone, cfg.showUnrecorded !== false, pomoSig,
+          dayRel, dayRel === 0 ? now : null, cfg.parallelDoing, cfg.splitTasks !== false, cfg.minChunk, !!cfg.topLevelBudgetOnly, effectiveHideDone, cfg.showUnrecorded !== false, pomoSig,
         ]);
         if (key === this.key) return;
         const bounds = cfg.dayBounds[dayKey] || {};

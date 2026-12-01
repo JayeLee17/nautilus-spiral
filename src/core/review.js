@@ -1,11 +1,56 @@
 import { t } from "../i18n/index.js";
-import { DEFAULTS, REVIEW_REASON_MAP } from "./constants.js";
+import { DEFAULTS, REVIEW_REASON_MAP, getReviewReasons } from "./constants.js";
 import { aiAgent, aiFor, fmtTok, tokUsed } from "./ai-core.js";
-import { isReviewItem, mainOf, markMain, parseJournal, parseLink, subtree } from "./journal.js";
-import { pathBase } from "./path-utils.js";
+import { isReviewItem, isScheduledTask, mainOf, markMain, parseJournal, parseLink, subtree } from "./journal.js";
+import { pathBase, splitList } from "./path-utils.js";
 import { applyWork, isAutoTask, pastGaps, resolveTaskActualMinutes, resolveTaskWorkSegments, useClockTotal } from "./schedule.js";
 import { cleanLabel, dur, isoWeekFromDayStr, subtract, unionMin, unionSegs, workKey } from "./time.js";
 import { splitLines } from "./tokens.js";
+
+/**
+ * Resolve the list of deviation reasons by combining localized built-in reasons
+ * with any unique custom tags configured in `cfg.reviewCustomReasons`.
+ */
+export function resolveReviewReasons(cfg = DEFAULTS) {
+  const list = getReviewReasons().map((r) => ({ ...r, custom: false }));
+  const seen = new Set();
+  for (const r of list) {
+    seen.add(String(r.id).toLowerCase());
+    seen.add(String(r.label).toLowerCase());
+  }
+  for (const raw of splitList(cfg?.reviewCustomReasons)) {
+    const tok = String(raw || "").trim();
+    const low = tok.toLowerCase();
+    if (!tok || seen.has(low)) continue;
+    seen.add(low);
+    list.push({ id: tok, label: tok, custom: true });
+  }
+  return list;
+}
+
+/**
+ * Resolve a stored reason ID to its localized display label, keeping legacy built-in IDs
+ * and removed custom tags readable across reloads and locale switches.
+ */
+export function resolveReviewReasonLabel(reasonId, cfg = DEFAULTS) {
+  const id = String(reasonId || "").trim();
+  if (!id) return "";
+  if (REVIEW_REASON_MAP[id]) return REVIEW_REASON_MAP[id];
+  const hit = resolveReviewReasons(cfg).find((r) => r.id === id);
+  return hit ? hit.label : id;
+}
+
+/**
+ * Default AI review instruction header used when `cfg.reviewAiPrompt` is blank.
+ */
+export function defaultReviewAiPrompt() {
+  return [
+    t("review.please_review_these_real_time"),
+    t("review.1_identify_which_task_categories"),
+    t("review.2_diagnose_mainline_plan_alignment"),
+    t("review.3_suggest_3_concrete_scheduling"),
+  ].join("\n");
+}
 
 export function extractCats(rawLine) {
   const raw = String(rawLine || "");
@@ -57,7 +102,7 @@ export function correlateDayAgentSessions(items = [], lines = [], aiDay = null, 
     for (const sid of bindings.keys()) if (sid === pref || sid.startsWith(pref)) out.add(sid);
     return [...out];
   };
-  const targets = items.filter((tk) => ((tk.kind === "task" && !tk.container && !isReviewItem(tk)) || tk.kind === "event"));
+  const targets = items.filter((tk) => ((isScheduledTask(tk) && !isReviewItem(tk)) || tk.kind === "event"));
   const explicitSidsByTask = new Map();
   const explicitClaimed = new Set();
   for (const tk of targets) {
@@ -317,6 +362,7 @@ export function buildPeriodReview(daySnapshots = [], cfg = DEFAULTS, opts = {}) 
         continue;
       }
       if (tk.kind !== "task") continue;
+      if (tk.substep) continue;
       if (isReviewItem(tk) && tk.state === "done") {
         const rSegs = tk.actual ? [tk.actual] : (tk.worked || []);
         reviewSegs.push(...rSegs);
@@ -527,8 +573,9 @@ export function buildPeriodReview(daySnapshots = [], cfg = DEFAULTS, opts = {}) 
 
   const reasonCounts = new Map();
   for (const r of rows) {
-    if (!r.reason || !REVIEW_REASON_MAP[r.reason]) continue;
-    const prev = reasonCounts.get(r.reason) || { id: r.reason, label: REVIEW_REASON_MAP[r.reason], count: 0, totalVariance: 0 };
+    const label = resolveReviewReasonLabel(r.reason, cfg);
+    if (!r.reason || !label) continue;
+    const prev = reasonCounts.get(r.reason) || { id: r.reason, label, count: 0, totalVariance: 0 };
     prev.count++;
     prev.totalVariance += r.variance;
     reasonCounts.set(r.reason, prev);
@@ -729,7 +776,7 @@ export function buildPeriodReview(daySnapshots = [], cfg = DEFAULTS, opts = {}) 
   };
 }
 
-export function formatReviewMarkdown(review, _cfg = DEFAULTS) {
+export function formatReviewMarkdown(review, cfg = DEFAULTS) {
   if (!review) return "";
   const e = review.estimate || {}, tb = review.timeBudget || {}, f = review.fulfillment || {}, ha = review.humanAi || {}, fr = review.rhythm?.fragmentation || {}, ai = review.agentInsights || {};
   const modeTitle = review.mode === "day" ? t("review.daily_review") : review.mode === "month" ? t("review.monthly_review") : t("review.weekly_review");
@@ -766,7 +813,7 @@ export function formatReviewMarkdown(review, _cfg = DEFAULTS) {
     }
   }
   if (e.worstOver?.length) {
-    lines.push(`- **${t("review.most_underestimated")}**：` + e.worstOver.slice(0, 3).map((w) => `${w.label}（${dur(w.est)}→${dur(w.actual)}${w.reason ? ` · ${REVIEW_REASON_MAP[w.reason] || w.reason}` : ""}）`).join("；"));
+    lines.push(`- **${t("review.most_underestimated")}**：` + e.worstOver.slice(0, 3).map((w) => `${w.label}（${dur(w.est)}→${dur(w.actual)}${w.reason ? ` · ${resolveReviewReasonLabel(w.reason, cfg)}` : ""}）`).join("；"));
   }
   if (e.worstUnder?.length) {
     lines.push(`- **${t("review.most_overestimated")}**：` + e.worstUnder.slice(0, 3).map((w) => `${w.label}（${dur(w.est)}→${dur(w.actual)}）`).join("；"));
@@ -826,12 +873,6 @@ export function summarizeEstimateRows(rows = [], days = 0) {
 
 export function formatReviewAiPrompt(review, cfg = DEFAULTS) {
   const md = formatReviewMarkdown(review, cfg);
-  return [
-    t("review.please_review_these_real_time"),
-    t("review.1_identify_which_task_categories"),
-    t("review.2_diagnose_mainline_plan_alignment"),
-    t("review.3_suggest_3_concrete_scheduling"),
-    "",
-    md,
-  ].join("\n");
+  const header = String(cfg?.reviewAiPrompt || "").trim() || defaultReviewAiPrompt();
+  return `${header}\n\n${md}`;
 }

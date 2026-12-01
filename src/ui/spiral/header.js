@@ -136,7 +136,7 @@ export function renderSpiralHeader({ root, view, plugin, file, date, dayKey, cfg
   });
   if (OB.setIcon) OB.setIcon(rvBtn, "bar-chart-2");
   else rvBtn.setText("📊");
-  rvBtn.onclick = () => plugin.openReviewView({ mode: "day", offset: view.offset });
+  rvBtn.onclick = () => plugin.openReviewView(view.offset ? { mode: "day", offset: view.offset } : { offset: 0 });
 
   const pb = head.createEl("button", {
     cls: "naut-playback" + (playing ? " is-playing" : ""),

@@ -483,6 +483,18 @@ const { ROOT_DIR } = require("./helpers.cjs");
     assert.deepEqual(born.map((tk) => tk.label), ["新人工任务"]);
     assert.deepEqual(victims.map((tk) => tk.label), ["旧人工任务"]);
 
+    // Active Pomodoro task is protected from both doingLimit overflow and stale auto-pause
+    const pomoProtected = timing.selectDoingOverflowVictims({
+      items: overflowItems,
+      lines: overflowLines,
+      prev: prevMap,
+      work: { "旧人工任务": [[9 * 60, null]], "新人工任务": [[11 * 60, null]] },
+      cfg: { ...cfg, doingLimit: 1 },
+      auto: new Set(),
+      activePomoKey: "旧人工任务",
+    });
+    assert.deepEqual(pomoProtected.victims, [], "active Pomodoro task is protected from doingLimit auto-pause");
+
     const touchState = {};
     const staleText = [
       "- DOING 09:00 久置人工任务",
@@ -499,6 +511,16 @@ const { ROOT_DIR } = require("./helpers.cjs");
       nowMs: 1000,
     });
     assert.deepEqual(sRes0.stale, []);
+    const sResPomo = timing.reconcileStaleDoingTasks({
+      items: staleItems,
+      lines: staleLines,
+      touch: touchState,
+      cfg: { ...cfg, staleHours: 2 },
+      auto: new Set(),
+      activePomoKey: "久置人工任务",
+      nowMs: 1000 + 3 * 3600e3,
+    });
+    assert.deepEqual(sResPomo.stale, [], "active Pomodoro task is protected from stale auto-pause");
     const sRes1 = timing.reconcileStaleDoingTasks({
       items: staleItems,
       lines: staleLines,

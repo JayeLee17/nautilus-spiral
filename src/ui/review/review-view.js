@@ -1,9 +1,9 @@
 import * as OB from "obsidian";
 import { t } from "../../i18n/index.js";
 import { fmtTok } from "../../core/ai-core.js";
-import { REVIEW_REASONS, REVIEW_VIEW_TYPE } from "../../core/constants.js";
+import { REVIEW_VIEW_TYPE } from "../../core/constants.js";
 import { getHooks } from "../../core/hooks.js";
-import { formatReviewAiPrompt, formatReviewMarkdown } from "../../core/review.js";
+import { formatReviewAiPrompt, formatReviewMarkdown, resolveReviewReasonLabel, resolveReviewReasons } from "../../core/review.js";
 import { cleanLabel, dur, fmtDate, pad, signed } from "../../core/time.js";
 import { splitLines } from "../../core/tokens.js";
 import { isVaultFile } from "../../host/obsidian-guards.js";
@@ -16,7 +16,8 @@ export class SpiralReviewView extends OB.ItemView {
   constructor(leaf, plugin) {
     super(leaf);
     this.plugin = plugin;
-    this.mode = "week";
+    const dm = plugin?.settings?.reviewDefaultMode;
+    this.mode = (dm === "day" || dm === "week" || dm === "month") ? dm : "week";
     this.offset = 0;
   }
 
@@ -207,6 +208,10 @@ export class SpiralReviewView extends OB.ItemView {
       fr.pomoInterruptRate > 0.35 ? "is-warn" : "",
     );
 
+    const showTrend = cfg.reviewShowTrend !== false;
+    const showRhythm = cfg.reviewShowRhythm !== false;
+    const showAiSynergy = cfg.reviewShowAiSynergy !== false;
+
     const grid = root.createDiv({ cls: "naut-rev-grid" });
     const card = (title, span2 = false) => {
       const c = grid.createDiv({ cls: "naut-rev-card" + (span2 ? " is-wide" : "") });
@@ -226,7 +231,7 @@ export class SpiralReviewView extends OB.ItemView {
       ...(cfg.trackGames || tb.games > 0 ? [{ key: "games", label: t("review.gaming"), color: "var(--naut-game)" }] : []),
       { key: "unrecorded", label: t("review.unrecorded"), color: "var(--background-modifier-border)" },
     ];
-    const cBudget = card(t("reviewView.time_budget_breakdown"));
+    const cBudget = card(t("reviewView.time_budget_breakdown"), !showTrend);
     const tbSum = tb.spanTotal || 1;
     const svgBar = svgEl("svg", { viewBox: "0 0 600 28", class: "naut-rev-svg-bar" }, cBudget);
     let bx = 0;
@@ -275,105 +280,109 @@ export class SpiralReviewView extends OB.ItemView {
     }
 
     // 3. 8-week trend line
-    const cTrend = card(t("reviewView.8_week_estimate_ratio_trend"));
-    if (data.weeklyTrend.length < 2) {
-      cTrend.createDiv({ cls: "naut-muted", text: t("reviewView.needs_at_least_2_weeks") });
-    } else {
-      const tw = 420, th = 120, padX = 28, padY = 16;
-      const svgT = svgEl("svg", { viewBox: `0 0 ${tw} ${th}`, class: "naut-rev-svg-trend" }, cTrend);
-      const yFor = (ratio) => {
-        const clamped = Math.max(0.3, Math.min(2.4, ratio));
-        return padY + (1 - (clamped - 0.3) / (2.4 - 0.3)) * (th - padY * 2 - 14);
-      };
-      const y1 = yFor(1);
-      svgEl("line", { x1: padX, y1, x2: tw - 12, y2: y1, stroke: "var(--text-faint)", "stroke-dasharray": "4 3", "stroke-width": 1 }, svgT);
-      svgEl("text", { x: 4, y: y1 + 3, fill: "var(--text-faint)", "font-size": 9 }, svgT).textContent = "1.0×";
-      const stepX = (tw - padX - 18) / Math.max(1, data.weeklyTrend.length - 1);
-      const pts = data.weeklyTrend.map((w, idx) => `${(padX + idx * stepX).toFixed(1)},${yFor(w.ratio).toFixed(1)}`).join(" ");
-      svgEl("polyline", { points: pts, fill: "none", stroke: "var(--naut-main)", "stroke-width": 2.2, "stroke-linecap": "round", "stroke-linejoin": "round" }, svgT);
-      data.weeklyTrend.forEach((w, idx) => {
-        const cx = padX + idx * stepX, cy = yFor(w.ratio);
-        const dot = svgEl("circle", {
-          cx,
-          cy,
-          r: 4,
-          fill: "var(--background-primary)",
-          stroke: w.ratio > 1.2 ? "var(--naut-main)" : "var(--naut-task)",
-          "stroke-width": 2,
-        }, svgT);
-        svgEl("title", {}, dot).textContent = t("reviewView.week_trend_tip_tpl", {
-          v0: w.weekLabel,
-          v1: w.ratio.toFixed(2),
-          v2: w.n,
-          v3: dur(w.sumE),
-          v4: dur(w.sumA),
+    if (showTrend) {
+      const cTrend = card(t("reviewView.8_week_estimate_ratio_trend"));
+      if (data.weeklyTrend.length < 2) {
+        cTrend.createDiv({ cls: "naut-muted", text: t("reviewView.needs_at_least_2_weeks") });
+      } else {
+        const tw = 420, th = 120, padX = 28, padY = 16;
+        const svgT = svgEl("svg", { viewBox: `0 0 ${tw} ${th}`, class: "naut-rev-svg-trend" }, cTrend);
+        const yFor = (ratio) => {
+          const clamped = Math.max(0.3, Math.min(2.4, ratio));
+          return padY + (1 - (clamped - 0.3) / (2.4 - 0.3)) * (th - padY * 2 - 14);
+        };
+        const y1 = yFor(1);
+        svgEl("line", { x1: padX, y1, x2: tw - 12, y2: y1, stroke: "var(--text-faint)", "stroke-dasharray": "4 3", "stroke-width": 1 }, svgT);
+        svgEl("text", { x: 4, y: y1 + 3, fill: "var(--text-faint)", "font-size": 9 }, svgT).textContent = "1.0×";
+        const stepX = (tw - padX - 18) / Math.max(1, data.weeklyTrend.length - 1);
+        const pts = data.weeklyTrend.map((w, idx) => `${(padX + idx * stepX).toFixed(1)},${yFor(w.ratio).toFixed(1)}`).join(" ");
+        svgEl("polyline", { points: pts, fill: "none", stroke: "var(--naut-main)", "stroke-width": 2.2, "stroke-linecap": "round", "stroke-linejoin": "round" }, svgT);
+        data.weeklyTrend.forEach((w, idx) => {
+          const cx = padX + idx * stepX, cy = yFor(w.ratio);
+          const dot = svgEl("circle", {
+            cx,
+            cy,
+            r: 4,
+            fill: "var(--background-primary)",
+            stroke: w.ratio > 1.2 ? "var(--naut-main)" : "var(--naut-task)",
+            "stroke-width": 2,
+          }, svgT);
+          svgEl("title", {}, dot).textContent = t("reviewView.week_trend_tip_tpl", {
+            v0: w.weekLabel,
+            v1: w.ratio.toFixed(2),
+            v2: w.n,
+            v3: dur(w.sumE),
+            v4: dur(w.sumA),
+          });
+          svgEl("text", { x: cx, y: th - 2, "text-anchor": "middle", fill: "var(--text-faint)", "font-size": 9 }, svgT).textContent = w.weekLabel.slice(-3);
         });
-        svgEl("text", { x: cx, y: th - 2, "text-anchor": "middle", fill: "var(--text-faint)", "font-size": 9 }, svgT).textContent = w.weekLabel.slice(-3);
-      });
+      }
     }
 
     // 4. 24h rhythm & fragmentation
-    const cRhythm = card(t("reviewView.24h_rhythm_fragmentation"), true);
-    const maxWorkH = Math.max(15, ...data.rhythm.hourly.map((h) => h.workMin));
-    const maxAiH = Math.max(15, ...data.rhythm.hourly.map((h) => h.aiMin || 0));
-    const maxGapH = Math.max(15, ...data.rhythm.hourly.map((h) => h.unrecordedMin));
-    const strip = cRhythm.createDiv({ cls: "naut-rev-heat" });
-    for (const h of data.rhythm.hourly) {
-      const concNote = h.aiConcurrentMin > 0
-        ? t("reviewView.concurrent_peak_tpl", { v0: dur(h.aiConcurrentMin), v1: h.maxConcurrent })
-        : "";
-      const cell = strip.createDiv({
-        cls: "naut-rev-hcell",
-        attr: {
-          title: `${pad(h.hour)}:00 · ${t("reviewView.focus")} ${dur(h.workMin)}（${t("reviewView.main")} ${dur(h.mainMin)}） · AI ${dur(h.aiMin)}${concNote} · ${t("reviewView.gap")} ${dur(h.unrecordedMin)}`,
-        },
-      });
-      const topFill = cell.createDiv({ cls: "naut-rev-hwork" });
-      topFill.style.opacity = h.workMin > 0 ? String((0.18 + 0.82 * (h.workMin / maxWorkH)).toFixed(2)) : "0.04";
-      const aiFill = cell.createDiv({ cls: "naut-rev-hai" + (h.aiConcurrentMin > 0 ? " is-conc" : "") });
-      aiFill.style.opacity = (h.aiMin || 0) > 0 ? String((0.18 + 0.82 * (h.aiMin / maxAiH)).toFixed(2)) : "0.04";
-      const gapFill = cell.createDiv({ cls: "naut-rev-hgap" });
-      gapFill.style.opacity = h.unrecordedMin > 0 ? String((0.16 + 0.7 * (h.unrecordedMin / maxGapH)).toFixed(2)) : "0.04";
-      cell.createDiv({ cls: "naut-rev-hlbl", text: pad(h.hour) });
-    }
-    const peakStr = data.rhythm.peakHours.map((h) => `${pad(h.hour)}:00 (${dur(h.workMin)})`).join(" · ") || "—";
-    const gapStr = data.rhythm.gapHours.map((h) => `${pad(h.hour)}:00 (${dur(h.unrecordedMin)})`).join(" · ") || "—";
-    cRhythm.createDiv({ cls: "naut-rev-meta-row", text: t("reviewView.peak_hours_unrecorded_peaks_tpl", { v0: peakStr, v1: gapStr }) });
-    cRhythm.createDiv({
-      cls: "naut-rev-meta-row",
-      text: t("reviewView.avg_block_segs_task_pomodoro_tpl", {
-        v0: dur(fr.avgSegMin),
-        v1: fr.avgSegsPerTask.toFixed(1),
-        v2: fr.pomoDoneCount,
-        v3: fr.pomoInterruptedCount,
-        v4: Math.round(fr.pomoInterruptRate * 100),
-        v5: fr.avgEventsPerDay.toFixed(1),
-        v6: dur(fr.avgFreeBlockMin),
-      }),
-    });
-    const conc = data.agentInsights?.concurrency;
-    if (conc && ((conc.concurrentMin || 0) > 0 || (conc.coActiveMin || 0) > 0 || (conc.bgAiMin || 0) > 0)) {
-      const parCompare = conc.highParallelDays?.avgSegMin > 0 && conc.lowParallelDays?.avgSegMin > 0
-        ? t("reviewView.high_parallel_avg_block_vs_tpl", {
-          v0: dur(conc.highParallelDays.avgSegMin),
-          v1: dur(conc.lowParallelDays.avgSegMin),
-        })
-        : "";
+    if (showRhythm) {
+      const cRhythm = card(t("reviewView.24h_rhythm_fragmentation"), true);
+      const maxWorkH = Math.max(15, ...data.rhythm.hourly.map((h) => h.workMin));
+      const maxAiH = Math.max(15, ...data.rhythm.hourly.map((h) => h.aiMin || 0));
+      const maxGapH = Math.max(15, ...data.rhythm.hourly.map((h) => h.unrecordedMin));
+      const strip = cRhythm.createDiv({ cls: "naut-rev-heat" });
+      for (const h of data.rhythm.hourly) {
+        const concNote = h.aiConcurrentMin > 0
+          ? t("reviewView.concurrent_peak_tpl", { v0: dur(h.aiConcurrentMin), v1: h.maxConcurrent })
+          : "";
+        const cell = strip.createDiv({
+          cls: "naut-rev-hcell",
+          attr: {
+            title: `${pad(h.hour)}:00 · ${t("reviewView.focus")} ${dur(h.workMin)}（${t("reviewView.main")} ${dur(h.mainMin)}） · AI ${dur(h.aiMin)}${concNote} · ${t("reviewView.gap")} ${dur(h.unrecordedMin)}`,
+          },
+        });
+        const topFill = cell.createDiv({ cls: "naut-rev-hwork" });
+        topFill.style.opacity = h.workMin > 0 ? String((0.18 + 0.82 * (h.workMin / maxWorkH)).toFixed(2)) : "0.04";
+        const aiFill = cell.createDiv({ cls: "naut-rev-hai" + (h.aiConcurrentMin > 0 ? " is-conc" : "") });
+        aiFill.style.opacity = (h.aiMin || 0) > 0 ? String((0.18 + 0.82 * (h.aiMin / maxAiH)).toFixed(2)) : "0.04";
+        const gapFill = cell.createDiv({ cls: "naut-rev-hgap" });
+        gapFill.style.opacity = h.unrecordedMin > 0 ? String((0.16 + 0.7 * (h.unrecordedMin / maxGapH)).toFixed(2)) : "0.04";
+        cell.createDiv({ cls: "naut-rev-hlbl", text: pad(h.hour) });
+      }
+      const peakStr = data.rhythm.peakHours.map((h) => `${pad(h.hour)}:00 (${dur(h.workMin)})`).join(" · ") || "—";
+      const gapStr = data.rhythm.gapHours.map((h) => `${pad(h.hour)}:00 (${dur(h.unrecordedMin)})`).join(" · ") || "—";
+      cRhythm.createDiv({ cls: "naut-rev-meta-row", text: t("reviewView.peak_hours_unrecorded_peaks_tpl", { v0: peakStr, v1: gapStr }) });
       cRhythm.createDiv({
         cls: "naut-rev-meta-row",
-        text: t("reviewView.co_active_background_ai_concurrent_tpl", {
-          v0: dur(conc.coActiveMin || 0),
-          v1: dur(conc.bgAiMin || 0),
-          v2: dur(conc.concurrentMin || 0),
-          v3: conc.maxConcurrent || 0,
-          v4: parCompare,
+        text: t("reviewView.avg_block_segs_task_pomodoro_tpl", {
+          v0: dur(fr.avgSegMin),
+          v1: fr.avgSegsPerTask.toFixed(1),
+          v2: fr.pomoDoneCount,
+          v3: fr.pomoInterruptedCount,
+          v4: Math.round(fr.pomoInterruptRate * 100),
+          v5: fr.avgEventsPerDay.toFixed(1),
+          v6: dur(fr.avgFreeBlockMin),
         }),
       });
+      const conc = data.agentInsights?.concurrency;
+      if (conc && ((conc.concurrentMin || 0) > 0 || (conc.coActiveMin || 0) > 0 || (conc.bgAiMin || 0) > 0)) {
+        const parCompare = conc.highParallelDays?.avgSegMin > 0 && conc.lowParallelDays?.avgSegMin > 0
+          ? t("reviewView.high_parallel_avg_block_vs_tpl", {
+            v0: dur(conc.highParallelDays.avgSegMin),
+            v1: dur(conc.lowParallelDays.avgSegMin),
+          })
+          : "";
+        cRhythm.createDiv({
+          cls: "naut-rev-meta-row",
+          text: t("reviewView.co_active_background_ai_concurrent_tpl", {
+            v0: dur(conc.coActiveMin || 0),
+            v1: dur(conc.bgAiMin || 0),
+            v2: dur(conc.concurrentMin || 0),
+            v3: conc.maxConcurrent || 0,
+            v4: parCompare,
+          }),
+        });
+      }
     }
 
     // 4.5 Agent Deck synergy diagnostics
     const aiIns = data.agentInsights;
-    if (aiIns?.hasData) {
+    if (showAiSynergy && aiIns?.hasData) {
       const cAi = card(t("reviewView.agent_deck_synergy_alignment_efficiency"), true);
       const aiGrid = cAi.createDiv({ cls: "naut-rev-ai-grid" });
 
@@ -532,6 +541,7 @@ export class SpiralReviewView extends OB.ItemView {
     }
 
     // 6. Over & under-estimates + reason tagging
+    const baseReasons = resolveReviewReasons(cfg);
     const cDev = card(t("reviewView.over_under_estimates_reason_tagging"));
     const renderDevList = (title, itemsList) => {
       cDev.createDiv({ cls: "naut-rev-subh", text: title });
@@ -558,9 +568,13 @@ export class SpiralReviewView extends OB.ItemView {
             ].filter(Boolean).join(" · ")}`,
           });
         }
+        const activeId = cfg.reviewReasons?.[r.reasonKey];
+        const rowReasons = activeId && !baseReasons.some((rs) => rs.id === activeId)
+          ? [...baseReasons, { id: activeId, label: resolveReviewReasonLabel(activeId, cfg) }]
+          : baseReasons;
         const pills = box.createDiv({ cls: "naut-rev-pills" });
-        for (const rs of REVIEW_REASONS) {
-          const active = cfg.reviewReasons?.[r.reasonKey] === rs.id;
+        for (const rs of rowReasons) {
+          const active = activeId === rs.id;
           const p = pills.createEl("button", { cls: "naut-rev-pill" + (active ? " is-on" : ""), text: rs.label });
           p.onclick = () => {
             cfg.reviewReasons ||= {};

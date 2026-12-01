@@ -59,6 +59,7 @@ export function addDaysYmd(ymd, deltaDays) {
 
 export function isoWeekFromDayStr(raw, cfgFormat = "YYYY_MM_DD") {
   const s = String(raw || "").trim();
+  /** @type {string[] | null} */
   let m = /^(\d{4})[-_/.](\d{1,2})[-_/.](\d{1,2})$/.exec(s);
   if (!m) {
     const clean = /^(\d{4})(\d{2})(\d{2})$/.exec(s);
@@ -77,7 +78,7 @@ export function isoWeekFromDayStr(raw, cfgFormat = "YYYY_MM_DD") {
   const dayNum = dt.getUTCDay() || 7;
   dt.setUTCDate(dt.getUTCDate() + 4 - dayNum);
   const yearStart = new Date(Date.UTC(dt.getUTCFullYear(), 0, 1));
-  const weekNo = Math.ceil((((dt - yearStart) / 86400000) + 1) / 7);
+  const weekNo = Math.ceil((((dt.getTime() - yearStart.getTime()) / 86400000) + 1) / 7);
   return `${dt.getUTCFullYear()}-W${pad(weekNo)}`;
 }
 

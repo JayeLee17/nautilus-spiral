@@ -97,10 +97,13 @@ const {
     '- [ ] a 复选框主线',
     '- TODO [#a] 小写方括号主线',
     '- TODO4AI a 交给AI主线',
+    '- TODO a 第四条主线',
     '- TODO [#B] 非主线',
   ].join('\n'));
-  assert.equal(main.blocks.length, 3);
-  assert.deepEqual(Array.from(main.tasks, (t) => t.label), ['复选框主线', '小写方括号主线', '交给AI主线']);
+  assert.equal(main.blocks.length, 4);
+  assert.equal(main.over.length, 0);
+  assert.equal(main.total, 4);
+  assert.deepEqual(Array.from(main.tasks, (t) => t.label), ['复选框主线', '小写方括号主线', '交给AI主线', '第四条主线']);
 
   assert.equal(taskPriority('- [ ] a 写稿'), 'A');
   assert.equal(taskPriority('- DOING 14:05 b 写稿'), 'B');

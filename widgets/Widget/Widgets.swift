@@ -16,7 +16,9 @@ struct Provider: TimelineProvider {
     // 内容变了插件会叫 App 刷新，这里不轮询。显示里跟时刻有关的只有中午（主线算不算过期）和半夜（甘特图的「今天」挪一格）：
     // 各排一条同样数据的，过了半夜再读一次文件
     func getTimeline(in context: Context, completion: @escaping (Timeline<Entry>) -> Void) {
+        WidgetData.syncActiveWidgets()
         let now = Date.now, cal = Calendar.current, data = WidgetData.load()
+        if data == nil { WidgetData.requestRefreshIfMissingData() }
         let noon = cal.date(bySettingHour: 12, minute: 0, second: 30, of: now)!
         let midnight = cal.date(byAdding: .second, value: 30, to: cal.date(byAdding: .day, value: 1, to: cal.startOfDay(for: now))!)!
         let dates = [now] + (noon > now ? [noon] : []) + [midnight]

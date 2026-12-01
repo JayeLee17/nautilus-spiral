@@ -41,6 +41,8 @@ function walkJsFiles(dir) {
     pomodoro,
     updateCheck,
     pathUtils,
+    timingRules,
+    cacheSig,
   ] = await Promise.all([
     import(pathToFileURL(path.join(ROOT_DIR, "src/i18n/index.js")).href),
     import(pathToFileURL(path.join(ROOT_DIR, "src/core/constants.js")).href),
@@ -53,6 +55,8 @@ function walkJsFiles(dir) {
     import(pathToFileURL(path.join(ROOT_DIR, "src/core/pomodoro.js")).href),
     import(pathToFileURL(path.join(ROOT_DIR, "src/core/update-check.js")).href),
     import(pathToFileURL(path.join(ROOT_DIR, "src/core/path-utils.js")).href),
+    import(pathToFileURL(path.join(ROOT_DIR, "src/core/timing-rules.js")).href),
+    import(pathToFileURL(path.join(ROOT_DIR, "src/core/cache-sig.js")).href),
   ]);
 
   setLocale("zh");
@@ -312,6 +316,325 @@ function walkJsFiles(dir) {
     assert.equal(fmtDate({ format: (f) => `M:${f}` }, "YYYY_MM_DD"), "M:YYYY_MM_DD");
   } finally {
     delete Date.prototype.format;
+  }
+
+  // Hidden widget block ID ranges, cursor/typing/Enter redirection, and core label stripping
+  const {
+    isWidgetBlockId,
+    widgetBlockIdRanges,
+    redirectHiddenWidgetIdTransaction,
+  } = await import(pathToFileURL(path.join(ROOT_DIR, "src/core/tokens.js")).href);
+  assert.equal(isWidgetBlockId("nw-t4mquj"), true);
+  assert.equal(isWidgetBlockId("NW-Ab12"), true);
+  assert.equal(isWidgetBlockId("ad-abc123"), false);
+  assert.equal(isWidgetBlockId("my-note"), false);
+
+  const widgetDoc = [
+    "- TODO [#A] 测试 ^nw-t4mquj",
+    "- TODO 用户自定义 ^my-block",
+    "```markdown",
+    "- TODO 代码示例 ^nw-ignore",
+    "```",
+    "- DOING 写文档 ^nw-9k2p1a\r",
+  ].join("\n");
+  const wRanges = widgetBlockIdRanges(widgetDoc);
+  assert.equal(wRanges.length, 2, "only non-fenced trailing ^nw-* IDs are matched");
+  assert.equal(widgetDoc.slice(wRanges[0].from, wRanges[0].to), " ^nw-t4mquj");
+  assert.equal(widgetDoc.slice(wRanges[1].from, wRanges[1].to), " ^nw-9k2p1a");
+  assert.equal(widgetDoc[wRanges[1].to], "\r", "CRLF ending stays intact outside range");
+
+  const lineText = "- TODO [#A] 测试 ^nw-t4mquj\n";
+  const r0 = widgetBlockIdRanges(lineText)[0];
+  assert.deepEqual(
+    redirectHiddenWidgetIdTransaction(lineText, { change: { from: r0.from + 3, to: r0.from + 3, insert: "x" } }),
+    { change: { from: r0.from, to: r0.from, insert: "x" }, head: r0.from + 1 },
+  );
+  assert.deepEqual(
+    redirectHiddenWidgetIdTransaction(lineText, { change: { from: r0.from, to: r0.from, insert: "\n- " } }),
+    { change: { from: r0.to, to: r0.to, insert: "\n- " }, head: r0.to + 3 },
+  );
+  assert.deepEqual(
+    redirectHiddenWidgetIdTransaction(lineText, { prevHead: r0.from + 2, nextHead: r0.from + 4, selectionEmpty: true }),
+    { head: r0.from },
+  );
+  assert.deepEqual(
+    redirectHiddenWidgetIdTransaction(lineText, { prevHead: r0.from, nextHead: r0.to, selectionEmpty: true }),
+    { head: r0.to + 1 },
+  );
+
+  const ganttRows = journal.ganttOf([
+    "# 工作 ^nw-h1a2b3",
+    "- TODO 核心任务 📅 2026-12-05 ^nw-a1b2c3",
+  ].join("\n"));
+  assert.equal(ganttRows[0].group, "工作");
+  assert.equal(ganttRows[0].label, "核心任务");
+  const goalHit = journal.goalUnder([
+    "- TODO [#A] 主线 ^nw-a1b2c3",
+    "  - 🎯 目标：跑通全流程 ^nw-g1h2j3",
+  ], 0);
+  assert.equal(goalHit.text, "跑通全流程");
+
+  // Substep absorption, derived progress, exceptions, topLevelBudgetOnly, and 6-site exemption
+  {
+    const subMd = [
+      "- TODO 写周报 1h",
+      "  - [x] 拉数据",
+      "  - [ ] 写总结",
+    ].join("\n");
+    const subItems = journal.parseJournal(subMd, cfg);
+    assert.equal(subItems[0].substeps.done, 1);
+    assert.equal(subItems[0].substeps.total, 2);
+    assert.equal(subItems[0].derivedProgress, 0.5);
+    assert.equal(subItems[0].progress, 0.5);
+    assert.equal(subItems[1].substep, true);
+    assert.equal(subItems[1].substepOf, 0);
+    assert.equal(subItems[2].substep, true);
+    assert.equal(journal.isScheduledTask(subItems[0]), true);
+    assert.equal(journal.isScheduledTask(subItems[1]), false);
+    assert.equal(journal.isCountedDoneTask(subItems[1]), false);
+
+    const subPlan = schedule.schedule(subItems, cfg, 9 * 60, 0, {});
+    assert.deepEqual(subPlan.queue.map((t) => t.label), ["写周报"]);
+    assert.equal(subPlan.demand, 30, "no double-counting of absorbed substeps");
+    assert.ok(schedule.formatTaskTip(subItems[0]).includes("1/2"), "tooltip includes substep progress count");
+
+    // 100% checked substeps clamp derived progress <= 0.95 and remaining >= min(5, dur)
+    const allCheckedItems = journal.parseJournal([
+      "- TODO 写周报 1h",
+      "  - [x] 拉数据",
+      "  - [x] 写总结",
+    ].join("\n"), cfg);
+    assert.equal(allCheckedItems[0].derivedProgress, 1);
+    assert.equal(allCheckedItems[0].progress, 0.95);
+    const allCheckedPlan = schedule.schedule(allCheckedItems, cfg, 9 * 60, 0, {});
+    assert.equal(allCheckedPlan.queue.length, 1);
+    assert.ok(allCheckedPlan.queue[0].remaining >= 5, "open parent with all substeps checked never evaporates");
+
+    // Explicit inline progress overrides derived progress
+    const explicitProgItems = journal.parseJournal([
+      "- TODO 写周报 1h 40%",
+      "  - [x] 拉数据",
+      "  - [ ] 写总结",
+    ].join("\n"), cfg);
+    assert.equal(explicitProgItems[0].progress, 0.4);
+    assert.equal(explicitProgItems[0].derivedProgress, undefined);
+
+    // Budgeted parent turned DOING: inherited DOING must not break substep absorption or done count
+    const doingParentItems = journal.parseJournal([
+      "- DOING 09:00 写周报 1h",
+      "  - [x] 拉数据",
+      "  - [ ] 写总结",
+      "  - DOING 独立子任务 20m",
+    ].join("\n"), cfg);
+    assert.equal(doingParentItems[0].substeps.done, 1);
+    assert.equal(doingParentItems[0].substeps.total, 2);
+    assert.equal(doingParentItems[0].progress, 0.5);
+    assert.equal(doingParentItems[1].substep, true);
+    assert.equal(doingParentItems[2].substep, true);
+    assert.equal(doingParentItems[3].substep, undefined, "own explicit DOING child stays independent");
+    const doingParentPlan = schedule.schedule(doingParentItems, cfg, 9 * 60 + 15, 0, {});
+    assert.deepEqual(doingParentPlan.queue.map((t) => t.label), ["写周报", "独立子任务"]);
+
+    // Budgeted parent turned DONE: untimed substeps remain substep=true and do not leak into done/review/15m arcs
+    const doneParentMd = [
+      "- DONE 09:00-10:00 写周报 1h",
+      "  - [x] 拉数据",
+      "  - [x] 写总结",
+    ].join("\n");
+    const doneParentItems = journal.parseJournal(doneParentMd, cfg);
+    assert.equal(doneParentItems[0].substeps.done, 2);
+    assert.equal(doneParentItems[1].substep, true);
+    assert.equal(doneParentItems[2].substep, true);
+    assert.equal(journal.isCountedDoneTask(doneParentItems[0]), true);
+    assert.equal(journal.isCountedDoneTask(doneParentItems[1]), false);
+    const doneParentObs = timingRules.reconcileObservedTiming({
+      content: doneParentMd,
+      cfg,
+      prev: new Map(),
+      workLog: {},
+      doneTimes: {},
+      dayKey: "2026-11-30",
+      isToday: true,
+      record: true,
+      now: 10 * 60,
+    });
+    assert.equal(doneParentObs.cur.has("拉数据"), false, "checked substep skipped by reconcileObservedTiming");
+    schedule.applyWork(doneParentItems, cfg, "2026-11-30", 10 * 60, 0, {});
+    assert.equal(doneParentItems[1].worked, undefined, "checked substep skipped by applyWork");
+    timingRules.settleDoneTasks(doneParentItems, {});
+    assert.equal(doneParentItems[1].segments, undefined, "checked substep does not get fabricated 15m segment");
+    const doneSpans = spiralMath.spiralTaskSpans(doneParentItems, schedule.schedule(doneParentItems, cfg, 10 * 60, 0, {}), []);
+    assert.deepEqual(doneSpans, [[9 * 60, 10 * 60]]);
+    const dayRev = schedule.dayReview(doneParentItems, cfg);
+    assert.equal(dayRev.summary.totalCount, 1);
+    assert.equal(dayRev.summary.completedCount, 1);
+    const periodRev = review.buildPeriodReview([{ dayKey: "2026-11-30", content: doneParentMd }], cfg);
+    assert.equal(periodRev.fulfillment.plannedTotal, 1);
+    assert.equal(periodRev.fulfillment.plannedDone, 1);
+    assert.equal(periodRev.estimate.n, 1);
+
+    // Exceptions NOT absorbed in default mode
+    const excItems = journal.parseJournal([
+      "- TODO 主任务 2h",
+      "  - DONE 10:00-10:20 实做子项",
+      "  - TODO 独立计时子项 30m",
+      "  - TODO [#A] 主线子项",
+      "  - TODO 🤖 AI 子项",
+      "  - TODO 钟表子项",
+      "    - ⏱ 10:30–10:40",
+      "  - [ ] 普通子项",
+    ].join("\n"), cfg);
+    assert.equal(excItems.find((x) => x.label === "实做子项").substep, undefined);
+    assert.equal(excItems.find((x) => x.label === "独立计时子项").substep, undefined);
+    assert.equal(excItems.find((x) => x.label === "主线子项").substep, undefined);
+    assert.equal(excItems.find((x) => x.label === "🤖 AI 子项").substep, undefined);
+    assert.equal(excItems.find((x) => x.label === "钟表子项").substep, undefined);
+    assert.equal(excItems.find((x) => x.label === "普通子项").substep, true);
+
+    // topLevelBudgetOnly=true absorbs timed & untimed indented manual children, keeps top-level non-container
+    const topCfg = { ...cfg, topLevelBudgetOnly: true };
+    const topItems = journal.parseJournal([
+      "- TODO 顶层大块",
+      "  - TODO 有预算子块 30m",
+      "  - DONE 10:00-10:15 实做子块",
+      "  - TODO 🤖 AI 子块",
+      "  - [x] 普通勾选",
+    ].join("\n"), topCfg);
+    assert.equal(topItems[0].container, undefined, "top-level parent is never downgraded to container");
+    assert.equal(topItems.find((x) => x.label === "有预算子块").substep, true);
+    assert.equal(topItems.find((x) => x.label === "实做子块").substep, undefined);
+    assert.equal(topItems.find((x) => x.label === "🤖 AI 子块").substep, undefined);
+    assert.equal(topItems.find((x) => x.label === "普通勾选").substep, true);
+    assert.deepEqual(topItems[0].substeps, { done: 1, total: 2 });
+  }
+
+  // Whole-task scheduling (splitTasks=false) + DOING split exception + fragmented status
+  {
+    const splitCfg = { ...cfg, dayStart: 9, dayEnd: 13, splitTasks: false, minChunk: 10 };
+    const md = [
+      "- 10:00-11:00 固定会议",
+      "- TODO 长任务 90m",
+      "- TODO 短任务 30m",
+    ].join("\n");
+    const items = journal.parseJournal(md, splitCfg);
+    const plan = schedule.schedule(items, splitCfg, 9 * 60, 0, {});
+    const longTk = plan.queue.find((t) => t.label === "长任务");
+    const shortTk = plan.queue.find((t) => t.label === "短任务");
+    assert.deepEqual(longTk.segments, [[11 * 60, 12 * 60 + 30]], "whole long TODO skips 60m gap before event");
+    assert.deepEqual(shortTk.segments, [[9 * 60, 9 * 60 + 30]], "short TODO backfills earlier 60m gap");
+
+    // DOING task still starts immediately at now and splits across event
+    const doingItems = journal.parseJournal([
+      "- 10:00-11:00 固定会议",
+      "- DOING 09:00 进行中长任务 90m",
+    ].join("\n"), splitCfg);
+    const doingPlan = schedule.schedule(doingItems, splitCfg, 9 * 60, 0, {});
+    assert.deepEqual(doingPlan.queue[0].segments, [[9 * 60, 10 * 60], [11 * 60, 11 * 60 + 30]]);
+
+    // Unplaceable whole task yields fragmented status
+    const fragCfg = { ...cfg, dayStart: 9, dayEnd: 12, splitTasks: false };
+    const fragItems = journal.parseJournal([
+      "- 10:00-11:00 固定会议",
+      "- TODO 超大整块任务 90m",
+    ].join("\n"), fragCfg);
+    const fragPlan = schedule.schedule(fragItems, fragCfg, 9 * 60, 0, {});
+    const fragCap = schedule.capacity(fragItems, fragPlan, fragCfg, 9 * 60, 0, {});
+    assert.equal(fragCap.status.key, "fragmented");
+    assert.equal(fragCap.unplaced, 90);
+  }
+
+  // Stateless EXPERIENCE_PRESETS, matchExperiencePreset, and pastDayComputeSig invalidation
+  {
+    const lightCfg = { ...constants.DEFAULTS, ...constants.EXPERIENCE_PRESETS.find((p) => p.id === "lightweight").values };
+    const fullCfg = { ...constants.DEFAULTS, ...constants.EXPERIENCE_PRESETS.find((p) => p.id === "full").values };
+    assert.equal(constants.matchExperiencePreset(lightCfg)?.id, "lightweight");
+    assert.equal(constants.matchExperiencePreset(fullCfg)?.id, "full");
+    assert.equal(constants.matchExperiencePreset({ ...lightCfg, showPomodoro: true }), null);
+
+    const sigBase = cacheSig.pastDayComputeSig({ dayKey: "2026-11-30", content: "a", cfg, cal: null, mirrorSig: "" });
+    assert.notEqual(sigBase, cacheSig.pastDayComputeSig({ dayKey: "2026-11-30", content: "a", cfg: { ...cfg, splitTasks: false }, cal: null, mirrorSig: "" }));
+    assert.notEqual(sigBase, cacheSig.pastDayComputeSig({ dayKey: "2026-11-30", content: "a", cfg: { ...cfg, topLevelBudgetOnly: true }, cal: null, mirrorSig: "" }));
+  }
+
+  // Indented plain context notes and Agent Deck turn/summary lines are never misparsed as fixed events
+  {
+    const md = [
+      "- 10:00-11:00 顶层评审",
+      "  - 上次 09:00-09:30 的会议纪要",
+      "- 今日日程",
+      "  - 14:00-15:00 分组下的固定事件",
+      "- TODO 准备发布会 1h",
+      "  - 第6轮：预计 17:04–17:05 自动触发 <!-- ad-turn:20hyq0lfym:6 -->",
+      "  - 摘要：17:10-17:20 完成 <!-- ad-summary:abc123:1 -->",
+      "  - 待汇总 17:30-17:40 <!-- ad-summary-pending:abc123:2 -->",
+      "  - 一级备注 15:00-15:30 讨论方案",
+      "    - 二级备注 15:30-16:00 补充细节",
+      "  - DONE 10:00-10:30 子任务",
+      "  - TODO 16:00-16:30 彩排",
+    ].join("\n");
+    const parsed = journal.parseJournal(md, cfg);
+    const events = parsed.filter((i) => i.kind === "event").map((i) => i.label);
+    assert.deepEqual(events, ["顶层评审", "分组下的固定事件", "彩排"]);
+    const doneSub = parsed.find((i) => i.label === "子任务");
+    assert.equal(doneSub.kind, "task");
+    assert.deepEqual(doneSub.actual, [10 * 60, 10 * 60 + 30]);
+    assert.equal(parsed.some((i) => i.label.includes("ad-turn") || i.label.includes("第6轮") || i.label.includes("摘要") || i.label.includes("待汇总")), false);
+  }
+
+  // Review customization: custom deviation reason resolution, historical label fallback, AI prompt & debug sanitization
+  {
+    const revCfg = {
+      ...cfg,
+      reviewCustomReasons: "需求变更, 环境问题, scope, 需求变更",
+      reviewAiPrompt: "请用一句话总结本周失控点：",
+    };
+    const reasons = review.resolveReviewReasons(revCfg);
+    assert.equal(reasons.length, 8, "appends unique custom reasons after the 6 built-ins without duplicating 'scope'");
+    assert.equal(reasons[6].id, "需求变更");
+    assert.equal(reasons[6].custom, true);
+    assert.equal(review.resolveReviewReasonLabel("scope", revCfg), constants.REVIEW_REASON_MAP.scope);
+    assert.equal(review.resolveReviewReasonLabel("需求变更", revCfg), "需求变更");
+    assert.equal(review.resolveReviewReasonLabel("已移除旧标签", { ...cfg, reviewCustomReasons: "" }), "已移除旧标签", "removed custom tag still displays cleanly");
+
+    const daySnap = {
+      dayKey: "2026_11_28",
+      dateStr: "2026-11-28",
+      path: "日记/2026_11_28.md",
+      content: "- DONE 09:00-10:30 实现模块 30m\n",
+      bounds: { start: 8 * 60, end: 24 * 60 },
+      aiDay: null,
+      gameSegs: [],
+      pomoDone: [],
+      pomoInterrupted: [],
+    };
+    const period = review.buildPeriodReview([daySnap], revCfg, {
+      mode: "week",
+      label: "2026-W48",
+      reasons: { "2026_11_28|实现模块": "需求变更" },
+    });
+    assert.equal(period.reasons.totalTagged, 1);
+    assert.deepEqual(period.reasons.items.map((x) => [x.id, x.label, x.count]), [["需求变更", "需求变更", 1]]);
+    const md = review.formatReviewMarkdown(period, revCfg);
+    assert.ok(md.includes("需求变更"));
+    const customPrompt = review.formatReviewAiPrompt(period, revCfg);
+    assert.ok(customPrompt.startsWith("请用一句话总结本周失控点：\n\n## 📏"));
+    const defaultPrompt = review.formatReviewAiPrompt(period, { ...revCfg, reviewAiPrompt: "   " });
+    assert.ok(defaultPrompt.startsWith(review.defaultReviewAiPrompt()));
+
+    const dbg = updateCheck.buildSanitizedDebugInfo({
+      version: "2.7.5",
+      config: {
+        ...revCfg,
+        reviewDefaultMode: "month",
+        reviewShowTrend: false,
+        reviewShowRhythm: true,
+        reviewShowAiSynergy: false,
+      },
+    });
+    assert.equal(dbg.config.reviewDefaultMode, "month");
+    assert.equal(dbg.config.reviewShowTrend, false);
+    assert.equal("reviewCustomReasons" in dbg.config, false);
+    assert.equal("reviewAiPrompt" in dbg.config, false);
   }
 
   console.log("PASS unit-core: pure core isolation, buildSpiralScene ViewModel, label policy/scale, pomodoro, journal, CRLF, update-check, chip-list, and review passed");

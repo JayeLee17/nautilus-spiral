@@ -324,7 +324,7 @@ export class SpiralView extends OB.ItemView {
     const autoKeys = this.plugin.autoKeys(dayKey);
 
     const capSlot = root.createDiv();
-    const pomoSlot = dayRel === 0 ? root.createDiv() : null;
+    const pomoSlot = dayRel === 0 && (cfg.showPomodoro !== false || Boolean(cfg.pomodoro?.active)) ? root.createDiv() : null;
     const svgHost = cfg.spiralCollapsed
       ? null
       : prepareSvgHost({ root, showLabels: !playing && wideLabels });
@@ -470,6 +470,7 @@ export class SpiralView extends OB.ItemView {
           capRefs.planStatusEl.textContent = `${curC.status.label} ${dur(curC.status.value)}`;
           capRefs.planLeftEl.className = `naut-left is-${curC.tone}`;
           capRefs.planLeftEl.textContent = t("spiral.free_tpl", { v0: curC.left });
+          capRefs.updateBudget?.(curC);
           if (svgCtl?.centerEl) svgCtl.centerEl.textContent = clock(curMin);
           if (svgCtl?.centerSubEl && dayRel === 0 && !(scene.reviewTrack.items?.length)) {
             const k = curC.status.key;

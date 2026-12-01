@@ -323,4 +323,114 @@ const { DEFAULTS } = C;
     assert.ok(outSolo.includes('Agent 会话'), '独立用户 StatusModal 仍保留「Agent 会话」按钮');
   }
   console.log('PASS 6. 顶部协作行移除、Agent Deck 重叠 UI 收起及独立回退验证通过');
+
+  // 7. 复盘默认周期与 SpiralReviewView 模块显隐 / 自定义归因标签验证
+  {
+    const prevDoc = ctx.document;
+    ctx.document = { createElementNS: (_ns, tag) => makeMockEl(tag), createElement: (tag) => makeMockEl(tag) };
+    try {
+      const revDaySnap = {
+        dayKey: '2026_11_27', dateStr: '2026-11-27', path: '日记/2026_11_27.md',
+        content: '- DONE 09:00-10:30 偏慢任务 30m\n',
+        bounds: { start: 8 * 60, end: 24 * 60 },
+        aiDay: null, gameSegs: [], pomoDone: [], pomoInterrupted: [],
+      };
+      const sampleReview = C.buildPeriodReview([revDaySnap], { ...DEFAULTS, reviewCustomReasons: '外部阻塞' }, {
+        mode: 'week',
+        label: '2026-W48',
+        reasons: { '2026_11_27|偏慢任务': '外部阻塞' },
+      });
+      // Ensure we always have both worstOver and hasData to exercise trend/rhythm/aiSynergy/reason pills
+      const viewData = {
+        ...sampleReview,
+        estimate: {
+          ...sampleReview.estimate,
+          worstOver: [{
+            day: '2026_11_27', path: '日记/2026_11_27.md', line: 0, label: '偏慢任务',
+            est: 30, actual: 90, variance: 60, ratio: 3, aiSessions: 1, aiTurns: 4,
+            reasonKey: '2026_11_27|偏慢任务',
+          }],
+          worstUnder: [],
+        },
+        agentInsights: {
+          hasData: true,
+          hasDeck: true,
+          alignment: { totalSessions: 1, totalAgentMin: 20, mainline: { agentMin: 20 }, planned: { agentMin: 0 }, journaledAi: { agentMin: 0 }, unlinked: { agentMin: 0 }, mainlineRate: 1, alignedRate: 1, journaledRate: 1, unlinkedRate: 0, totalTurns: 3, totalPrompts: 1, topDriftDirs: [] },
+          assistCompare: { aiAssisted: { n: 0, ratio: 1, avgActual: 0 }, humanOnly: { n: 0, ratio: 1, avgActual: 0 }, aiTrackedCount: 1, aiTrackedAvgMin: 20, humanTrackedCount: 0, humanTrackedAvgMin: 0 },
+          friction: { tasks: [], highTurnUnlinked: [] },
+          concurrency: { concurrentMin: 0, coActiveMin: 0, bgAiMin: 0, maxConcurrent: 1 },
+        },
+      };
+
+      const renderWithCfg = async (settingsPatch) => {
+        const fakePlugin = {
+          settings: {
+            ...DEFAULTS,
+            reviewDefaultMode: 'month',
+            reviewCustomReasons: '外部阻塞',
+            reviewReasons: { '2026_11_27|偏慢任务': '历史原因' },
+            ...settingsPatch,
+          },
+          agentDeck: () => null,
+          computePeriodReview: async () => viewData,
+          saveSoon() {},
+          openLine() {},
+        };
+        const view = new C.SpiralReviewView({ view: null }, fakePlugin);
+        view.app = { vault: { getAbstractFileByPath: () => null } };
+        view.contentEl = makeMockEl('div');
+        await view.render();
+        return { view, root: view.contentEl };
+      };
+
+      const walk = (n, fn) => { fn(n); for (const ch of n.children || []) walk(ch, fn); };
+
+      const full = await renderWithCfg({});
+      assert.equal(full.view.mode, 'month', 'SpiralReviewView constructor inherits reviewDefaultMode');
+      const fullTitles = [];
+      const fullPills = [];
+      let fullBudgetCard = null;
+      walk(full.root, (n) => {
+        if (n.hasClass?.('naut-rev-card-h')) fullTitles.push(n.text);
+        if (n.hasClass?.('naut-rev-card') && n.children?.[0]?.text?.includes('时间')) fullBudgetCard = n;
+        if (n.hasClass?.('naut-rev-pill')) fullPills.push(n.text);
+      });
+      assert.equal(fullBudgetCard?.hasClass?.('is-wide'), false);
+      assert.ok(fullTitles.some((x) => x.includes('8 周')));
+      assert.ok(fullTitles.some((x) => x.includes('24 小时')));
+      assert.ok(fullTitles.some((x) => x.includes('Agent Deck')));
+      assert.ok(fullPills.includes('外部阻塞'), 'custom reason renders as pill');
+      assert.ok(fullPills.includes('历史原因'), 'removed active custom reason stays clickable on tagged row');
+
+      const hidden = await renderWithCfg({ reviewShowTrend: false, reviewShowRhythm: false, reviewShowAiSynergy: false });
+      const hiddenTitles = [];
+      let hiddenBudgetCard = null;
+      walk(hidden.root, (n) => {
+        if (n.hasClass?.('naut-rev-card-h')) hiddenTitles.push(n.text);
+        if (n.hasClass?.('naut-rev-card') && n.children?.[0]?.text?.includes('时间')) hiddenBudgetCard = n;
+      });
+      assert.equal(hiddenBudgetCard?.hasClass?.('is-wide'), true, 'hiding 8-week trend widens Time budget card');
+      assert.equal(hiddenTitles.some((x) => x.includes('8 周')), false);
+      assert.equal(hiddenTitles.some((x) => x.includes('24 小时')), false);
+      assert.equal(hiddenTitles.some((x) => x.includes('Agent Deck')), false);
+
+      // openReviewView uses reviewDefaultMode when mode is omitted, and lets explicit mode win
+      const mockView = Object.create(C.SpiralReviewView.prototype);
+      mockView.mode = 'week';
+      mockView.offset = 0;
+      mockView.render = async () => {};
+      const mockLeaf = { view: mockView, async setViewState() {} };
+      const op = Object.create(Plugin.prototype);
+      op.settings = { ...DEFAULTS, reviewDefaultMode: 'day' };
+      op.app = { workspace: { getLeavesOfType: () => [mockLeaf], revealLeaf() {} } };
+      await op.openReviewView({ offset: 0 });
+      assert.equal(mockView.mode, 'day');
+      await op.openReviewView({ mode: 'month', offset: -1 });
+      assert.equal(mockView.mode, 'month');
+      assert.equal(mockView.offset, -1);
+    } finally {
+      ctx.document = prevDoc;
+    }
+  }
+  console.log('PASS 7. 复盘默认周期、卡片显隐、自定义归因胶囊与 openReviewView 验证通过');
 })();

@@ -33,7 +33,7 @@ import { openStandaloneJournalSetupModal } from "../ui/modals/journal-setup-moda
  */
 export function getParsedSpiralJournal(plugin, path, content, cfg = plugin.settings) {
   const cache = (plugin.spiralJournalCache ||= new Map());
-  const sig = JSON.stringify([cfg.dayStart, cfg.dayEnd, cfg.dayCutoff, cfg.defaultDur, cfg.priorityMarkers, cfg.showMain !== false]);
+  const sig = JSON.stringify([cfg.dayStart, cfg.dayEnd, cfg.dayCutoff, cfg.defaultDur, cfg.priorityMarkers, cfg.showMain !== false, !!cfg.topLevelBudgetOnly]);
   const entry = cache.get(path);
   if (entry?.content === content && entry.sig === sig) return entry;
   const items = parseJournal(content, cfg);
@@ -144,6 +144,15 @@ export async function readLiveJournalContent(plugin, file) {
   return view ? view.editor.getValue() : plugin.app.vault.cachedRead(file);
 }
 
+/**
+ * Read a daily note (live editor or disk) and resolve any `![[note#^block]]` mirror embeds.
+ */
+export async function readEffectiveJournalContent(plugin, file, { live = true } = {}) {
+  const raw = live ? await readLiveJournalContent(plugin, file) : await plugin.app.vault.read(file);
+  const resolved = await resolveJournalMirrorLines(plugin, raw, file.path);
+  return { raw, ...resolved };
+}
+
 export async function editJournalFile(plugin, file, fn) {
   return plugin.journalQueue.enqueue(file, async () => {
     const view = findJournalSourceView(plugin, file);
@@ -177,16 +186,22 @@ export async function editJournalFile(plugin, file, fn) {
   }, { tag: "edit-file" });
 }
 
-export async function editJournalTasks(plugin, path, keys, fn, hint) {
+export async function editJournalTasks(plugin, path, keys, fn, hintOrOpts = null) {
   const file = plugin.app.vault.getAbstractFileByPath(path);
   if (!isVaultFile(file)) return 0;
+  const opts = typeof hintOrOpts === "number" ? { hint: hintOrOpts } : (hintOrOpts || {});
+  const { hint = null, lineByKey = null, filter = null } = opts;
   return editJournalFile(plugin, file, (lines) => {
-    const open = parseJournal(lines.join("\n"), plugin.settings).filter((i) => i.kind === "task" && i.state === "open");
+    const open = parseJournal(lines.join("\n"), plugin.settings)
+      .filter((i) => i.kind === "task" && i.state === "open" && (!filter || filter(i)));
+    const used = new Set();
     let n = 0;
     for (const k of keys) {
       const hits = open.filter((i) => workKey(i.label) === k).map((i) => i.line);
-      const at = hits.includes(hint) ? hint : hits[0];
+      const pref = lineByKey?.get?.(k) ?? hint;
+      const at = (pref != null && hits.includes(pref) && !used.has(pref)) ? pref : hits.find((ln) => !used.has(ln));
       if (at == null) continue;
+      used.add(at);
       const next = fn(lines[at]);
       if (next !== lines[at]) { lines[at] = next; n++; }
     }

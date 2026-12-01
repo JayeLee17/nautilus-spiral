@@ -506,6 +506,10 @@ function makeFakeApp({ TFile, initialFiles = {} } = {}) {
         },
         createDiv(o = {}) { return el.createEl('div', o); },
         createSpan(o = {}) { return el.createEl('span', o); },
+        setText(s) { el.textContent = String(s ?? ''); },
+        querySelector() { return null; },
+        querySelectorAll() { return []; },
+        getBoundingClientRect() { return { top: 0, bottom: 0 }; },
         setAttribute(k, v) { el.attrs[k] = v; },
         addClass(c) { for (const x of String(c || '').split(/\s+/).filter(Boolean)) classSet.add(x); el.className = [...classSet].join(' '); },
         toggleClass(c, force) {
@@ -527,19 +531,20 @@ function makeFakeApp({ TFile, initialFiles = {} } = {}) {
       return el;
     };
     class FakeSetting {
-      constructor(parent) { this.parent = parent; this.el = parent.createDiv({ cls: 'setting-item' }); this.settingEl = this.el; this.controlEl = this.el; this.buttons = []; this.texts = []; }
+      constructor(parent) { this.parent = parent; this.el = parent.createDiv({ cls: 'setting-item' }); this.settingEl = this.el; this.controlEl = this.el; this.buttons = []; this.texts = []; this.toggles = []; this.dropdowns = []; this.textAreas = []; this.extraButtons = []; }
       setName(n) { this.name = n; this.el.createDiv({ cls: 'setting-item-name', text: n }); return this; }
       setDesc(d) { this.desc = d; this.el.createDiv({ cls: 'setting-item-description', text: d }); return this; }
-      addToggle(fn) { const t = { setValue: () => t, setDisabled: () => t, onChange: () => t }; fn(t); return this; }
-      addDropdown(fn) { const d = { addOption: () => d, setValue: () => d, onChange: () => d }; fn(d); return this; }
-      addText(fn) { const i = makeEl('input'); const t = { inputEl: i, setPlaceholder: () => t, setValue: () => t, setDisabled: () => t, onChange: () => t }; fn(t); this.texts.push(t); return this; }
+      addToggle(fn) { const t = { val: false, setValue: (v) => { t.val = v; return t; }, setDisabled: () => t, onChange: (cb) => { t.cb = cb; return t; } }; fn(t); this.toggles.push(t); return this; }
+      addDropdown(fn) { const d = { options: [], val: '', addOption: (k, v) => { d.options.push([k, v]); return d; }, setValue: (v) => { d.val = v; return d; }, onChange: (cb) => { d.cb = cb; return d; } }; fn(d); this.dropdowns.push(d); return this; }
+      addText(fn) { const i = makeEl('input'); const t = { inputEl: i, setPlaceholder: () => t, setValue: (v) => { i.value = v; return t; }, setDisabled: () => t, onChange: (cb) => { t.cb = cb; return t; } }; fn(t); this.texts.push(t); return this; }
+      addTextArea(fn) { const i = makeEl('textarea'); const ta = { inputEl: i, setPlaceholder: (p) => { i.attrs.placeholder = p; return ta; }, setValue: (v) => { i.value = v; return ta; }, onChange: (cb) => { ta.cb = cb; return ta; } }; fn(ta); this.textAreas.push(ta); return this; }
       addColorPicker(fn) { const cp = { setValue: () => cp, onChange: () => cp }; fn(cp); return this; }
-      addExtraButton(fn) { const b = { setIcon: () => b, setTooltip: () => b, onClick: () => b }; fn(b); return this; }
-      addButton(fn) { const b = { buttonEl: makeEl('button'), setButtonText: (txt) => { b.text = txt; return b; }, onClick: (cb) => { b.cb = cb; return b; }, setDisabled: () => b }; fn(b); this.buttons.push(b); this.el.appendChild(b.buttonEl); return this; }
+      addExtraButton(fn) { const b = { setIcon: () => b, setTooltip: () => b, onClick: (cb) => { b.cb = cb; return b; } }; fn(b); this.extraButtons.push(b); return this; }
+      addButton(fn) { const b = { buttonEl: makeEl('button'), setButtonText: (txt) => { b.text = txt; return b; }, setTooltip: () => b, setCta: () => b, removeCta: () => b, onClick: (cb) => { b.cb = cb; return b; }, setDisabled: () => b }; fn(b); this.buttons.push(b); this.el.appendChild(b.buttonEl); return this; }
     }
     const { TFile } = loadPluginHarness({ lang: 'zh' });
     const obSettings = {
-      Plugin: class {}, ItemView: class {}, PluginSettingTab: class {}, Modal: class {}, FuzzySuggestModal: class {},
+      Plugin: class {}, ItemView: class {}, PluginSettingTab: class { constructor(app) { this.app = app; } }, Modal: class {}, FuzzySuggestModal: class {},
       Setting: FakeSetting, TFile, Platform: { isMacOS: false, isDesktopApp: true },
       getLanguage: () => 'zh', moment: (i, f) => makeMoment(i, f), debounce: (fn) => fn,
     };
@@ -667,6 +672,85 @@ function makeFakeApp({ TFile, initialFiles = {} } = {}) {
     nudgeInput.dispatch('keydown', { key: 'Enter' });
     assert.equal(nudgeBox.hasClass('naut-bad-input'), false);
     assert.equal(dispPlugin.settings.mainNudge, '15:00, 20:00, 18:30');
+
+    // Dedicated "复盘与计时" tab sits after "显示与外观" and renders all 3 groups + interactive controls
+    const createdSettings = [];
+    class SpySetting extends FakeSetting {
+      constructor(parent) { super(parent); createdSettings.push(this); }
+    }
+    const obRev = { ...obSettings, Setting: SpySetting };
+    const ctxRev = { require: (id) => (id === 'obsidian' ? obRev : require(id)), module: { exports: {} }, console, process, Buffer, Date, setTimeout, clearTimeout };
+    vm.runInNewContext(code, ctxRev, { filename: source });
+    const revCalls = [];
+    let closedSetting = false;
+    const revPlugin = {
+      settings: { ...ctxRev.module.exports.core.DEFAULTS },
+      saveData: async () => {},
+      refresh: () => revCalls.push('refresh'),
+      applyColors: () => {},
+      refreshCapacity: () => {},
+      openReviewView: (opts) => revCalls.push(['openReview', opts]),
+      refreshReviewViews: () => revCalls.push('refreshReviewViews'),
+      deckAiStore: () => null,
+      journalDetect: () => ({ folder: '', format: 'YYYY-MM-DD', from: 'default' }),
+      getJournalPolicy: () => ({ mode: 'auto', templateSource: 'obsidian' }),
+      agentDeck: () => null,
+    };
+    const revTab = new ctxRev.module.exports.core.SpiralSettings({ setting: { close: () => { closedSetting = true; } }, vault: { getAbstractFileByPath: () => null } }, revPlugin);
+    revTab.containerEl = makeEl('div');
+    revTab.containerEl.scrollTop = 0;
+    revTab.containerEl.querySelector = () => null;
+    revTab.containerEl.querySelectorAll = () => [];
+    revTab.display();
+    const navEl = findByCls(revTab.containerEl, 'naut-settings-tabs')[0];
+    assert.deepEqual(navEl.children.map((b) => b.textContent), ['作息与日记', '日历与提醒', '显示与外观', '复盘与计时', 'Agent 与活动', '关于']);
+    revTab.page = 2;
+    revTab.display();
+    assert.equal(findByCls(revTab.containerEl, 'setting-item-name').some((n) => n.textContent === '当日复盘'), false, 'day review moved out of Display tab');
+
+    createdSettings.length = 0;
+    revTab.page = 3;
+    revTab.display();
+    const revHeadingTexts = [];
+    const walkHeadings = (n) => {
+      if (n.tagName === 'H3') revHeadingTexts.push(n.textContent);
+      for (const ch of n.children || []) walkHeadings(ch);
+    };
+    walkHeadings(revTab.containerEl);
+    assert.deepEqual(revHeadingTexts, ['侧栏与计时', '📊 完整复盘视图', '🏷 偏差归因与 AI 复盘']);
+
+    const openBtn = createdSettings.find((x) => x.name === '完整螺旋复盘')?.buttons?.[0];
+    assert.ok(openBtn);
+    openBtn.cb();
+    assert.equal(closedSetting, true);
+    assert.deepEqual(JSON.parse(JSON.stringify(revCalls.find((x) => Array.isArray(x)))), ['openReview', { offset: 0 }]);
+
+    const modeDropdown = createdSettings.find((x) => x.name === '完整复盘默认打开周期')?.dropdowns?.[0];
+    assert.ok(modeDropdown);
+    await modeDropdown.cb('month');
+    assert.equal(revPlugin.settings.reviewDefaultMode, 'month');
+
+    const trendToggle = createdSettings.find((x) => x.name === '显示近 8 周预估准确度趋势')?.toggles?.[0];
+    assert.ok(trendToggle);
+    await trendToggle.cb(false);
+    assert.equal(revPlugin.settings.reviewShowTrend, false);
+    assert.ok(revCalls.includes('refreshReviewViews'));
+
+    const customReasonRow = createdSettings.find((x) => x.name === '自定义偏差原因标签');
+    const crInput = findByCls(customReasonRow.el, 'naut-chips-input')[0];
+    crInput.value = '需求变更';
+    crInput.dispatch('keydown', { key: 'Enter' });
+    await Promise.resolve();
+    assert.equal(revPlugin.settings.reviewCustomReasons, '需求变更');
+
+    const promptRow = createdSettings.find((x) => x.name === 'AI 复盘提示词模板');
+    const promptTa = promptRow.textAreas[0];
+    const promptReset = promptRow.extraButtons[0];
+    await promptTa.cb('自定义复盘指令');
+    assert.equal(revPlugin.settings.reviewAiPrompt, '自定义复盘指令');
+    await promptReset.cb();
+    assert.equal(revPlugin.settings.reviewAiPrompt, '');
+    assert.equal(promptTa.inputEl.value, '');
 
     // Update checker runtime lifecycle (throttle, manual check, prompt, unloaded guard, command)
     const notices = [];

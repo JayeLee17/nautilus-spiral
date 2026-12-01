@@ -101,14 +101,90 @@ export async function buildWidgetClientSnapshot(plugin, { writeIds = false, incl
   };
 }
 
+const WIDGET_STATE_FILE = "widget-state.json";
+const WIDGET_ACTIVE_FRESH_MS = 14 * 86400e3;
+const WIDGET_PROBE_CACHE_MS = 60e3;
+
+export function markWidgetUsed(plugin, { kinds = null } = {}) {
+  if (!plugin) return;
+  plugin._widgetLastUsedAt = Date.now();
+  if (Array.isArray(kinds)) plugin._widgetLastUsedKinds = kinds;
+  plugin._widgetUsageCache = null;
+}
+
+export async function detectActiveWidgetUsage(plugin, { force = false } = {}) {
+  const cfg = plugin?.settings;
+  const host = plugin?.host;
+  if (!cfg?.widgets || !host?.capabilities?.widgets) {
+    return { installed: false, active: false, needsBlockIds: false, kinds: [], reason: "disabled" };
+  }
+  if (!force && plugin._widgetUsageCache && Date.now() - plugin._widgetUsageCache.at < WIDGET_PROBE_CACHE_MS) {
+    return plugin._widgetUsageCache.value;
+  }
+
+  const macOS = Boolean(host.isMacDesktop?.());
+  const appInstalled = macOS
+    ? Boolean(
+      host.pathExists?.(host.expandHome?.("~/Applications/NautilusWidgets.app"))
+      || host.pathExists?.("/Applications/NautilusWidgets.app"),
+    )
+    : false;
+  const dir = plugin.widgetDir?.();
+  const statePath = dir ? host.pathJoin?.(dir, WIDGET_STATE_FILE) : "";
+  const state = statePath && typeof host.readJsonFile === "function"
+    ? await host.readJsonFile(statePath, null).catch(() => null)
+    : null;
+
+  let value;
+  if (state && typeof state === "object" && typeof state.active === "boolean") {
+    const installed = macOS ? appInstalled : state.installed !== false;
+    const kinds = Array.isArray(state.kinds) ? state.kinds.filter((k) => typeof k === "string" && k) : [];
+    const updatedAt = Number(state.updatedAt) || 0;
+    const fresh = !updatedAt || Date.now() - updatedAt <= WIDGET_ACTIVE_FRESH_MS;
+    const active = Boolean(installed && state.active && fresh && (!Array.isArray(state.kinds) || kinds.length > 0));
+    const needsBlockIds = active && (!Array.isArray(state.kinds) || kinds.some((k) => k === "main" || k === "doing"));
+    value = { installed, active, needsBlockIds, kinds, source: "state" };
+  } else if (macOS && !appInstalled) {
+    value = { installed: false, active: false, needsBlockIds: false, kinds: [], reason: "not-installed" };
+  } else if (plugin._widgetLastUsedAt && Date.now() - plugin._widgetLastUsedAt <= WIDGET_ACTIVE_FRESH_MS) {
+    const kinds = Array.isArray(plugin._widgetLastUsedKinds) ? plugin._widgetLastUsedKinds : [];
+    const needsBlockIds = !kinds.length || kinds.some((k) => k === "main" || k === "doing");
+    value = { installed: macOS ? appInstalled : true, active: true, needsBlockIds, kinds, source: "activity" };
+  } else if (macOS && appInstalled) {
+    let running = false;
+    try {
+      const res = await host.run?.("/usr/bin/pgrep", ["-x", "NautilusWidgetsExtension"], 2000);
+      running = res?.code === 0;
+    } catch {
+      running = false;
+    }
+    value = { installed: true, active: running, needsBlockIds: running, kinds: [], source: running ? "process" : "idle" };
+  } else {
+    value = { installed: false, active: false, needsBlockIds: false, kinds: [], reason: "no-client" };
+  }
+
+  plugin._widgetUsageCache = { at: Date.now(), value };
+  return value;
+}
+
 export async function tickWidgetExport(plugin) {
   const cfg = plugin.settings;
   if (!cfg.widgets || !plugin.host.capabilities.widgets) return;
+  const usage = await detectActiveWidgetUsage(plugin);
+  if (!usage.active) {
+    if (!usage.installed) {
+      if (typeof plugin.stopWidgetInbox === "function") plugin.stopWidgetInbox();
+      else stopWidgetInboxWatcher(plugin);
+    } else {
+      plugin.ensureWidgetInbox?.();
+    }
+    return;
+  }
   plugin.ensureWidgetInbox?.();
   if (plugin.inboxSoon) plugin.inboxSoon();
   const dir = plugin.widgetDir();
   if (!dir) return;
-  const data = await buildWidgetClientSnapshot(plugin, { writeIds: true, includeLive: false });
+  const data = await buildWidgetClientSnapshot(plugin, { writeIds: usage.needsBlockIds, includeLive: false });
   const text = JSON.stringify(data, (k, v) => (typeof v === "string" ? v.toWellFormed() : v));
   const file = plugin.host.pathJoin(dir, "widgets.json");
   if (plugin._widgetText === undefined) {
@@ -232,6 +308,7 @@ export async function processWidgetInbox(plugin) {
   plugin._inboxBusy = true;
   const curVault = plugin.app.vault?.getName?.() || "";
   let handled = false;
+  let refreshRequested = false;
   try {
     for (const n of names) {
       const p = plugin.host.pathJoin(dir, n);
@@ -240,6 +317,7 @@ export async function processWidgetInbox(plugin) {
       if (cmd?.vault && curVault && cmd.vault !== curVault) continue;
       await plugin.host.unlink(p);
       handled = true;
+      if (cmd?.kind === "refresh") refreshRequested = true;
       try { await plugin.widgetApply(cmd); } catch (e) { console.error("[螺旋日程] 小组件上点的没改成", cmd, e); }
     }
   } finally {
@@ -247,7 +325,9 @@ export async function processWidgetInbox(plugin) {
     if (plugin._inboxAgain) { plugin._inboxAgain = false; plugin.inboxSoon?.(); }
   }
   if (!handled) return;
+  markWidgetUsed(plugin);
   plugin._widgetText = "";
+  if (refreshRequested) await plugin.widgetTick?.();
   plugin.refreshCapacity();
   clearHostTimeout(plugin._inboxRefreshT);
   plugin._inboxRefreshT = setHostTimeout(() => {

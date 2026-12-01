@@ -2,7 +2,7 @@ import { t } from "../i18n/index.js";
 import { AI_AGENTS, COLORS } from "./constants.js";
 import { aiAgentColor, aiAgentName, aiSegmentSessions, dayAgentKeys } from "./ai-core.js";
 import { getHooks } from "./hooks.js";
-import { isReviewItem, statusCls, taskStatus } from "./journal.js";
+import { isCountedDoneTask, isReviewItem, statusCls, taskStatus } from "./journal.js";
 import { pomoSplit, pomoTimeRange } from "./pomodoro.js";
 import { capacity, pastGaps } from "./schedule.js";
 import {
@@ -59,7 +59,7 @@ export function describePlaybackMoment(simNow, { items = [], plan = null, orphan
   }
 
   if (!hideDone) {
-    const dones = items.filter((i) => i.kind === "task" && i.state === "done").sort(byShallow);
+    const dones = items.filter((i) => isCountedDoneTask(i)).sort(byShallow);
     for (const tk of dones) {
       const seg = hitSeg(tk._fullSegments || tk.segments || (tk.actual ? [tk.actual] : tk.worked));
       if (seg) {
@@ -110,6 +110,7 @@ export function describePlaybackMoment(simNow, { items = [], plan = null, orphan
  * Pure declarative scene builder (ViewModel) for the spiral dial, inner agent/game tracks,
  * outer label layout, Pomodoro outer rail, capacity summary, handles, and center badge.
  * Zero DOM / Obsidian / Node dependencies — reusable across desktop, mobile, and standalone clients.
+ * @param {any} [opts]
  */
 export function buildSpiralScene({
   dayKey,
@@ -197,7 +198,7 @@ export function buildSpiralScene({
     const upto = dayRel === 0 ? Math.min(Math.max(simNow, S1), E1) : dayRel < 0 ? E1 : S1;
     const gList = precomputedGaps ?? (cfg.showUnrecorded !== false ? pastGaps(S1, E1, upto, [
       ...items.filter((i) => i.kind === "event").map((e) => [e.start, e.end]),
-      ...items.filter((i) => i.kind === "task" && i.state === "done").flatMap((tk) => (
+      ...items.filter((i) => isCountedDoneTask(i)).flatMap((tk) => (
         playing
           ? (tk._fullSegments || tk.segments || []).map(([a, b]) => [a, Math.min(b, simNow)]).filter(([a, b]) => b > a)
           : (tk.segments || [])

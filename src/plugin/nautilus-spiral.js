@@ -3,7 +3,6 @@ import { getLocale, isZh, t } from "../i18n/index.js";
 import {
   COLORS,
   DEFAULTS,
-  MAIN_MAX,
   REVIEW_VIEW_TYPE,
   VIEW_TYPE,
 } from "../core/constants.js";
@@ -90,6 +89,10 @@ import {
   createPriorityBadgeExtension,
   registerPriorityMarkdownPostProcessor,
 } from "../editor/priority-dom.js";
+import {
+  createWidgetIdHideExtension,
+  registerWidgetIdMarkdownPostProcessor,
+} from "../editor/widget-id-dom.js";
 import { lucideWatch } from "../ui/dom-helpers.js";
 import { BoundsModal } from "../ui/modals/bounds-modal.js";
 import { GoalModal } from "../ui/modals/goal-modal.js";
@@ -118,6 +121,7 @@ import {
   openTodayJournal,
   prepareSpiralDayData,
   promptSpiralJournalPolicyIfNeeded,
+  readEffectiveJournalContent,
   readJournalContent,
   readLiveJournalContent,
   resolveJournalMirrorLines,
@@ -179,7 +183,9 @@ import {
   assignWidgetIds,
   buildWidgetClientSnapshot,
   createPlanNote,
+  detectActiveWidgetUsage,
   ensureWidgetInboxWatcher,
+  markWidgetUsed,
   processWidgetInbox,
   scanVaultTodos,
   stopWidgetInboxWatcher,
@@ -329,6 +335,7 @@ export default class NautilusSpiral extends OB.Plugin {
     this.registerObsidianProtocolHandler("nautilus-open", async (p) => {
       const f = this.app.vault.getAbstractFileByPath(p.note || "");
       if (!isVaultFile(f)) return;
+      markWidgetUsed(this);
       const text = p.text ? await this.app.vault.cachedRead(f) : "";
       const W = (x) => String(x).toWellFormed();
       const same = (x) => (p.kind === "doing" ? workKey(W(x.label)) === workKey(p.text) : W(x.label) === p.text);
@@ -373,7 +380,9 @@ export default class NautilusSpiral extends OB.Plugin {
     this.registerEditorExtension(this.priorityAutoExtension());
     this.registerEditorExtension(this.priorityBadgeExtension());
     this.registerEditorExtension(this.mainSliderExtension());
+    this.registerEditorExtension(createWidgetIdHideExtension(this));
     this.registerPriorityPostProcessor();
+    registerWidgetIdMarkdownPostProcessor(this);
     this.registerEvent(this.app.workspace.on("file-open", (f) => this.kwBaseline(f)));
     this.app.workspace.onLayoutReady(() => {
       this.app.workspace.iterateAllLeaves((l) => { if (l.view?.file) this.kwBaseline(l.view.file); });
@@ -397,7 +406,10 @@ export default class NautilusSpiral extends OB.Plugin {
       this.getJournalPolicy();
       this.tickPomodoro();
       const f = this.app.vault.getAbstractFileByPath(this.journalPath(this.today()));
-      if (isVaultFile(f)) this.observe(f, await this.app.vault.read(f), false);
+      if (isVaultFile(f)) {
+        const { content } = await this.readEffectiveJournal(f, { live: false });
+        this.observe(f, content, false);
+      }
       const firstOpen = !this.settings.autoOpened;
       if (firstOpen) {
         this.settings.autoOpened = true;
@@ -515,14 +527,18 @@ export default class NautilusSpiral extends OB.Plugin {
   async statusData() { return buildDayReviewStatusData(this); }
   async showDoingAi() { return showDoingAiModal(this); }
 
-  async openReviewView({ mode = "week", offset = 0 } = {}) {
+  async openReviewView({ mode, offset = 0 } = {}) {
     if (!this.app?.workspace) return null;
     const leaves = this.app.workspace.getLeavesOfType(REVIEW_VIEW_TYPE);
     const leaf = leaves[0] || this.app.workspace.getLeaf("tab");
     if (!leaf) return null;
     await leaf.setViewState({ type: REVIEW_VIEW_TYPE, active: true });
+    const valid = (m) => m === "day" || m === "week" || m === "month";
+    const resolvedMode = valid(mode)
+      ? mode
+      : (valid(this.settings?.reviewDefaultMode) ? this.settings.reviewDefaultMode : "week");
     if (leaf.view instanceof SpiralReviewView) {
-      leaf.view.mode = mode;
+      leaf.view.mode = resolvedMode;
       leaf.view.offset = offset;
       await leaf.view.render();
     }
@@ -530,8 +546,14 @@ export default class NautilusSpiral extends OB.Plugin {
     return leaf;
   }
 
-  async showReview(mode = "week", offset = 0) {
+  async showReview(mode, offset = 0) {
     return this.openReviewView({ mode, offset });
+  }
+
+  refreshReviewViews() {
+    for (const leaf of this.app?.workspace?.getLeavesOfType?.(REVIEW_VIEW_TYPE) || []) {
+      if (leaf.view instanceof SpiralReviewView) leaf.view.render({ keepScroll: true });
+    }
   }
 
   reviewData() {
@@ -663,15 +685,22 @@ export default class NautilusSpiral extends OB.Plugin {
     const cfg = this.settings;
     if (!prev || file.path !== this.todayFile()?.path) return;
     const lines = splitLines(content);
-    const auto = this.autoKeys(this.journalKey(file));
+    const dayKey = this.journalKey(file) || file.basename;
+    const auto = this.autoKeys(dayKey);
     const items = parseJournal(content, cfg);
-    const work = (cfg.workLog || {})[file.basename] || {};
-    const { born, victims } = selectDoingOverflowVictims({ items, lines, prev, work, cfg, auto });
+    const work = (cfg.workLog || {})[dayKey] || {};
+    const activePomoKey = cfg.pomodoro?.active?.task?.key || "";
+    const { born, victims } = selectDoingOverflowVictims({ items, lines, prev, work, cfg, auto, activePomoKey });
     if (!born.length) return;
     for (const tk of born) this.touch(workKey(tk.label));
-    this.goalCheck(file, content);
-    if (!victims.length) return;
-    await this.pause(file, victims);
+    if (!victims.length) {
+      this.goalCheck(file, content);
+      return;
+    }
+    const paused = await this.pause(file, victims);
+    const { content: postContent } = await this.readEffectiveJournal(file, { live: true });
+    this.goalCheck(file, postContent);
+    if (!paused) return;
 
     const pauseHook = getHooks().autoPauseInterceptor;
     if (pauseHook) {
@@ -700,22 +729,29 @@ export default class NautilusSpiral extends OB.Plugin {
 
   async pause(file, tasks) {
     const keys = tasks.map((tk) => workKey(tk.label));
-    await this.editTasks(file.path, keys, toPaused);
+    const lineByKey = new Map();
+    for (const tk of tasks) {
+      const k = workKey(tk.label);
+      if (k && tk.line != null && !lineByKey.has(k)) lineByKey.set(k, tk.line);
+    }
+    return this.editTasks(file.path, keys, toPaused, { filter: (i) => i.doing, lineByKey });
   }
 
   async checkStale() {
     const cfg = this.settings;
     const file = this.todayFile();
     if (!file) return;
-    const text = await this.app.vault.cachedRead(file);
+    const text = await this.readLiveContent(file);
     const lines = splitLines(text);
     const touch = (cfg.doingTouch ||= {});
     const auto = this.autoKeys(this.journalKey(file));
     const items = parseJournal(text, cfg);
-    const { stale, changed } = reconcileStaleDoingTasks({ items, lines, touch, cfg, auto });
+    const activePomoKey = cfg.pomodoro?.active?.task?.key || "";
+    const { stale, changed } = reconcileStaleDoingTasks({ items, lines, touch, cfg, auto, activePomoKey });
     if (changed) this.saveSoon();
     if (!stale.length) return;
-    await this.pause(file, stale);
+    const paused = await this.pause(file, stale);
+    if (!paused) return;
     const keys = stale.map((tk) => workKey(tk.label));
 
     const pauseHook = getHooks().autoPauseInterceptor;
@@ -757,6 +793,7 @@ export default class NautilusSpiral extends OB.Plugin {
   // ---- Serialized Journal Read/Write ----
 
   async readLiveContent(file) { return readLiveJournalContent(this, file); }
+  async readEffectiveJournal(file, opts) { return readEffectiveJournalContent(this, file, opts); }
   async editFile(file, fn) { return editJournalFile(this, file, fn); }
   async editTasks(path, keys, fn, hint) { return editJournalTasks(this, path, keys, fn, hint); }
   async setBounds(dayKey, kind, tm) { return setDayBounds(this, dayKey, kind, tm); }
@@ -857,8 +894,9 @@ export default class NautilusSpiral extends OB.Plugin {
       const cfg = this.settings;
       const file = this.todayFile();
       if (!file || cfg.statusBar === false) { this._capText = ""; this._capWarn = false; return; }
-      const dayKey = file.basename;
-      const items = parseJournal(await this.readLiveContent(file), cfg);
+      const dayKey = this.journalKey(file) || file.basename;
+      const { content } = await this.readEffectiveJournal(file, { live: true });
+      const items = parseJournal(content, cfg);
       this.withCalendar(items, this.today());
       const m = OB.moment();
       const now = normalize(m.hours() * 60 + m.minutes(), cfg);
@@ -884,22 +922,13 @@ export default class NautilusSpiral extends OB.Plugin {
       this.saveSoon();
     }
     const file = this.todayFile();
-    const content = file ? await this.app.vault.cachedRead(file) : "";
+    const content = file ? await this.readLiveContent(file) : "";
     const M = (this._main = file ? mainOf(content) : null);
     if (!M) return;
     this.goalCheck(file, content, M);
     const was = log[key];
     if (M.total && (!was || was.done !== M.done || was.total !== M.total)) { log[key] = { done: M.done, total: M.total }; this.saveSoon(); }
     else if (!M.total && was) { delete log[key]; this.saveSoon(); }
-    const ov = M.over.join("\n");
-    if (ov && ov !== this._mainOver) {
-      new OB.Notice(t("plugin.mainline_is_at_most_blocks_tpl", {
-        v0: MAIN_MAX,
-        v1: M.over.length,
-        v2: M.over.join(isZh() ? "」「" : '", "'),
-      }), 10000);
-    }
-    this._mainOver = ov;
     this.mainNudge(file, M, key);
   }
 
@@ -944,20 +973,25 @@ export default class NautilusSpiral extends OB.Plugin {
   }
 
   goalCheck(file, content, M = mainOf(content)) {
-    if (this.settings.showMain === false || !M.tasks.length) return;
+    if (this.settings.showMain === false || this.settings.requireMainGoal === false || !M.tasks.length) return;
     const lines = splitLines(content), items = parseJournal(content, this.settings), A = new Set(M.tasks.map((x) => x.line));
     const ai = this.aiWork(lines, items, this.autoKeys(this.journalKey(file)));
-    for (const tk of items) if (tk.kind === "task" && tk.state === "open" && tk.doing && A.has(tk.line) && !ai(tk) && !goalUnder(lines, tk.line)) this.askGoal(file, tk.label);
+    const activePomoKey = this.settings.pomodoro?.active?.task?.key || "";
+    for (const tk of items) {
+      if (tk.kind === "task" && tk.state === "open" && tk.doing && A.has(tk.line) && !ai(tk) && !(activePomoKey && workKey(tk.label) === activePomoKey) && !goalUnder(lines, tk.line)) {
+        this.askGoal(file, tk.label, tk.line);
+      }
+    }
   }
 
-  askGoal(file, label) {
+  askGoal(file, label, line = null) {
     const asking = (this._goalAsking ||= new Set()), key = workKey(label);
     if (asking.has(key)) return;
     asking.add(key);
     new GoalModal(this.app, label, async (goal) => {
       asking.delete(key);
       if (!goal) {
-        await this.editTasks(file.path, [key], toTodo);
+        await this.editTasks(file.path, [key], toTodo, { filter: (i) => i.doing, hint: line });
         new OB.Notice(t("plugin.mainline_task_has_no_goal_tpl", { v0: label.slice(0, 24) }));
         return;
       }
@@ -990,6 +1024,7 @@ export default class NautilusSpiral extends OB.Plugin {
   widgetReload() { return triggerWidgetReload(this); }
   async createPlan(path) { return createPlanNote(this, path); }
   async widgetIds(file, content, rows, items, dayKey) { return assignWidgetIds(this, file, content, rows, items, dayKey); }
+  async widgetActiveUsage(opts = {}) { return detectActiveWidgetUsage(this, opts); }
   async todoScan() { return scanVaultTodos(this); }
   ensureWidgetInbox() { return ensureWidgetInboxWatcher(this); }
   stopWidgetInbox() { return stopWidgetInboxWatcher(this); }
@@ -1333,12 +1368,19 @@ export default class NautilusSpiral extends OB.Plugin {
     if (!inJournalDir(f.path, this.settings.folder, this.settings.format)) {
       if (this._mirrorSources?.has(f.path)) {
         this.pastDayCache?.clear?.();
+        const tf = this.todayFile();
+        if (tf) {
+          const { content } = await this.readEffectiveJournal(tf, { live: true });
+          const prev = this.states.get(tf.path);
+          this.observe(tf, content, true);
+          this.enforce(tf, content, prev).catch((e) => console.error("[螺旋日程] 规则执行失败", e));
+        }
         if (this.statusEl) this.refreshCapacity();
         this.refresh();
       }
       return;
     }
-    const content = await this.app.vault.read(f);
+    const { content } = await this.readEffectiveJournal(f, { live: false });
     const prev = this.states.get(f.path);
     this.observe(f, content, true);
     this.enforce(f, content, prev).catch((e) => console.error("[螺旋日程] 规则执行失败", e));

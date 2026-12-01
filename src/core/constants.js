@@ -4,7 +4,7 @@ import { t } from "../i18n/index.js";
 export const VIEW_TYPE = "nautilus-spiral";
 export const REVIEW_VIEW_TYPE = "nautilus-spiral-review";
 
-export const MAIN_MAX = 3;
+export const MAIN_MAX = Infinity;
 export const AUTO_MARK = "🤖 ";
 export const GAME_MARK = "🎮 ";
 
@@ -134,11 +134,21 @@ export function createDefaults() {
     pomodoroHistory: {},
     pomodoroInterrupted: {},
     reviewReasons: {},
+    reviewDefaultMode: "week",
+    reviewShowTrend: true,
+    reviewShowRhythm: true,
+    reviewShowAiSynergy: true,
+    reviewCustomReasons: "",
+    reviewAiPrompt: "",
     hideDoneOnSpiral: false,
     spiralCollapsed: false,
     showSpiralLabels: "auto",
     progressStep: 25,
     respectEventOrder: false,
+    splitTasks: true,
+    topLevelBudgetOnly: false,
+    showPomodoro: true,
+    requireMainGoal: true,
     customSchedulePresets: [],
     welcomeGuideVersion: "",
     updateCheck: true,
@@ -177,6 +187,62 @@ export function getSchedulePresets() {
   ];
 }
 export const SCHEDULE_PRESETS = getSchedulePresets();
+
+export function getExperiencePresets() {
+  return [
+    {
+      id: "lightweight",
+      name: t("settings.exp_lightweight"),
+      desc: t("settings.exp_lightweight_desc"),
+      values: {
+        clockToNote: false,
+        showPomodoro: false,
+        showUnrecorded: false,
+        showDayReview: false,
+        showReview: false,
+        requireMainGoal: false,
+        doingLimit: 0,
+        staleHours: 0,
+      },
+    },
+    {
+      id: "full",
+      name: t("settings.exp_full"),
+      desc: t("settings.exp_full_desc"),
+      values: {
+        clockToNote: true,
+        showPomodoro: true,
+        showUnrecorded: true,
+        showDayReview: true,
+        showReview: true,
+        requireMainGoal: true,
+        doingLimit: 3,
+        staleHours: 3,
+      },
+    },
+  ];
+}
+export const EXPERIENCE_PRESETS = getExperiencePresets();
+
+/**
+ * Match current atomic settings against stateless experience presets without introducing a persisted mode flag.
+ */
+export function matchExperiencePreset(cfg, presets = EXPERIENCE_PRESETS) {
+  if (!cfg || typeof cfg !== "object") return null;
+  for (const preset of presets) {
+    const vals = preset?.values || {};
+    const ok = Object.entries(vals).every(([k, expected]) => {
+      if (typeof expected === "boolean") {
+        const cur = k in cfg ? cfg[k] !== false : DEFAULTS[k] !== false;
+        return cur === expected;
+      }
+      const cur = Number(cfg[k] ?? DEFAULTS[k]);
+      return cur === expected;
+    });
+    if (ok) return preset;
+  }
+  return null;
+}
 
 export function getColors() {
   return {
@@ -310,6 +376,7 @@ export function refreshLocalizedConstants() {
   DEFAULTS.folder = t("config.journal");
   DEFAULTS.widgetPlan = t("config.plan_md");
   SCHEDULE_PRESETS.splice(0, SCHEDULE_PRESETS.length, ...getSchedulePresets());
+  EXPERIENCE_PRESETS.splice(0, EXPERIENCE_PRESETS.length, ...getExperiencePresets());
   const nextColors = getColors();
   for (const k of Object.keys(COLORS)) delete COLORS[k];
   Object.assign(COLORS, nextColors);

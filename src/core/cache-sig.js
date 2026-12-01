@@ -33,6 +33,8 @@ export function pastDayComputeSig({ dayKey, content, cfg, cal, mirrorSig = "" })
     cfg.priorityMarkers,
     cfg.showMain !== false,
     !!cfg.respectEventOrder,
+    cfg.splitTasks !== false,
+    !!cfg.topLevelBudgetOnly,
     mirrorSig || "",
     (cfg.dayBounds || {})[dayKey] || null,
     (cfg.doneTimes || {})[dayKey] || null,

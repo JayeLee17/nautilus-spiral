@@ -1,6 +1,7 @@
 import { getHooks } from "./hooks.js";
 import { t } from "../i18n/index.js";
 import { AUTO_MARK } from "./constants.js";
+import { isScheduledTask } from "./journal.js";
 import { dur, signed, subtract, unionMin, unionSegs, workKey } from "./time.js";
 
 export function applyWork(items, cfg, dayKey, now, dayRel, bounds = {}) {
@@ -25,7 +26,7 @@ export function applyWork(items, cfg, dayKey, now, dayRel, bounds = {}) {
       }
       continue;
     }
-    if (tk.kind !== "task") continue;
+    if (tk.kind !== "task" || tk.substep) continue;
     const k = workKey(tk.label);
     seen.add(k);
     const wlSegs = close(today[k] || [], tk.dur);
@@ -109,6 +110,17 @@ export function applyWork(items, cfg, dayKey, now, dayRel, bounds = {}) {
 }
 
 export function fill(free, need, min, segs) {
+  if (min === Infinity) {
+    for (let i = 0; i < free.length && need > 0; i++) {
+      const [a, b] = free[i];
+      if (b - a < need) continue;
+      segs.push([a, a + need]);
+      if (a + need >= b) free.splice(i, 1);
+      else free[i] = [a + need, b];
+      return 0;
+    }
+    return need;
+  }
   for (let i = 0; i < free.length && need > 0;) {
     const [a, b] = free[i];
     let take = Math.min(need, b - a);
@@ -156,14 +168,14 @@ export function schedule(items, cfg, now, dayRel, bounds = {}) {
   const free = subtract([[from, E]], busy);
   const available = free.reduce((s, [a, b]) => s + b - a, 0);
 
-  const open = items.filter((i) => i.kind === "task" && i.state === "open" && !i.container && !i.suspended);
+  const open = items.filter((i) => isScheduledTask(i) && i.state === "open" && !i.suspended);
   for (const tk of open) tk.startAfter = null;
   if (cfg.respectEventOrder === true) {
     let lastEventEnd = null;
     for (const it of items.filter((i) => i.line != null && i.line >= 0).sort((a, b) => a.line - b.line)) {
       if (it.kind === "event") {
         lastEventEnd = lastEventEnd == null ? it.end : Math.max(lastEventEnd, it.end);
-      } else if (it.kind === "task" && it.state === "open" && !it.doing && !it.container && !it.suspended && lastEventEnd != null) {
+      } else if (isScheduledTask(it) && it.state === "open" && !it.doing && !it.suspended && lastEventEnd != null) {
         it.startAfter = lastEventEnd;
       }
     }
@@ -183,11 +195,14 @@ export function schedule(items, cfg, now, dayRel, bounds = {}) {
     if (tk.worked) {
       for (const [a, b] of tk.worked) if (b > a) tk.segments.push([a, b]);
       const spent = tk.spentToday + tk.spentBefore;
-      if (tk.progress != null) need = tk.dur * (1 - tk.progress);
-      else if (spent > 0) need = Math.max(5, tk.dur - spent);
+      if (tk.progress == null && spent > 0) need = Math.max(5, tk.dur - spent);
     } else if (tk.startedAt != null && dayRel === 0 && tk.startedAt < now) {
       tk.segments.push([tk.startedAt, now]);
-      need = Math.max(5, tk.dur - (now - tk.startedAt));
+      if (tk.progress == null) need = Math.max(5, tk.dur - (now - tk.startedAt));
+    }
+    if (tk.progress != null) {
+      need = tk.dur * (1 - tk.progress);
+      if (tk.derivedProgress != null) need = Math.max(Math.min(5, tk.dur), need);
     }
     tk.workedN = tk.segments.length;
     tk.remaining = need;
@@ -214,12 +229,16 @@ export function schedule(items, cfg, now, dayRel, bounds = {}) {
   for (const tk of queue) {
     if (parallel && tk.doing) continue;
     demand += tk.remaining;
-    tk.overflow = fillAfter(free, (!tk.doing && cfg.respectEventOrder === true) ? tk.startAfter : null, tk.remaining, tk.doing ? 0 : cfg.minChunk ?? 0, tk.segments);
+    const chunkMin = tk.doing ? 0 : (cfg.splitTasks === false ? Infinity : (cfg.minChunk ?? 0));
+    tk.overflow = fillAfter(free, (!tk.doing && cfg.respectEventOrder === true) ? tk.startAfter : null, tk.remaining, chunkMin, tk.segments);
   }
   const eventLeft = unionSegs(busy).reduce((s, [a, b]) => s + b - a, 0);
   const unplaced = (parallel ? Math.max(...doing.map((tk) => tk.overflow)) : 0) + queue.filter((tk) => !(parallel && tk.doing)).reduce((n, tk) => n + tk.overflow, 0);
-  const suspended = items.filter((i) => i.kind === "task" && i.state === "open" && !i.container && i.suspended);
-  for (const tk of suspended) tk.remaining = tk.progress != null ? tk.dur * (1 - tk.progress) : Math.max(5, tk.dur - ((tk.spentToday || 0) + (tk.spentBefore || 0)));
+  const suspended = items.filter((i) => isScheduledTask(i) && i.state === "open" && i.suspended);
+  for (const tk of suspended) {
+    tk.remaining = tk.progress != null ? tk.dur * (1 - tk.progress) : Math.max(5, tk.dur - ((tk.spentToday || 0) + (tk.spentBefore || 0)));
+    if (tk.derivedProgress != null) tk.remaining = Math.max(Math.min(5, tk.dur), tk.remaining);
+  }
   return { from, available, demand, overflow: Math.max(0, demand - available), unplaced, free: free.map(([a, b]) => [a, b]), eventLeft, queue, suspended };
 }
 
@@ -286,11 +305,13 @@ export function formatTaskTip(tk, autoKeys = null) {
   if (!tk || (isAutoTask(tk, autoKeys) && !tk.explicitDur && tk.progress == null)) return "";
   const spent = (tk.spentToday || 0) + (tk.spentBefore || 0);
   const pct = tk.progress != null ? Math.round(tk.progress * 100) : spent >= 1 ? Math.min(99, Math.round(spent / (spent + tk.remaining) * 100)) : null;
-  if (pct == null) return "";
+  const subPart = tk.substeps?.total > 0 ? t("review.substeps_tpl", { v0: tk.substeps.done, v1: tk.substeps.total }) : "";
+  if (pct == null) return subPart;
   const beforePart = tk.spentBefore >= 1 ? t("review.estimate_before_sub", { v0: dur(tk.spentBefore) }) : "";
   const donePart = spent >= 1 ? t("review.estimate_done_sub", { v0: dur(spent), v1: dur(tk.spentToday), v2: beforePart }) : "";
   const progPart = tk.progress != null ? t("review.estimate_prog_sub", { v0: pct }) : "";
-  return t("review.estimate_tpl", { v0: dur(tk.dur), v1: donePart, v2: progPart });
+  const base = t("review.estimate_tpl", { v0: dur(tk.dur), v1: donePart, v2: progPart });
+  return subPart ? `${base}\n${subPart}` : base;
 }
 
 export const useClockTotal = (tk) => !tk._hasChildAiWork && !tk.aiSpan && tk.clock && tk.clock.total != null && (!(tk.doing && tk.state === "open") || !(tk._workLogSegs?.length)) && !(tk.clock.partial && (tk._workLogSegs || []).length) && !/←\s*\S+\s*$/.test(tk.label);
@@ -326,7 +347,7 @@ export function dayReview(items, cfg, { live = false, auto = new Set() } = {}) {
       rows.push({ item: tk, label: tk.label, done, state, plannedMinutes: planned, actualMinutes: actual, varianceMinutes: state === "compared" ? actual - planned : null });
       continue;
     }
-    if (tk.kind !== "task" || tk.container || isRev(tk)) continue;
+    if (!isScheduledTask(tk) || isRev(tk)) continue;
     if (tk.game && !(tk.est > 0)) continue;
     const done = tk.state === "done";
     const noPlan = isAutoTask(tk, auto) || (done && !(tk.est > 0) && tk.explicitDur === true && !tk.actual);

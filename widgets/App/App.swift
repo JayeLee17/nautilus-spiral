@@ -25,6 +25,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         // 被 nautilus-widgets://reload 叫起来的：刷新交给 application(_:open:)，这里只管到时候退出
         if note.userInfo?[NSApplication.launchIsDefaultUserInfoKey] as? Bool == false { quitSoon(); return }
+        WidgetData.syncActiveWidgets()
         WidgetCenter.shared.reloadAllTimelines()
         showWindow()
     }
@@ -37,6 +38,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 if url.host == "open", let s = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?.first(where: { $0.name == "url" })?.value, let target = URL(string: s) {
                     NSWorkspace.shared.open(target)
                 } else {
+                    WidgetData.syncActiveWidgets()
                     WidgetCenter.shared.reloadAllTimelines()
                 }
             } else {

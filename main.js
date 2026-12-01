@@ -1,4 +1,4 @@
-/* Nautilus Spiral 2.7.5 (public) — built from src/ by `npm run build` */
+/* Nautilus Spiral 2.7.6 (public) — built from src/ by `npm run build` */
 var __create = Object.create;
 var __defProp = Object.defineProperty;
 var __getOwnPropDesc = Object.getOwnPropertyDescriptor;
@@ -286,7 +286,7 @@ var ZH_MESSAGES = {
   "plugin.mainline_task_has_no_goal_tpl": "🎯 主线「{v0}」还没定目标，先改回 TODO 了",
   "plugin.mainline_to_go_tpl": "🎯 主线还差 {v0} 件",
   "plugin.mainline_tpl": "🎯 主线 {v0}/{v1}（{v2}%）{v3}",
-  "plugin.mark_the_one_to_three": "给最要紧的一到三件写上 [#A]（todo a），螺旋会先排它们",
+  "plugin.mark_the_one_to_three": "给最要紧一到三件写上 todo a，螺旋会先排它们",
   "plugin.mmmm_yyyy": "YYYY年M月",
   "plugin.more_than_tasks_in_progress_tpl": "⏸ 同时在做超过 {v0} 件",
   "plugin.msg": "；",
@@ -415,6 +415,7 @@ var ZH_MESSAGES = {
   "review.scope_grew": "范围扩大",
   "review.spare": "余量",
   "review.stalled_3d": "卡壳顺延 ≥3 天",
+  "review.substeps_tpl": "子项完成 {v0}/{v1}",
   "review.t_tpl": "{v0}轮",
   "review.task_ai": "任务 AI",
   "review.tasks": "普通任务",
@@ -571,7 +572,7 @@ var ZH_MESSAGES = {
   "settings.daily_note_file_name_format": "日记文件名格式",
   "settings.daily_note_folder": "日记文件夹",
   "settings.daily_note_template": "新建日记模板",
-  "settings.daily_notes": "日记",
+  "settings.daily_notes": "日记与模板",
   "settings.date_date_yyyy_mm_dd": "---\n日期: {{date:YYYY-MM-DD}}\n---\n\n## 今日计划\n\n## AI 记录\n{{ai}}",
   "settings.day_ends_at": "一天到几点结束",
   "settings.day_review": "当日复盘",
@@ -584,17 +585,23 @@ var ZH_MESSAGES = {
   "settings.default_task_length_minutes": "默认任务时长（分钟）",
   "settings.disconnect": "断开",
   "settings.discord_webhook_reminders": "Discord Webhook 提醒",
-  "settings.display_timing": "显示与计时",
+  "settings.display_appearance": "显示与外观",
   "settings.draws_active_agent_segments_on": "在螺旋内圈画出各 Agent 干活时段并纳入复盘统计。检测到 Agent Deck 时自动复用其全部 21+ Agent 唯一数据源、收起与 Agent Deck 重叠的重复统计卡片，螺旋自身不再重复扫盘写 ai-usage.json",
   "settings.enter_a_valid_discord_webhook": "请先输入有效的 Discord Webhook URL",
   "settings.enter_template_body_supports_title": "输入模板正文（支持 {{title}}、{{date}}、{{date:YYYY-MM-DD}}、{{time}}、{{ai}}）",
   "settings.estimate_calibration_range": "预估校准范围",
   "settings.estimate_vs_actual": "预估 vs 实际",
   "settings.events_with_a_time_written": "日记里写了时刻的事件（日历里读来的事件用日历自己的颜色）",
+  "settings.exp_full": "完整执行与复盘",
+  "settings.exp_full_desc": "开启实际用时写回、番茄钟、未记录斜纹、复盘面板、主线目标询问与 DOING 防超载/久置暂停",
+  "settings.exp_lightweight": "预估优先（轻量）",
+  "settings.exp_lightweight_desc": "只看螺旋排程与时间预算，关闭自动计时写回、番茄钟栏、未记录斜纹、复盘与硬性暂停弹窗（可随时单独改回）",
+  "settings.experience_preset": "体验预设",
+  "settings.experience_preset_desc": "一键批量切换下方各独立开关；改动任意单项后自动解除匹配",
   "settings.expands_the_left_sidebar_and": "展开左侧栏并切到螺旋日程标签（文件列表等标签仍在，点图标切换）",
   "settings.export_data_for_widgets_external": "导出外部客户端与小组件数据",
-  "settings.exports_widgets_json_and_watches": "导出 widgets.json 并监听 inbox/ 收件箱（供仓库 widgets/ 自编译的 NautilusWidgets.app 或跨平台配套客户端读写）",
-  "settings.exports_widgets_json_and_watches_1": "导出 widgets.json 并监听 inbox/ 收件箱，供跨平台外部配套客户端读写今日主线、进行中、待办与计划进度",
+  "settings.exports_widgets_json_and_watches": "仅在已安装且实际使用 NautilusWidgets.app 或跨平台配套客户端时才导出 widgets.json、监听 inbox/ 并追踪块定位（写入的 ^nw-* 在编辑器与阅读视图中保持视觉隐藏）",
+  "settings.exports_widgets_json_and_watches_1": "仅在检测到跨平台外部配套客户端已启用并活跃读写时导出 widgets.json 并监听 inbox/（写入的 ^nw-* 保持视觉隐藏）",
   "settings.external_client_data_bridge": "🗓 外部客户端数据桥接",
   "settings.filled_in_stop_auto_detecting": "填了就不再自动认；空着 = 库根目录",
   "settings.find_today_s_daily_note": "自动找今天的日记",
@@ -618,6 +625,7 @@ var ZH_MESSAGES = {
   "settings.important_markers": "重要标记",
   "settings.list": "列出",
   "settings.list_calendars": "列出日历",
+  "settings.list_sep": "、",
   "settings.local_agent_session_log_scanning": "本地 Agent 会话日志扫描仅支持桌面端（macOS / Windows / Linux）。",
   "settings.logs_in_tpl": "{v0}。日志在 ~/{v1}{v2}",
   "settings.looks_like_1234567890_xxxx_apps": "形如 1234567890-xxxx.apps.googleusercontent.com",
@@ -664,10 +672,35 @@ var ZH_MESSAGES = {
   "settings.remove_item_tpl": "移除 {v0}",
   "settings.report_issue": "反馈 Issue",
   "settings.reminders_notifications": "🔔 提醒与通知",
+  "settings.require_main_goal": "开始主线前询问完成目标",
+  "settings.require_main_goal_desc": "[#A] 主线切到 DOING 且下面还没有 🎯 目标行时弹出目标设置框；关闭后直接开始，不再弹窗打断",
   "settings.requires_obsidian_1_11_4": "需要 Obsidian 1.11.4+ 的系统钥匙串（SecretStorage）才能安全保存 Webhook，当前版本不会写入 data.json。",
   "settings.respect_journal_event_order": "按日记事件顺序排程",
   "settings.restore_default": "恢复默认",
+  "settings.review_ai_prompt": "AI 复盘提示词模板",
+  "settings.review_ai_prompt_desc": "点击完整复盘视图中的「交给主力 Agent 复盘」时附加在数据摘要前方的指令头；留空则使用内置三段式诊断提示词",
+  "settings.review_custom_reasons": "自定义偏差原因标签",
+  "settings.review_custom_reasons_desc_tpl": "补充在内置原因（{v0}）之后的归因胶囊标签；移除自定义标签后，历史已归因任务的原标签文字仍会保留显示",
+  "settings.review_custom_reasons_placeholder": "添加原因标签（如：需求变更、环境问题）",
+  "settings.review_default_mode": "完整复盘默认打开周期",
+  "settings.review_default_mode_desc": "从命令面板、今日复盘底部按钮或今日螺旋顶栏打开完整复盘视图时的默认周期（在历史日点顶栏统计图标仍打开该日）",
+  "settings.review_full_view": "📊 完整复盘视图",
+  "settings.review_mode_day": "日",
+  "settings.review_mode_month": "月",
+  "settings.review_mode_week": "周",
+  "settings.review_open_full": "完整螺旋复盘",
+  "settings.review_open_full_btn": "打开完整螺旋复盘",
+  "settings.review_open_full_desc": "在新标签页打开日 / 周 / 月六维螺旋复盘工作台",
+  "settings.review_reasons_ai": "🏷 偏差归因与 AI 复盘",
+  "settings.review_show_ai_synergy": "显示 Agent 协同与漂移",
+  "settings.review_show_ai_synergy_desc": "在完整复盘视图中展示「主线对齐与漂移」「AI 辅助 vs 纯人工校准」及「高拉扯返工」（需已有会话数据）",
+  "settings.review_show_rhythm": "显示 24h 节律与碎片度",
+  "settings.review_show_rhythm_desc": "在完整复盘视图中展示 24 小时高效专注 / AI / 未记录热力带与切片碎片化统计",
+  "settings.review_show_trend": "显示近 8 周预估准确度趋势",
+  "settings.review_show_trend_desc": "在完整复盘视图中展示近 8 周偏差倍率折线图；关闭后上方时间账单自动占满整行",
+  "settings.review_sidebar_timing": "侧栏与计时",
   "settings.review_the_last_n_days": "复盘看最近几天",
+  "settings.review_timing": "复盘与计时",
   "settings.run_doing_tasks_in_parallel": "DOING 并行排",
   "settings.saved_in_system_keychain_not": "已保存至系统钥匙串（不进 data.json）。不用你回答的提醒会发到该频道；需要点按钮的仍在本机弹窗。清空或点「清除」可停用",
   "settings.schedule": "作息",
@@ -681,9 +714,13 @@ var ZH_MESSAGES = {
   "settings.shortest_chunk_minutes": "最短一段（分钟）",
   "settings.show_agent_collaboration": "显示人机协作",
   "settings.show_nautilus_spiral_in_the": "启动时左侧栏显示螺旋日程",
+  "settings.show_pomodoro_bar": "显示顶部番茄钟栏",
+  "settings.show_pomodoro_bar_desc": "在「今天」容量区下方显示轻量化番茄钟条；关闭可省出纵向空间，通过命令或右键主动开启一轮时仍会临时显示",
   "settings.show_unrecorded_time": "显示没记录的时间",
   "settings.skip_these_calendars": "不读这些日历",
   "settings.spiral_display": "螺旋显示",
+  "settings.split_tasks_across_events": "允许把长任务拆段填进空档",
+  "settings.split_tasks_across_events_desc": "开启后，任务遇固定事件可拆成多段填满空档；关闭则整块排程——放不下整个跳到下个足够大的空档，让短任务自动前补位（进行中的 DOING 仍立即开始）",
   "settings.standalone_fallback_used_only_when": "独立运行回退选项（仅停用 Agent Deck 时生效）",
   "settings.status_bar": "状态栏",
   "settings.status_bar_timer_alerts": "状态栏计时提醒",
@@ -696,7 +733,7 @@ var ZH_MESSAGES = {
   "settings.task_scheduling": "任务排程",
   "settings.tasks_containing_any_of_these": "任务含以下任一文字时，按上方「重要 / 超出」颜色高亮；建议用 emoji、#标签或 [[双链]]，避免过短的普通词误匹配正文",
   "settings.tasks_whose_block_carries_a": "块里带 [#A] 的任务，还有编辑器里主线块下面的进度条",
-  "settings.tasks_whose_block_carries_a_1": "块里带 [#A]（简写 todo a）的任务是这一天的主线，一天最多 3 块，按日记里的先后取（超出部分不计入主线）。面板最上面列出来，排程时排在 DOING 后面、别的待办前面，螺旋上单独上色（默认大红，在上面「🎨 颜色」里改）；状态栏没在计时时显示下一件主线；过了日期分界，把前一天的完成率写进那篇日记的属性 mainline / mainline-rate",
+  "settings.tasks_whose_block_carries_a_1": "块里带 [#A]（简写 todo a）的任务是这一天的主线，按日记里的先后排在面板最上面，排程时排在 DOING 后面、别的待办前面，螺旋上单独上色（默认大红，在上面「🎨 颜色」里改）；状态栏没在计时时显示下一件主线；过了日期分界，把前一天的完成率写进那篇日记的属性 mainline / mainline-rate",
   "settings.tasks_with_an_important_marker": "带重要标记的任务，也用在排不下、超时的提示上",
   "settings.template_content": "模板内容",
   "settings.template_file_path": "模板文件路径",
@@ -712,6 +749,8 @@ var ZH_MESSAGES = {
   "settings.today_follows_the_daily_note": "按「作息与日记」页的「日记日期分界」算今天：已经开着就切过去，没开就开一个新标签，还没有这篇就新建",
   "settings.today_only": "（只追踪今天的）",
   "settings.today_s_review_in_the": "列表里的「📋 今日复盘」：这一天每件任务的预计和实际，逐件对照。只有做完、也记到了实际用时的才算进偏差",
+  "settings.top_level_budget_only": "仅排程表层人工任务",
+  "settings.top_level_budget_only_desc": "开启后，只有顶层人工任务参与螺旋排程与容量预算，缩进子任务仅作为步骤清单与上下文日志（已记实做时段、DOING、[#A] 与 🤖 AI 子块仍保留显示）",
   "settings.top_of_note_below_frontmatter": "日记开头（属性头下方）",
   "settings.track_gaming_time": "记录游戏时间",
   "settings.track_non_steam_games": "追踪非 Steam 游戏",
@@ -752,6 +791,8 @@ var ZH_MESSAGES = {
   "spiral.all_done": " · 全部做完 ✓",
   "spiral.all_labels_including_done": "全部显示（含已完成）",
   "spiral.auto_all_on_wide_active": "自动（宽屏全显 / 窄栏仅未完成）",
+  "spiral.budget_avail_tpl": "可排 {v0} / {v1}",
+  "spiral.budget_events_tpl": "事件 {v0} / {v1}",
   "spiral.by_tag_link": "按标签 / 链接分：",
   "spiral.calendar_tpl": "日历：{v0}{v1}",
   "spiral.cancel_this_reservation_won_t": "取消本次预订（不计入已完成）",
@@ -818,7 +859,7 @@ var ZH_MESSAGES = {
   "spiral.live_session_state_tokens_are": "实时会话状态 · token 为本日会话合计",
   "spiral.m_d_ddd": "M/D ddd",
   "spiral.mainline_1_tpl": "🎯 主线 {v0}/{v1} · {v2}%",
-  "spiral.mainline_tasks_whose_block_carries_tpl": "主线：块里带 [#A]（简写 todo a）的任务，一天最多 {v0} 块，按日记里的先后取。排程时排在 DOING 后面、别的待办前面",
+  "spiral.mainline_tasks_whose_block_carries_tpl": "主线：块里带 [#A]（简写 todo a）的任务，按日记里的先后排程，排在 DOING 后面、别的待办前面",
   "spiral.mainline_tpl": " 主线 {v0}/{v1}",
   "spiral.mirrored_from_click_to_open_tpl": "镜像自 {v0}（点击打开源笔记）",
   "spiral.most_overestimated": "估得最长的几件：",
@@ -832,7 +873,7 @@ var ZH_MESSAGES = {
   "spiral.no_agents_tpl": "{v0}  没用 Agent",
   "spiral.no_estimate": "未预估",
   "spiral.no_gap_fits_enough_time": "空档不足：总时间够，但没有一段连续的空档放得下，这么多分钟没排进去",
-  "spiral.no_mainline_yet_mark_the": "还没定主线：给最要紧的一到三件写上 [#A]",
+  "spiral.no_mainline_yet_mark_the": "还没定主线：给最要紧一到三件写上 todo a",
   "spiral.off_by_prefix_tpl": " · 偏差 {v0}",
   "spiral.no_session_details_were_recorded": "这段记录没有会话明细",
   "spiral.not_recorded": "没有记录",
@@ -910,12 +951,14 @@ var ZH_MESSAGES = {
   "spiral.under": "少用",
   "spiral.underestimated_overestimated_close_within_20_tpl": "估短 {v0} 件 · 估长 {v1} 件 · 差不多 {v2} 件（±20% 以内）· 一件一般是预估的 {v3} 倍",
   "spiral.unfinished": "没做完",
+  "spiral.unfinished_summary_tpl": "没做完 · {v0} 项",
   "spiral.unpin": "取消固定",
   "spiral.untitled_session": "未命名会话",
   "spiral.view_all_sessions_in_agent_tpl": "在 Agent Deck 查看全部 {v0} 个会话 ↗",
   "spiral.view_all_sessions_tpl": "查看全部 {v0} 个会话",
   "spiral.waiting_for_reply": "等你回复",
   "spiral.won_t_fit": "排不下",
+  "spiral.won_t_fit_summary_tpl": "排不下 · {v0} · {v1} 项",
   "spiral.worked_on_moved_away": "做过 · 已挪走"
 };
 
@@ -1167,7 +1210,7 @@ var EN_MESSAGES = {
   "plugin.mainline_task_has_no_goal_tpl": '🎯 Mainline task "{v0}" has no goal yet, so it went back to TODO',
   "plugin.mainline_to_go_tpl": "🎯 Mainline: {v0} to go",
   "plugin.mainline_tpl": "🎯 Mainline {v0}/{v1} ({v2}%){v3}",
-  "plugin.mark_the_one_to_three": "Mark the one to three most important things with [#A] (todo a) and the spiral schedules them first",
+  "plugin.mark_the_one_to_three": "Mark the one to three most important things with todo a and the spiral schedules them first",
   "plugin.mmmm_yyyy": "MMMM YYYY",
   "plugin.more_than_tasks_in_progress_tpl": "⏸ More than {v0} tasks in progress",
   "plugin.msg": "; ",
@@ -1296,6 +1339,7 @@ var EN_MESSAGES = {
   "review.scope_grew": "Scope grew",
   "review.spare": "Spare",
   "review.stalled_3d": "Stalled ≥3d",
+  "review.substeps_tpl": "Substeps {v0}/{v1}",
   "review.t_tpl": "{v0}t",
   "review.task_ai": "Task AI",
   "review.tasks": "Tasks",
@@ -1452,7 +1496,7 @@ var EN_MESSAGES = {
   "settings.daily_note_file_name_format": "Daily note file name format",
   "settings.daily_note_folder": "Daily note folder",
   "settings.daily_note_template": "Daily note template",
-  "settings.daily_notes": "Daily notes",
+  "settings.daily_notes": "Daily notes & templates",
   "settings.date_date_yyyy_mm_dd": "---\ndate: {{date:YYYY-MM-DD}}\n---\n\n## Today\n\n## AI Log\n{{ai}}",
   "settings.day_ends_at": "Day ends at",
   "settings.day_review": "Day review",
@@ -1465,17 +1509,23 @@ var EN_MESSAGES = {
   "settings.default_task_length_minutes": "Default task length (minutes)",
   "settings.disconnect": "Disconnect",
   "settings.discord_webhook_reminders": "Discord webhook reminders",
-  "settings.display_timing": "Display & timing",
+  "settings.display_appearance": "Display & appearance",
   "settings.draws_active_agent_segments_on": "Draws active agent segments on the inner rings and feeds review analytics. When Agent Deck is enabled, reuses its unified 21+ agent store automatically, hides duplicate summary panels, and pauses local disk scanning.",
   "settings.enter_a_valid_discord_webhook": "Enter a valid Discord Webhook URL first",
   "settings.enter_template_body_supports_title": "Enter template body (supports {{title}}, {{date}}, {{date:YYYY-MM-DD}}, {{time}}, {{ai}})",
   "settings.estimate_calibration_range": "Estimate calibration range",
   "settings.estimate_vs_actual": "Estimate vs actual",
   "settings.events_with_a_time_written": "Events with a time written in the daily note (calendar events use their calendar's color)",
+  "settings.exp_full": "Full execution & review",
+  "settings.exp_full_desc": "Enable actual time write-back, Pomodoro, unrecorded hatching, reviews, mainline goal prompts, and DOING limits",
+  "settings.exp_lightweight": "Estimate-first (light)",
+  "settings.exp_lightweight_desc": "Focus on spiral planning & budget; turn off auto clock write-back, Pomodoro bar, unrecorded hatch, reviews, and limit prompts",
+  "settings.experience_preset": "Experience preset",
+  "settings.experience_preset_desc": "Batch-apply the toggles below; customizing any individual option clears the highlight",
   "settings.expands_the_left_sidebar_and": "Expands the left sidebar and switches to the Nautilus Spiral tab (other tabs like the file list stay; click their icons to switch)",
   "settings.export_data_for_widgets_external": "Export data for widgets & external clients",
-  "settings.exports_widgets_json_and_watches": "Exports widgets.json and watches inbox/ for NautilusWidgets.app (buildable from widgets/) or cross-platform companion clients",
-  "settings.exports_widgets_json_and_watches_1": "Exports widgets.json and watches inbox/ for cross-platform companion clients to read schedule snapshots and send completion commands",
+  "settings.exports_widgets_json_and_watches": "Exports widgets.json, watches inbox/, and tracks line locators only when NautilusWidgets.app or a companion client is installed and actively in use (^nw-* locators stay visually hidden everywhere)",
+  "settings.exports_widgets_json_and_watches_1": "Exports widgets.json and watches inbox/ only when a cross-platform companion client is actively in use (^nw-* locators stay visually hidden everywhere)",
   "settings.external_client_data_bridge": "🗓 External client data bridge",
   "settings.filled_in_stop_auto_detecting": "Filled in = stop auto-detecting; empty = vault root",
   "settings.find_today_s_daily_note": "Find today's daily note automatically",
@@ -1499,6 +1549,7 @@ var EN_MESSAGES = {
   "settings.important_markers": "Important markers",
   "settings.list": "List",
   "settings.list_calendars": "List calendars",
+  "settings.list_sep": ", ",
   "settings.local_agent_session_log_scanning": "Local agent session log scanning is only available on desktop (macOS / Windows / Linux).",
   "settings.logs_in_tpl": "{v0}. Logs in ~/{v1}{v2}",
   "settings.looks_like_1234567890_xxxx_apps": "Looks like 1234567890-xxxx.apps.googleusercontent.com",
@@ -1545,10 +1596,35 @@ var EN_MESSAGES = {
   "settings.remove_item_tpl": "Remove {v0}",
   "settings.report_issue": "Report Issue",
   "settings.reminders_notifications": "🔔 Reminders & notifications",
+  "settings.require_main_goal": "Ask for goal when starting mainline",
+  "settings.require_main_goal_desc": "Prompt for a 🎯 goal when an [#A] mainline starts without one; turn off to start without modal interruption",
   "settings.requires_obsidian_1_11_4": "Requires Obsidian 1.11.4+ SecretStorage so the webhook URL is never stored in data.json.",
   "settings.respect_journal_event_order": "Respect journal event order",
   "settings.restore_default": "Restore default",
+  "settings.review_ai_prompt": "AI review prompt template",
+  "settings.review_ai_prompt_desc": 'Instruction header prepended to the Markdown summary when clicking "Send to primary agent"; leave blank to use the built-in 3-point diagnostic prompt',
+  "settings.review_custom_reasons": "Custom deviation reason tags",
+  "settings.review_custom_reasons_desc_tpl": "Extra reason chips appended after the built-in set ({v0}); removing a tag later still preserves the label on previously tagged tasks",
+  "settings.review_custom_reasons_placeholder": "Add reason tag (e.g. Spec drift, Env issue)",
+  "settings.review_default_mode": "Default full-review period",
+  "settings.review_default_mode_desc": "Default period when opening the full Spiral Review from the command palette, today's review footer, or today's spiral header (inspecting a past day still opens that day)",
+  "settings.review_full_view": "📊 Full review view",
+  "settings.review_mode_day": "Day",
+  "settings.review_mode_month": "Month",
+  "settings.review_mode_week": "Week",
+  "settings.review_open_full": "Full Spiral Review",
+  "settings.review_open_full_btn": "Open full Spiral Review",
+  "settings.review_open_full_desc": "Open the Day / Week / Month six-dimensional review dashboard in a tab",
+  "settings.review_reasons_ai": "🏷 Deviation reasons & AI export",
+  "settings.review_show_ai_synergy": "Show Agent synergy & drift",
+  "settings.review_show_ai_synergy_desc": "Show mainline plan alignment, AI vs human calibration, and high-friction rework cards (when session data exists)",
+  "settings.review_show_rhythm": "Show 24h rhythm & fragmentation",
+  "settings.review_show_rhythm_desc": "Show the 24-hour focus / AI / unrecorded heatmap and segment fragmentation metrics",
+  "settings.review_show_trend": "Show 8-week estimate trend",
+  "settings.review_show_trend_desc": "Show the 8-week actual/estimate trend chart; hiding it lets the Time budget card span the full row",
+  "settings.review_sidebar_timing": "Sidebar & timing",
   "settings.review_the_last_n_days": "Review the last N days",
+  "settings.review_timing": "Review & timing",
   "settings.run_doing_tasks_in_parallel": "Run DOING tasks in parallel",
   "settings.saved_in_system_keychain_not": "Saved in system keychain (not in data.json). Non-interactive reminders post to this webhook; interactive ones still pop up locally. Clear to disable.",
   "settings.schedule": "Schedule",
@@ -1562,9 +1638,13 @@ var EN_MESSAGES = {
   "settings.shortest_chunk_minutes": "Shortest chunk (minutes)",
   "settings.show_agent_collaboration": "Show agent collaboration",
   "settings.show_nautilus_spiral_in_the": "Show Nautilus Spiral in the left sidebar on startup",
+  "settings.show_pomodoro_bar": "Show Pomodoro bar",
+  "settings.show_pomodoro_bar_desc": "Show the lightweight Pomodoro bar below capacity today; turn off to save vertical space (still appears while an active timer runs)",
   "settings.show_unrecorded_time": "Show unrecorded time",
   "settings.skip_these_calendars": "Skip these calendars",
   "settings.spiral_display": "Spiral display",
+  "settings.split_tasks_across_events": "Split long tasks across gaps",
+  "settings.split_tasks_across_events_desc": "When on, tasks split around fixed events; when off, tasks stay whole and skip tight gaps so shorter tasks move up (active DOING still starts now)",
   "settings.standalone_fallback_used_only_when": "Standalone fallback (used only when Agent Deck is off)",
   "settings.status_bar": "Status bar",
   "settings.status_bar_timer_alerts": "Status bar timer alerts",
@@ -1577,7 +1657,7 @@ var EN_MESSAGES = {
   "settings.task_scheduling": "Task scheduling",
   "settings.tasks_containing_any_of_these": "Tasks containing any of these use the Important / overflow color above; prefer emoji, #tags, or [[links]] so short words don't match normal text",
   "settings.tasks_whose_block_carries_a": "Tasks whose block carries [#A], and the progress bar under mainline blocks in the editor",
-  "settings.tasks_whose_block_carries_a_1": "Tasks whose block carries [#A] (short form: todo a) are the day's mainline: at most 3 blocks a day, taken in note order (extras beyond 3 do not count as mainline). They're listed at the top of the panel, scheduled after DOING and before other to-dos, and get their own color on the spiral (red by default; change it under 🎨 Colors above). When no timer is running, the status bar shows the next mainline task. After the day cutoff, the previous day's completion rate is written into that note's properties mainline / mainline-rate",
+  "settings.tasks_whose_block_carries_a_1": "Tasks whose block carries [#A] (short form: todo a) are the day's mainline, listed at the top of the panel in note order, scheduled after DOING and before other to-dos, and given their own color on the spiral (red by default; change it under 🎨 Colors above). When no timer is running, the status bar shows the next mainline task. After the day cutoff, the previous day's completion rate is written into that note's properties mainline / mainline-rate",
   "settings.tasks_with_an_important_marker": "Tasks with an important marker; also used for won't-fit and overtime warnings",
   "settings.template_content": "Template content",
   "settings.template_file_path": "Template file path",
@@ -1593,6 +1673,8 @@ var EN_MESSAGES = {
   "settings.today_follows_the_daily_note": `"Today" follows the daily note cutoff under Schedule & daily notes: switch to it if it's open, otherwise open it in a new tab, creating it if needed`,
   "settings.today_only": " (today only)",
   "settings.today_s_review_in_the": `"📋 Today's review" in the list: estimate and actual for every task of the day, side by side. Only tasks that are done and have actual time recorded count toward the difference`,
+  "settings.top_level_budget_only": "Schedule top-level manual tasks only",
+  "settings.top_level_budget_only_desc": "When on, only top-level manual tasks enter spiral capacity; indented subtasks act as checklist/context logs (except recorded actuals, DOING, [#A], and 🤖 AI items)",
   "settings.top_of_note_below_frontmatter": "Top of note (below frontmatter)",
   "settings.track_gaming_time": "Track gaming time",
   "settings.track_non_steam_games": "Track non-Steam games",
@@ -1633,6 +1715,8 @@ var EN_MESSAGES = {
   "spiral.all_done": " · all done ✓",
   "spiral.all_labels_including_done": "All labels (including done)",
   "spiral.auto_all_on_wide_active": "Auto (all on wide / active on narrow)",
+  "spiral.budget_avail_tpl": "Available {v0} / {v1}",
+  "spiral.budget_events_tpl": "Events {v0} / {v1}",
   "spiral.by_tag_link": "By tag / link:",
   "spiral.calendar_tpl": "Calendar: {v0}{v1}",
   "spiral.cancel_this_reservation_won_t": "Cancel this reservation (won't be logged as completed)",
@@ -1699,7 +1783,7 @@ var EN_MESSAGES = {
   "spiral.live_session_state_tokens_are": "Live session state · tokens are daily session totals",
   "spiral.m_d_ddd": "ddd M/D",
   "spiral.mainline_1_tpl": "🎯 Mainline {v0}/{v1} · {v2}%",
-  "spiral.mainline_tasks_whose_block_carries_tpl": "Mainline: tasks whose block carries [#A] (short form: todo a), at most {v0} blocks a day, taken in note order. Scheduled after DOING and before other to-dos",
+  "spiral.mainline_tasks_whose_block_carries_tpl": "Mainline: tasks whose block carries [#A] (short form: todo a), scheduled in note order after DOING and before other to-dos",
   "spiral.mainline_tpl": " Mainline {v0}/{v1}",
   "spiral.mirrored_from_click_to_open_tpl": "Mirrored from {v0} (click to open source note)",
   "spiral.most_overestimated": "Most overestimated:",
@@ -1713,7 +1797,7 @@ var EN_MESSAGES = {
   "spiral.no_agents_tpl": "{v0}  no agents",
   "spiral.no_estimate": "No estimate",
   "spiral.no_gap_fits_enough_time": "No gap fits: enough time in total, but no single free gap is long enough; this many minutes could not be placed",
-  "spiral.no_mainline_yet_mark_the": "No mainline yet: mark the one to three most important things with [#A]",
+  "spiral.no_mainline_yet_mark_the": "No mainline yet: mark the one to three most important things with todo a",
   "spiral.off_by_prefix_tpl": " · off by {v0}",
   "spiral.no_session_details_were_recorded": "No session details were recorded for this segment",
   "spiral.not_recorded": "Not recorded",
@@ -1791,12 +1875,14 @@ var EN_MESSAGES = {
   "spiral.under": "under",
   "spiral.underestimated_overestimated_close_within_20_tpl": "Underestimated {v0} · overestimated {v1} · close {v2} (within ±20%) · a task typically takes {v3}× its estimate",
   "spiral.unfinished": "Unfinished",
+  "spiral.unfinished_summary_tpl": "Unfinished · {v0}",
   "spiral.unpin": "Unpin",
   "spiral.untitled_session": "Untitled session",
   "spiral.view_all_sessions_in_agent_tpl": "View all {v0} sessions in Agent Deck ↗",
   "spiral.view_all_sessions_tpl": "View all {v0} sessions",
   "spiral.waiting_for_reply": "Waiting for reply",
   "spiral.won_t_fit": "Won't fit",
+  "spiral.won_t_fit_summary_tpl": "Won't fit · {v0} · {v1}",
   "spiral.worked_on_moved_away": "Worked on · moved away"
 };
 
@@ -1853,7 +1939,7 @@ function initObsidianLocale(ob = OB) {
 initObsidianLocale(OB);
 
 // src/plugin/nautilus-spiral.js
-var OB29 = __toESM(require("obsidian"), 1);
+var OB30 = __toESM(require("obsidian"), 1);
 
 // src/core/hooks.js
 function createHookRegistry() {
@@ -1889,7 +1975,7 @@ function getHooks() {
 // src/core/constants.js
 var VIEW_TYPE = "nautilus-spiral";
 var REVIEW_VIEW_TYPE = "nautilus-spiral-review";
-var MAIN_MAX = 3;
+var MAIN_MAX = Infinity;
 var AUTO_MARK = "🤖 ";
 var GAME_MARK = "🎮 ";
 var AI_IDLE = 5;
@@ -2003,11 +2089,21 @@ function createDefaults() {
     pomodoroHistory: {},
     pomodoroInterrupted: {},
     reviewReasons: {},
+    reviewDefaultMode: "week",
+    reviewShowTrend: true,
+    reviewShowRhythm: true,
+    reviewShowAiSynergy: true,
+    reviewCustomReasons: "",
+    reviewAiPrompt: "",
     hideDoneOnSpiral: false,
     spiralCollapsed: false,
     showSpiralLabels: "auto",
     progressStep: 25,
     respectEventOrder: false,
+    splitTasks: true,
+    topLevelBudgetOnly: false,
+    showPomodoro: true,
+    requireMainGoal: true,
     customSchedulePresets: [],
     welcomeGuideVersion: "",
     updateCheck: true,
@@ -2065,6 +2161,57 @@ function getSchedulePresets() {
   ];
 }
 var SCHEDULE_PRESETS = getSchedulePresets();
+function getExperiencePresets() {
+  return [
+    {
+      id: "lightweight",
+      name: t("settings.exp_lightweight"),
+      desc: t("settings.exp_lightweight_desc"),
+      values: {
+        clockToNote: false,
+        showPomodoro: false,
+        showUnrecorded: false,
+        showDayReview: false,
+        showReview: false,
+        requireMainGoal: false,
+        doingLimit: 0,
+        staleHours: 0
+      }
+    },
+    {
+      id: "full",
+      name: t("settings.exp_full"),
+      desc: t("settings.exp_full_desc"),
+      values: {
+        clockToNote: true,
+        showPomodoro: true,
+        showUnrecorded: true,
+        showDayReview: true,
+        showReview: true,
+        requireMainGoal: true,
+        doingLimit: 3,
+        staleHours: 3
+      }
+    }
+  ];
+}
+var EXPERIENCE_PRESETS = getExperiencePresets();
+function matchExperiencePreset(cfg, presets = EXPERIENCE_PRESETS) {
+  if (!cfg || typeof cfg !== "object") return null;
+  for (const preset of presets) {
+    const vals = preset?.values || {};
+    const ok = Object.entries(vals).every(([k, expected]) => {
+      if (typeof expected === "boolean") {
+        const cur2 = k in cfg ? cfg[k] !== false : DEFAULTS[k] !== false;
+        return cur2 === expected;
+      }
+      const cur = Number(cfg[k] ?? DEFAULTS[k]);
+      return cur === expected;
+    });
+    if (ok) return preset;
+  }
+  return null;
+}
 function getColors() {
   return {
     main: [t("config.mainline"), "#cf4d4a"],
@@ -2216,6 +2363,8 @@ function pastDayComputeSig({ dayKey, content, cfg, cal, mirrorSig = "" }) {
     cfg.priorityMarkers,
     cfg.showMain !== false,
     !!cfg.respectEventOrder,
+    cfg.splitTasks !== false,
+    !!cfg.topLevelBudgetOnly,
     mirrorSig || "",
     (cfg.dayBounds || {})[dayKey] || null,
     (cfg.doneTimes || {})[dayKey] || null,
@@ -2336,7 +2485,7 @@ function isoWeekFromDayStr(raw, cfgFormat = "YYYY_MM_DD") {
   const dayNum = dt.getUTCDay() || 7;
   dt.setUTCDate(dt.getUTCDate() + 4 - dayNum);
   const yearStart = new Date(Date.UTC(dt.getUTCFullYear(), 0, 1));
-  const weekNo = Math.ceil(((dt - yearStart) / 864e5 + 1) / 7);
+  const weekNo = Math.ceil(((dt.getTime() - yearStart.getTime()) / 864e5 + 1) / 7);
   return `${dt.getUTCFullYear()}-W${pad(weekNo)}`;
 }
 function parseHourClock(v) {
@@ -2672,6 +2821,60 @@ var LIST_RE = /^(\s*)(?:[-*+]|\d+[.)])\s+(.*)$/;
 var STAMP_RE = /^\*\*(\d{1,2})[:：](\d{2})\*\*\s*/;
 var CHECKBOX_RE = /^\[([ xX/-])\]\s*/;
 var BLOCK_ID_RE = /^\^[\w-]+\s*$/;
+var WIDGET_BLOCK_ID_RE = /^nw-[a-z0-9]{4,}$/i;
+var isWidgetBlockId = (id) => WIDGET_BLOCK_ID_RE.test(String(id || "").trim());
+function widgetBlockIdRanges(text) {
+  if (!text || !/\^nw-/i.test(text)) return [];
+  const out = [];
+  let offset = 0;
+  let fence = "";
+  let fenceLen = 0;
+  for (const rawLine of String(text).split("\n")) {
+    const line = stripCr(rawLine);
+    const fm = /^\s*(`{3,}|~{3,})(.*)$/.exec(line);
+    if (fm) {
+      if (!fence) {
+        if (!(fm[1][0] === "`" && fm[2].includes("`"))) {
+          fence = fm[1][0];
+          fenceLen = fm[1].length;
+        }
+      } else if (fm[1][0] === fence && fm[1].length >= fenceLen && !fm[2].trim()) {
+        fence = "";
+      }
+    } else if (!fence) {
+      const m = /(?:[ \t]+|^)\^(nw-[a-z0-9]{4,})[ \t]*$/i.exec(line);
+      if (m) out.push({ from: offset + m.index, to: offset + line.length, id: m[1] });
+    }
+    offset += rawLine.length + 1;
+  }
+  return out;
+}
+function redirectHiddenWidgetIdTransaction(text, { change = null, prevHead = -1, nextHead = -1, selectionEmpty = true } = {}) {
+  const ranges = widgetBlockIdRanges(text);
+  if (!ranges.length) return null;
+  if (change && change.from === change.to && change.insert) {
+    for (const r of ranges) {
+      if (change.insert.startsWith("\n") && change.from === r.from) {
+        return { change: { from: r.to, to: r.to, insert: change.insert }, head: r.to + change.insert.length };
+      }
+      if (!change.insert.includes("\n") && change.from > r.from && change.from <= r.to) {
+        return { change: { from: r.from, to: r.from, insert: change.insert }, head: r.from + change.insert.length };
+      }
+    }
+    return null;
+  }
+  if (!change && selectionEmpty && nextHead >= 0) {
+    for (const r of ranges) {
+      if (nextHead > r.from && nextHead <= r.to) {
+        if (prevHead === r.from && nextHead === r.to) {
+          return { head: r.to < text.length ? r.to + 1 : r.from };
+        }
+        return { head: r.from };
+      }
+    }
+  }
+  return null;
+}
 var KEYWORD_RE = new RegExp(`^(${KW_ALT})\\s+`);
 var SHORT_KW_RE = new RegExp(`^(${KW_ALT})`, "i");
 var MAIN_KW_RE_SRC = `TODOFORAI|TODO4AI|TODO2AI|TODOTOAI|${KW_ALT}`;
@@ -3064,7 +3267,7 @@ function formatGameClock(min, allow24 = false) {
   if (allow24 && m === 1440) return "24:00";
   return clock(m);
 }
-function resolveGameRange({ start, end, explicitNext }, cfg) {
+function resolveGameRange({ start, end, explicitNext = false }, cfg) {
   const dayOffset = start < journalDayCutoff(cfg) * 60 ? 1440 : 0;
   const overnight = explicitNext || end <= start ? 1440 : 0;
   return [start + dayOffset, end + dayOffset + overnight];
@@ -3659,12 +3862,96 @@ function detectJournal(app, cfg) {
   return _jdet;
 }
 var SLEEP_EVENT_LABEL = /^(?:[😴🛏🛌]\uFE0F?\s*)?(?:睡觉|睡眠|sleep)(?:$|\s*[（(：:])/iu;
+var AD_RECORD_RE = /<!--\s*ad-(?:turn|summary(?:-pending)?):[^>]*-->/i;
+var isScheduledTask = (item) => Boolean(item && item.kind === "task" && !item.container && !item.substep);
+var isCountedDoneTask = (item) => Boolean(item && item.kind === "task" && item.state === "done" && !item.substep);
+var isAbsorbableSubstep = (child, strictTopLevel, ownMeta = null) => {
+  if (!child || child.kind !== "task" || child.auto) return false;
+  const own = ownMeta?.get(child.line);
+  const childOwnDoing = own ? own.doing : Boolean(child.doing);
+  return Boolean(
+    !childOwnDoing && !child.actual && !child.clock && child.priority !== "A" && (strictTopLevel || !child.explicitDur)
+  );
+};
+function applyParentSubsteps(parent, absorbed, ownMeta = null) {
+  if (!absorbed.length) return;
+  const done = absorbed.filter((c) => (ownMeta?.get(c.line)?.state ?? c.state) === "done").length;
+  const total = absorbed.length;
+  parent.substeps = { done, total };
+  if (parent.state === "open" && parent.progress == null && done > 0) {
+    parent.derivedProgress = done / total;
+    parent.progress = Math.min(0.95, parent.derivedProgress);
+  }
+}
+function annotateTaskHierarchy(items, cfg, ownMeta = null) {
+  const topLevelOnly = cfg?.topLevelBudgetOnly === true;
+  if (topLevelOnly) {
+    for (let i = 0; i < items.length; i++) {
+      const t2 = items[i];
+      if (t2.indent !== 0 || t2.kind !== "task" || t2.auto || t2.state !== "open" && t2.state !== "done") continue;
+      const absorbed = [];
+      let skipIndent = null;
+      for (let j = i + 1; j < items.length && items[j].indent > t2.indent; j++) {
+        const ch = items[j];
+        if (skipIndent != null && ch.indent <= skipIndent) skipIndent = null;
+        if (skipIndent != null) continue;
+        if (ch.auto) {
+          skipIndent = ch.indent;
+          continue;
+        }
+        if (isAbsorbableSubstep(ch, true, ownMeta)) {
+          ch.substep = true;
+          ch.substepOf = t2.line;
+          absorbed.push(ch);
+        }
+      }
+      applyParentSubsteps(t2, absorbed, ownMeta);
+    }
+    return;
+  }
+  items.forEach((tItem, i) => {
+    if (tItem.kind !== "task" || tItem.state !== "open" || tItem.explicitDur === true || tItem.startedAt != null) return;
+    for (let j = i + 1; j < items.length && items[j].indent > tItem.indent; j++) {
+      if (items[j].kind === "task" && !items[j].auto) {
+        tItem.container = true;
+        break;
+      }
+    }
+  });
+  for (let i = items.length - 1; i >= 0; i--) {
+    const t2 = items[i];
+    const budgetedParent = t2.explicitDur === true || t2.state === "done" && (Boolean(t2.actual) || Boolean(t2.clock));
+    if (t2.kind !== "task" || t2.state !== "open" && t2.state !== "done" || t2.auto || t2.container || t2.substep || !budgetedParent) continue;
+    const absorbed = [];
+    let skipIndent = null;
+    for (let j = i + 1; j < items.length && items[j].indent > t2.indent; j++) {
+      const ch = items[j];
+      if (skipIndent != null && ch.indent <= skipIndent) skipIndent = null;
+      if (skipIndent != null) continue;
+      if (ch.auto) {
+        skipIndent = ch.indent;
+        continue;
+      }
+      if (ch.substep) continue;
+      if (isAbsorbableSubstep(ch, false, ownMeta)) {
+        ch.substep = true;
+        ch.substepOf = t2.line;
+        absorbed.push(ch);
+      } else if (ch.kind === "task") {
+        skipIndent = ch.indent;
+      }
+    }
+    applyParentSubsteps(t2, absorbed, ownMeta);
+  }
+}
 function parseJournal(content, cfg) {
   const prioMatchers = compilePriorityMarkers(cfg.priorityMarkers);
   const sleepCutoff = matchSchedulePreset(cfg)?.id === "late" ? journalDayCutoff(cfg) * 60 : 0;
   const items = [];
+  const ownMeta = /* @__PURE__ */ new Map();
   const lines = withTodos(splitLines(content));
   const anc = [];
+  const nodeAnc = [];
   let droppedIndent = null;
   let inCode = false;
   const lineFilters = (getHooks().journalLineSkip || []).map((fn) => fn());
@@ -3678,17 +3965,20 @@ function parseJournal(content, cfg) {
     if (!lm) {
       if (raw.trim() && !BLOCK_ID_RE.test(raw)) {
         anc.length = 0;
+        nodeAnc.length = 0;
         droppedIndent = null;
       }
       return;
     }
     let s = lm[2];
     const indent = lm[1].replace(/\t/g, "    ").length;
+    while (nodeAnc.length && nodeAnc[nodeAnc.length - 1].indent >= indent) nodeAnc.pop();
+    const underItem = nodeAnc.some((a) => a.kind === "task" || a.kind === "event");
     if (droppedIndent != null && indent <= droppedIndent) droppedIndent = null;
     for (const shouldSkip of lineFilters) {
       if (shouldSkip(s, indent)) return;
     }
-    if (s.startsWith("🔗") || s.startsWith("💬") || s.startsWith("📋") || s.startsWith("❓") || isSubMark(s) || isGoal(s)) return;
+    if (s.startsWith("🔗") || s.startsWith("💬") || s.startsWith("📋") || s.startsWith("❓") || isSubMark(s) || isGoal(s) || AD_RECORD_RE.test(s)) return;
     if (s.startsWith("⏱")) {
       if (droppedIndent != null && indent > droppedIndent) return;
       const c = parseClock(s, cfg);
@@ -3737,6 +4027,7 @@ function parseJournal(content, cfg) {
     const auto = state !== "none" && /^(?:\[#[ABC]\]\s*)*🤖/i.test(s);
     const game = state !== "none" && labelPreview.startsWith(GAME_MARK.trim());
     const selfOverride = state !== "none" && KW_STATUS[kwName] !== "todo" ? { line, label: labelPreview, state, kw: kwName, doing, suspended, paused, agentKw } : null;
+    if (state !== "none") ownMeta.set(line, { state, doing: !!doing });
     const inherited = stepAnc(anc, indent, selfOverride);
     let inheritedFrom = null, inheritedLabel = null;
     if (inherited && state !== "none" && (!auto || inherited.state === "done" && state !== "done")) {
@@ -3777,6 +4068,7 @@ function parseJournal(content, cfg) {
         }
         const est = game ? null : parseDuration(ts.slice((ler?.raw ?? lrRaw[0]).length));
         items.push({ ...base, kind: "task", dur: end - start, explicitDur: true, doneAt: end, actual: [start, end], est });
+        nodeAnc.push({ indent, kind: "task" });
         return;
       }
       const br = !ler && !lr && state === "done" && /^(\d{1,2})\s*(?:-|–|~|～|到|至)\s*(\d{1,2})(?![\d:：点a-zA-Z]|个?小时|分钟?)/.exec(ts);
@@ -3785,12 +4077,14 @@ function parseJournal(content, cfg) {
         let end = normalize(+br[2] * 60, cfg);
         if (end <= start) end += 1440;
         items.push({ ...base, kind: "task", dur: end - start, explicitDur: true, doneAt: end, actual: [start, end], est: game ? null : parseDuration(ts.slice(br[0].length)) });
+        nodeAnc.push({ indent, kind: "task" });
         return;
       }
       if (state === "done" && (les || ls != null)) {
         const at = normalize(les ? les.at : ls, cfg);
         const tail = ts.slice(les ? les.raw.length : lsRaw[0].length);
         items.push({ ...base, kind: "task", dur: parseDuration(tail) ?? cfg.defaultDur, explicitDur: parseDuration(tail) != null, doneAt: at });
+        nodeAnc.push({ indent, kind: "task" });
         return;
       }
       if (state === "open" && (doing || suspended || paused) && (ler || lr || les || ls != null)) {
@@ -3805,22 +4099,27 @@ function parseJournal(content, cfg) {
         }
         const startedAt = doing ? normalize(ler ? ler.start : lr ? lr.start : les ? les.at : ls, cfg) : void 0;
         items.push({ ...base, kind: "task", dur: d ?? (span ? span[1] - span[0] : cfg.defaultDur), explicitDur: d != null, ...startedAt !== void 0 ? { startedAt } : {}, ...span ? { aiSpan: span } : {} });
+        nodeAnc.push({ indent, kind: "task" });
         return;
       }
     }
-    const erm = parseEnglishRange(ps);
-    const rm = erm ? null : parseRangeMatch(RANGE_RE.exec(ps));
-    const eventRange = erm || rm;
-    if (eventRange) {
-      const morningSleep = eventRange.start < sleepCutoff && eventRange.end >= sleepCutoff && eventRange.end < 1440 && !rm?.explicitNext && SLEEP_EVENT_LABEL.test(label);
-      const start = morningSleep ? eventRange.start : normalize(eventRange.start, cfg);
-      let end = morningSleep ? eventRange.end : normalize(eventRange.end, cfg);
-      if (end <= start) end += 1440;
-      items.push({ ...base, kind: "event", start, end, ...morningSleep ? { morningSleep: true } : {} });
-      return;
+    if (!(state === "none" && underItem)) {
+      const erm = parseEnglishRange(ps);
+      const rm = erm ? null : parseRangeMatch(RANGE_RE.exec(ps));
+      const eventRange = erm || rm;
+      if (eventRange) {
+        const morningSleep = eventRange.start < sleepCutoff && eventRange.end >= sleepCutoff && eventRange.end < 1440 && !rm?.explicitNext && SLEEP_EVENT_LABEL.test(label);
+        const start = morningSleep ? eventRange.start : normalize(eventRange.start, cfg);
+        let end = morningSleep ? eventRange.end : normalize(eventRange.end, cfg);
+        if (end <= start) end += 1440;
+        items.push({ ...base, kind: "event", start, end, ...morningSleep ? { morningSleep: true } : {} });
+        nodeAnc.push({ indent, kind: "event" });
+        return;
+      }
     }
     if (state === "none") {
       if (stamp !== null) items.push({ ...base, kind: "log", start: stamp });
+      nodeAnc.push({ indent, kind: "plain" });
       return;
     }
     const durVal = parseDuration(ps) ?? cfg.defaultDur;
@@ -3828,6 +4127,7 @@ function parseJournal(content, cfg) {
     if (es) {
       const start = normalize(es.at, cfg);
       items.push({ ...base, kind: "event", start, end: start + durVal, pinned: true });
+      nodeAnc.push({ indent, kind: "event" });
       return;
     }
     const singleRaw = SINGLE_RE.exec(ps);
@@ -3835,19 +4135,13 @@ function parseJournal(content, cfg) {
     if (single != null) {
       const start = normalize(single, cfg);
       items.push({ ...base, kind: "event", start, end: start + durVal, pinned: true });
+      nodeAnc.push({ indent, kind: "event" });
       return;
     }
     items.push({ ...base, kind: "task", dur: durVal, explicitDur: parseDuration(ps) != null, est: state === "done" ? parseDuration(ps) : null });
+    nodeAnc.push({ indent, kind: "task" });
   });
-  items.forEach((tItem, i) => {
-    if (tItem.kind !== "task" || tItem.state !== "open" || tItem.explicitDur === true || tItem.startedAt != null) return;
-    for (let j = i + 1; j < items.length && items[j].indent > tItem.indent; j++) {
-      if (items[j].kind === "task" && !items[j].auto) {
-        tItem.container = true;
-        break;
-      }
-    }
-  });
+  annotateTaskHierarchy(items, cfg, ownMeta);
   return items;
 }
 var mainStateOf = (kwName) => /DONE|^YES$/.test(kwName) ? "done" : /CANCEL|^NO$/.test(kwName) ? "drop" : /FAILED/.test(kwName) ? "failed" : /DOING|NOW|IN-PROGRESS/.test(kwName) ? "doing" : "open";
@@ -3865,10 +4159,7 @@ function mainOf(content) {
   let cur = null, inCode = false;
   const close = () => {
     if (!cur) return;
-    if (cur.tasks.length) {
-      if (blocks.length < MAIN_MAX) blocks.push(cur);
-      else over.push(cur.label);
-    }
+    if (cur.tasks.length) blocks.push(cur);
     cur = null;
   };
   lines.forEach((raw, i) => {
@@ -3922,8 +4213,9 @@ function mainNext(M) {
 var mainPips = (M) => M.tasks.map((tk) => tk.state === "done" ? "●" : tk.state === "doing" ? "◐" : tk.state === "failed" ? "✕" : "○").join("");
 function goalUnder(lines, n) {
   return childMark(lines, n, (l) => {
-    const m = LIST_RE.exec(l), g = m && GOAL_RE.exec(m[2]);
-    return g ? { text: g[1].trim() } : null;
+    const m = LIST_RE.exec(l);
+    const g = m && GOAL_RE.exec(m[2]);
+    return g ? { text: g[1].replace(/\s+\^[A-Za-z0-9-]+\s*$/, "").trim() } : null;
   });
 }
 function withProgress(raw, pct) {
@@ -4218,7 +4510,7 @@ function planTemplate(today) {
   ].join("\n");
 }
 var GANTT_DATE_RE = /([🛫⏳📅✅])\uFE0F?\s*(\d{4}-\d{2}-\d{2})/gu;
-var ganttLabel = (s) => s.replace(GANTT_DATE_RE, "").replace(KEYWORD_RE, "").replace(CHECKBOX_RE, "").replace(/[⏫🔼🔽🔺⏬🔁]\uFE0F?/gu, "").replace(/(^|\s)#[^\s#]+/g, "$1").replace(/!?\[\[(?:[^\]|]*\|)?([^\]]*)\]\]/g, "$1").replace(/!?\[([^\]]*)\]\([^)]*\)/g, "$1").replace(/==|\*\*|~~|`/g, "").replace(/\s+/g, " ").trim();
+var ganttLabel = (s) => s.replace(GANTT_DATE_RE, "").replace(KEYWORD_RE, "").replace(CHECKBOX_RE, "").replace(/[⏫🔼🔽🔺⏬🔁]\uFE0F?/gu, "").replace(/(^|\s)#[^\s#]+/g, "$1").replace(/!?\[\[(?:[^\]|]*\|)?([^\]]*)\]\]/g, "$1").replace(/!?\[([^\]]*)\]\([^)]*\)/g, "$1").replace(/==|\*\*|~~|`/g, "").replace(/\s+\^[A-Za-z0-9-]+\s*$/, "").replace(/\s+/g, " ").trim();
 function ganttOf(content) {
   const rows = [];
   let group = "";
@@ -4321,7 +4613,7 @@ function applyWork(items, cfg, dayKey, now, dayRel, bounds = {}) {
       }
       continue;
     }
-    if (tk.kind !== "task") continue;
+    if (tk.kind !== "task" || tk.substep) continue;
     const k = workKey(tk.label);
     seen.add(k);
     const wlSegs = close(today[k] || [], tk.dur);
@@ -4403,6 +4695,17 @@ function applyWork(items, cfg, dayKey, now, dayRel, bounds = {}) {
   return Object.entries(today).filter(([k]) => !seen.has(k)).map(([k, segs]) => ({ label: k, line: 0, segs: close(segs, 30) })).filter((o) => o.segs.length);
 }
 function fill(free, need, min, segs) {
+  if (min === Infinity) {
+    for (let i = 0; i < free.length && need > 0; i++) {
+      const [a, b] = free[i];
+      if (b - a < need) continue;
+      segs.push([a, a + need]);
+      if (a + need >= b) free.splice(i, 1);
+      else free[i] = [a + need, b];
+      return 0;
+    }
+    return need;
+  }
   for (let i = 0; i < free.length && need > 0; ) {
     const [a, b] = free[i];
     let take = Math.min(need, b - a);
@@ -4453,14 +4756,14 @@ function schedule(items, cfg, now, dayRel, bounds = {}) {
   const busy = events.map((e) => [Math.max(e.start, from), Math.min(e.end, E)]).filter(([a, b]) => b > a);
   const free = subtract([[from, E]], busy);
   const available = free.reduce((s, [a, b]) => s + b - a, 0);
-  const open = items.filter((i) => i.kind === "task" && i.state === "open" && !i.container && !i.suspended);
+  const open = items.filter((i) => isScheduledTask(i) && i.state === "open" && !i.suspended);
   for (const tk of open) tk.startAfter = null;
   if (cfg.respectEventOrder === true) {
     let lastEventEnd = null;
     for (const it of items.filter((i) => i.line != null && i.line >= 0).sort((a, b) => a.line - b.line)) {
       if (it.kind === "event") {
         lastEventEnd = lastEventEnd == null ? it.end : Math.max(lastEventEnd, it.end);
-      } else if (it.kind === "task" && it.state === "open" && !it.doing && !it.container && !it.suspended && lastEventEnd != null) {
+      } else if (isScheduledTask(it) && it.state === "open" && !it.doing && !it.suspended && lastEventEnd != null) {
         it.startAfter = lastEventEnd;
       }
     }
@@ -4480,11 +4783,14 @@ function schedule(items, cfg, now, dayRel, bounds = {}) {
     if (tk.worked) {
       for (const [a, b] of tk.worked) if (b > a) tk.segments.push([a, b]);
       const spent = tk.spentToday + tk.spentBefore;
-      if (tk.progress != null) need = tk.dur * (1 - tk.progress);
-      else if (spent > 0) need = Math.max(5, tk.dur - spent);
+      if (tk.progress == null && spent > 0) need = Math.max(5, tk.dur - spent);
     } else if (tk.startedAt != null && dayRel === 0 && tk.startedAt < now) {
       tk.segments.push([tk.startedAt, now]);
-      need = Math.max(5, tk.dur - (now - tk.startedAt));
+      if (tk.progress == null) need = Math.max(5, tk.dur - (now - tk.startedAt));
+    }
+    if (tk.progress != null) {
+      need = tk.dur * (1 - tk.progress);
+      if (tk.derivedProgress != null) need = Math.max(Math.min(5, tk.dur), need);
     }
     tk.workedN = tk.segments.length;
     tk.remaining = need;
@@ -4511,12 +4817,16 @@ function schedule(items, cfg, now, dayRel, bounds = {}) {
   for (const tk of queue) {
     if (parallel && tk.doing) continue;
     demand += tk.remaining;
-    tk.overflow = fillAfter(free, !tk.doing && cfg.respectEventOrder === true ? tk.startAfter : null, tk.remaining, tk.doing ? 0 : cfg.minChunk ?? 0, tk.segments);
+    const chunkMin = tk.doing ? 0 : cfg.splitTasks === false ? Infinity : cfg.minChunk ?? 0;
+    tk.overflow = fillAfter(free, !tk.doing && cfg.respectEventOrder === true ? tk.startAfter : null, tk.remaining, chunkMin, tk.segments);
   }
   const eventLeft = unionSegs(busy).reduce((s, [a, b]) => s + b - a, 0);
   const unplaced = (parallel ? Math.max(...doing.map((tk) => tk.overflow)) : 0) + queue.filter((tk) => !(parallel && tk.doing)).reduce((n, tk) => n + tk.overflow, 0);
-  const suspended = items.filter((i) => i.kind === "task" && i.state === "open" && !i.container && i.suspended);
-  for (const tk of suspended) tk.remaining = tk.progress != null ? tk.dur * (1 - tk.progress) : Math.max(5, tk.dur - ((tk.spentToday || 0) + (tk.spentBefore || 0)));
+  const suspended = items.filter((i) => isScheduledTask(i) && i.state === "open" && i.suspended);
+  for (const tk of suspended) {
+    tk.remaining = tk.progress != null ? tk.dur * (1 - tk.progress) : Math.max(5, tk.dur - ((tk.spentToday || 0) + (tk.spentBefore || 0)));
+    if (tk.derivedProgress != null) tk.remaining = Math.max(Math.min(5, tk.dur), tk.remaining);
+  }
   return { from, available, demand, overflow: Math.max(0, demand - available), unplaced, free: free.map(([a, b]) => [a, b]), eventLeft, queue, suspended };
 }
 function capacity(items, plan, cfg, now, dayRel, bounds = {}) {
@@ -4571,11 +4881,14 @@ function formatTaskTip(tk, autoKeys = null) {
   if (!tk || isAutoTask(tk, autoKeys) && !tk.explicitDur && tk.progress == null) return "";
   const spent = (tk.spentToday || 0) + (tk.spentBefore || 0);
   const pct = tk.progress != null ? Math.round(tk.progress * 100) : spent >= 1 ? Math.min(99, Math.round(spent / (spent + tk.remaining) * 100)) : null;
-  if (pct == null) return "";
+  const subPart = tk.substeps?.total > 0 ? t("review.substeps_tpl", { v0: tk.substeps.done, v1: tk.substeps.total }) : "";
+  if (pct == null) return subPart;
   const beforePart = tk.spentBefore >= 1 ? t("review.estimate_before_sub", { v0: dur(tk.spentBefore) }) : "";
   const donePart = spent >= 1 ? t("review.estimate_done_sub", { v0: dur(spent), v1: dur(tk.spentToday), v2: beforePart }) : "";
   const progPart = tk.progress != null ? t("review.estimate_prog_sub", { v0: pct }) : "";
-  return t("review.estimate_tpl", { v0: dur(tk.dur), v1: donePart, v2: progPart });
+  const base = t("review.estimate_tpl", { v0: dur(tk.dur), v1: donePart, v2: progPart });
+  return subPart ? `${base}
+${subPart}` : base;
 }
 var useClockTotal = (tk) => !tk._hasChildAiWork && !tk.aiSpan && tk.clock && tk.clock.total != null && (!(tk.doing && tk.state === "open") || !tk._workLogSegs?.length) && !(tk.clock.partial && (tk._workLogSegs || []).length) && !/←\s*\S+\s*$/.test(tk.label);
 function resolveTaskActualMinutes(tk, { includeBefore = true, floor = false } = {}) {
@@ -4606,7 +4919,7 @@ function dayReview(items, cfg, { live = false, auto = /* @__PURE__ */ new Set() 
       rows.push({ item: tk, label: tk.label, done: done2, state: state2, plannedMinutes: planned2, actualMinutes: actual2, varianceMinutes: state2 === "compared" ? actual2 - planned2 : null });
       continue;
     }
-    if (tk.kind !== "task" || tk.container || isRev(tk)) continue;
+    if (!isScheduledTask(tk) || isRev(tk)) continue;
     if (tk.game && !(tk.est > 0)) continue;
     const done = tk.state === "done";
     const noPlan = isAutoTask(tk, auto) || done && !(tk.est > 0) && tk.explicitDur === true && !tk.actual;
@@ -4690,7 +5003,7 @@ function reconcileObservedTiming({
   const items = parseJournal(content, cfg);
   const cur = /* @__PURE__ */ new Map();
   for (const i of items) {
-    if (i.kind === "task") {
+    if (i.kind === "task" && !i.substep) {
       const next = {
         state: i.state,
         kw: i.kw,
@@ -5037,7 +5350,7 @@ function upsertAutoClockLine(text, key, segs, cfg = {}, { force = false, targetL
 }
 function settleDoneTasks(items, doneTimesForDay = {}, { playing = false } = {}) {
   for (const tk of items) {
-    if (tk.kind === "task" && tk.state === "done") {
+    if (isCountedDoneTask(tk)) {
       const at = tk.doneAt ?? tk.stamp ?? doneTimesForDay[tk.label];
       const spent = tk.spentToday + tk.spentBefore;
       if (!tk.explicitDur && !tk.actual && spent >= 1) tk.dur = Math.round(spent);
@@ -5073,7 +5386,7 @@ function isAiSubtreeTask(lines, items, auto = /* @__PURE__ */ new Set()) {
   );
   return (tk) => roots.has(root(tk.line));
 }
-function selectDoingOverflowVictims({ items, lines, prev, work = {}, cfg, auto = /* @__PURE__ */ new Set() }) {
+function selectDoingOverflowVictims({ items, lines, prev, work = {}, cfg, auto = /* @__PURE__ */ new Set(), activePomoKey = "" }) {
   const doing = items.filter((i) => i.kind === "task" && i.state === "open" && i.doing && !isAutoTask(i, auto));
   const born = doing.filter((i) => !prev?.get(i.label)?.doing && !prev?.get(i.label)?.agentKw);
   if (!born.length) return { born: [], victims: [] };
@@ -5081,10 +5394,10 @@ function selectDoingOverflowVictims({ items, lines, prev, work = {}, cfg, auto =
   const mine = doing.filter((tk) => !ai(tk));
   if (!(cfg.doingLimit > 0) || mine.length <= cfg.doingLimit) return { born, victims: [] };
   const since = (tk) => (work[workKey(tk.label)] || []).find((x) => x[1] == null)?.[0] ?? tk.startedAt ?? 1e6 + tk.line;
-  const victims = mine.filter((tk) => !born.includes(tk)).sort((a, b) => since(a) - since(b)).slice(0, mine.length - cfg.doingLimit);
+  const victims = mine.filter((tk) => !born.includes(tk) && !(activePomoKey && workKey(tk.label) === activePomoKey)).sort((a, b) => since(a) - since(b)).slice(0, mine.length - cfg.doingLimit);
   return { born, victims };
 }
-function reconcileStaleDoingTasks({ items, lines, touch = {}, cfg, auto = /* @__PURE__ */ new Set(), nowMs = Date.now() }) {
+function reconcileStaleDoingTasks({ items, lines, touch = {}, cfg, auto = /* @__PURE__ */ new Set(), activePomoKey = "", nowMs = Date.now() }) {
   const seen = /* @__PURE__ */ new Set();
   const stale = [];
   let changed = false;
@@ -5097,6 +5410,7 @@ function reconcileStaleDoingTasks({ items, lines, touch = {}, cfg, auto = /* @__
       touch[k] = { sig, at: touch[k] && touch[k].sig == null ? touch[k].at : nowMs };
       changed = true;
     }
+    if (activePomoKey && k === activePomoKey) continue;
     if (cfg.staleHours > 0 && nowMs - touch[k].at > cfg.staleHours * 36e5) {
       stale.push(tk);
     }
@@ -5403,7 +5717,7 @@ function spiralSegmentPath(a, b, laneOffset, rad, arc) {
 function spiralTaskSpans(items, plan, orphans, playing = false) {
   return [
     ...items.filter((i) => i.kind === "event").map((e) => [e.start, e.end]),
-    ...items.filter((i) => i.kind === "task" && i.state === "done").flatMap((t2) => playing ? t2._fullSegments || t2.segments || [] : t2.segments || []),
+    ...items.filter((i) => isCountedDoneTask(i)).flatMap((t2) => playing ? t2._fullSegments || t2.segments || [] : t2.segments || []),
     ...plan.queue.flatMap((t2) => t2.segments || []),
     ...plan.suspended.flatMap((t2) => t2.worked || []),
     ...orphans.flatMap((o) => o.segs || []),
@@ -5418,7 +5732,7 @@ function forEachSpiralSegment(items, plan, orphans, { hideDone, playing, now, da
   for (const o of orphans) for (const [a, b] of o.segs) drawSeg(a, b, "naut-task naut-worked", o);
   for (const t2 of shallowTop(plan.suspended)) for (const [a, b] of t2.worked || []) drawSeg(a, b, "naut-task naut-worked", t2);
   if (!hideDone) {
-    for (const t2 of shallowTop(items.filter((i) => i.kind === "task" && i.state === "done"))) {
+    for (const t2 of shallowTop(items.filter((i) => isCountedDoneTask(i)))) {
       const segs = playing ? t2._fullSegments || t2.segments || [] : t2.segments || [];
       for (const [a, b] of segs) {
         const b1 = playing ? Math.min(b, now) : b;
@@ -5517,6 +5831,8 @@ var SAFE_CONFIG_KEYS = [
   "dayCutoff",
   "defaultDur",
   "minChunk",
+  "splitTasks",
+  "topLevelBudgetOnly",
   "parallelDoing",
   "respectEventOrder",
   "journalAuto",
@@ -5525,8 +5841,14 @@ var SAFE_CONFIG_KEYS = [
   "googleCal",
   "showAi",
   "showMain",
+  "requireMainGoal",
+  "showPomodoro",
   "showReview",
   "showDayReview",
+  "reviewDefaultMode",
+  "reviewShowTrend",
+  "reviewShowRhythm",
+  "reviewShowAiSynergy",
   "clockToNote",
   "statusBar",
   "uiSound",
@@ -5744,7 +6066,7 @@ function buildWelcomeGuideMarkdown({ zh = isZh(), version = WELCOME_GUIDE_FLOOR 
     "|---|---|",
     "| `- 09:30-10:00 事件` / `- TODO 17:30 事项 15m` | **固定事件 / 钉住的待办**：钉在指定时刻，先占位 |",
     "| `TODO` / `LATER` / `[ ]` + 时长（`20m`、`1.5h`、`半小时`） | **待办**：从「现在」自动流进事件之间的空档；不写时长按默认 15m |",
-    "| `[#A]`（简写 `todo a`） | **主线任务**：每天最多 3 块，优先排程并在顶部与状态栏追踪 |",
+    "| `[#A]`（简写 `todo a`） | **主线任务**：优先排程并在顶部与状态栏追踪 |",
     "| `DOING` / `[/]` · `PAUSED` · `WAITING` / `SUSPENDED` · `DONE` / `[x]` | 分别表示：进行中（自动计时）、暂停（仍占位）、搁置（不占容量）、完成 |",
     "| 点击「接下来」左侧圆点 | 一键循环状态：`DONE → SUSPENDED → 原状态`（不跳转日记） |",
     "| 右键任务行或螺旋色块 | 启动/结束番茄钟、推进进度、切换状态、设置 `A/B/C` 重要程度 |",
@@ -5849,7 +6171,7 @@ function buildWelcomeGuideMarkdown({ zh = isZh(), version = WELCOME_GUIDE_FLOOR 
     "|---|---|",
     "| `- 09:30-10:00 Event` / `- TODO 17:30 Call 15m` | **Fixed event / Pinned to-do**: stays locked to its clock slot |",
     '| `TODO` / `LATER` / `[ ]` + estimate (`20m`, `1.5h`) | **To-do**: flows from "now" into free gaps (defaults to 15m if omitted) |',
-    "| `[#A]` (or shorthand `todo a`) | **Mainline**: up to 3 blocks/day, scheduled first and tracked at the top |",
+    "| `[#A]` (or shorthand `todo a`) | **Mainline**: scheduled first and tracked at the top |",
     "| `DOING` / `[/]` · `PAUSED` · `WAITING` / `SUSPENDED` · `DONE` / `[x]` | In progress (auto-timed), paused (still scheduled), parked (no capacity), done |",
     "| Click status dot in **Up next** | Cycles `DONE → SUSPENDED → original state` without leaving the note |",
     "| Right-click any task row or spiral arc | Start/stop Pomodoro, step progress, change state, or set `A/B/C` priority |",
@@ -6375,7 +6697,7 @@ function describePlaybackMoment(simNow, { items = [], plan = null, orphans = [],
     }
   }
   if (!hideDone) {
-    const dones = items.filter((i) => i.kind === "task" && i.state === "done").sort(byShallow);
+    const dones = items.filter((i) => isCountedDoneTask(i)).sort(byShallow);
     for (const tk of dones) {
       const seg = hitSeg(tk._fullSegments || tk.segments || (tk.actual ? [tk.actual] : tk.worked));
       if (seg) {
@@ -6486,7 +6808,7 @@ function buildSpiralScene({
     const upto = dayRel === 0 ? Math.min(Math.max(simNow, S1), E1) : dayRel < 0 ? E1 : S1;
     const gList = precomputedGaps ?? (cfg.showUnrecorded !== false ? pastGaps(S1, E1, upto, [
       ...items.filter((i) => i.kind === "event").map((e) => [e.start, e.end]),
-      ...items.filter((i) => i.kind === "task" && i.state === "done").flatMap((tk) => playing ? (tk._fullSegments || tk.segments || []).map(([a, b]) => [a, Math.min(b, simNow)]).filter(([a, b]) => b > a) : tk.segments || []),
+      ...items.filter((i) => isCountedDoneTask(i)).flatMap((tk) => playing ? (tk._fullSegments || tk.segments || []).map(([a, b]) => [a, Math.min(b, simNow)]).filter(([a, b]) => b > a) : tk.segments || []),
       ...curPlan.queue.flatMap((tk) => tk.segments.slice(0, tk.workedN)),
       ...curPlan.suspended.flatMap((tk) => tk.worked || []),
       ...orphans.flatMap((o) => o.segs || []),
@@ -7587,7 +7909,8 @@ var HostAdapter = class {
   constructor({ platform = OB2.Platform, nodeRequire = typeof require === "function" ? require : null, platformStr = null, urlScheme = "" } = {}) {
     this._require = nodeRequire;
     this._platform = platform;
-    this._platformStr = platformStr || resolvePlatformName(platform);
+    this._explicitPlatformStr = platformStr || null;
+    this._platformStr = this._explicitPlatformStr || resolvePlatformName(platform);
     this._urlScheme = String(urlScheme || "").trim();
     this.capabilities = createHostCapabilities({
       platform,
@@ -7618,7 +7941,7 @@ var HostAdapter = class {
     return typeof process !== "undefined" && process.env?.[name] || fallback;
   }
   platform() {
-    return this._platformStr;
+    return this._explicitPlatformStr || resolvePlatformName(this._platform);
   }
   homedir() {
     return this.safeNode("os")?.homedir?.() || this.capabilities.homedir || "";
@@ -8772,7 +9095,9 @@ function registerSpiralEmbedsPlugin(plugin) {
           dayRel,
           dayRel === 0 ? now : null,
           cfg.parallelDoing,
+          cfg.splitTasks !== false,
           cfg.minChunk,
+          !!cfg.topLevelBudgetOnly,
           effectiveHideDone,
           cfg.showUnrecorded !== false,
           pomoSig
@@ -9182,6 +9507,96 @@ function registerPriorityMarkdownPostProcessor(plugin) {
   });
 }
 
+// src/editor/widget-id-dom.js
+function createWidgetIdHideExtension(plugin = null) {
+  const host = plugin?.host || defaultHost;
+  const cmView = host.safeNode("@codemirror/view");
+  const cmState = host.safeNode("@codemirror/state");
+  if (!cmView?.Decoration || !cmView?.EditorView || !cmState?.EditorState || !cmState?.StateField) return [];
+  const { Decoration, EditorView } = cmView;
+  const { EditorState, StateField } = cmState;
+  const build = (doc) => {
+    const ranges = widgetBlockIdRanges(doc.toString()).map(
+      (r) => Decoration.replace({ inclusive: false }).range(r.from, r.to)
+    );
+    return Decoration.set(ranges, true);
+  };
+  const field = StateField.define({
+    create(state) {
+      return build(state.doc);
+    },
+    update(deco, tr) {
+      return tr.docChanged ? build(tr.state.doc) : deco;
+    },
+    provide: (f) => [
+      EditorView.decorations.from(f),
+      EditorView.atomicRanges.of((view) => view.state.field(f))
+    ]
+  });
+  const guardHiddenTail = EditorState.transactionFilter.of((tr) => {
+    const startDoc = tr.startState.doc;
+    const prevSel = tr.startState.selection.main;
+    const redirectAt = (pos, options) => {
+      const line = startDoc.lineAt(pos);
+      const text = line.text + (line.to < startDoc.length ? "\n" : "");
+      const local = options.change ? { change: { ...options.change, from: options.change.from - line.from, to: options.change.to - line.from } } : { ...options, prevHead: options.prevHead - line.from, nextHead: options.nextHead - line.from };
+      const result = redirectHiddenWidgetIdTransaction(text, local);
+      if (!result) return null;
+      return {
+        ...result,
+        head: result.head + line.from,
+        ...result.change ? { change: { ...result.change, from: result.change.from + line.from, to: result.change.to + line.from } } : {}
+      };
+    };
+    if (tr.docChanged) {
+      let count = 0;
+      let single = null;
+      tr.changes.iterChanges((fromA, toA, _fromB, _toB, inserted) => {
+        count++;
+        single = { from: fromA, to: toA, insert: inserted.toString() };
+      });
+      if (count !== 1 || !single || single.from !== single.to || !single.insert) return tr;
+      const redirected = redirectAt(single.from, { change: single });
+      if (!redirected?.change) return tr;
+      return [{ changes: redirected.change, selection: { anchor: redirected.head } }];
+    }
+    if (tr.selection && tr.newSelection.ranges.length === 1 && tr.newSelection.main.empty) {
+      const redirected = redirectAt(tr.newSelection.main.head, {
+        prevHead: prevSel.empty ? prevSel.head : -1,
+        nextHead: tr.newSelection.main.head,
+        selectionEmpty: true
+      });
+      if (redirected?.head != null) return [tr, { selection: { anchor: redirected.head } }];
+    }
+    return tr;
+  });
+  return [field, guardHiddenTail];
+}
+function registerWidgetIdMarkdownPostProcessor(plugin) {
+  plugin.registerMarkdownPostProcessor((el) => {
+    const doc = el.ownerDocument;
+    if (!doc) return;
+    for (const span of el.querySelectorAll(".cm-blockid")) {
+      if (/^\s*\^nw-[a-z0-9]{4,}\s*$/i.test(span.textContent || "")) {
+        span.classList.add("naut-block-id-hidden");
+      }
+    }
+    const walk = doc.createTreeWalker(el, 4);
+    const nodes = [];
+    for (let n = walk.nextNode(); n; n = walk.nextNode()) nodes.push(n);
+    for (const node of nodes) {
+      if (node.parentElement?.closest("pre, code, script, style, textarea, input, .naut-block-id-hidden")) continue;
+      const m = /(?:[ \t]+|^)\^nw-[a-z0-9]{4,}[ \t]*$/i.exec(node.nodeValue || "");
+      if (!m) continue;
+      const tail = node.splitText(m.index);
+      const hidden = doc.createElement("span");
+      hidden.className = "naut-block-id-hidden";
+      tail.replaceWith(hidden);
+      hidden.appendChild(tail);
+    }
+  });
+}
+
 // src/ui/modals/bounds-modal.js
 var OB9 = __toESM(require("obsidian"), 1);
 var BoundsModal = class extends OB9.Modal {
@@ -9477,6 +9892,37 @@ var StatusModal = class extends OB12.Modal {
 var OB13 = __toESM(require("obsidian"), 1);
 
 // src/core/review.js
+function resolveReviewReasons(cfg = DEFAULTS) {
+  const list = getReviewReasons().map((r) => ({ ...r, custom: false }));
+  const seen = /* @__PURE__ */ new Set();
+  for (const r of list) {
+    seen.add(String(r.id).toLowerCase());
+    seen.add(String(r.label).toLowerCase());
+  }
+  for (const raw of splitList(cfg?.reviewCustomReasons)) {
+    const tok = String(raw || "").trim();
+    const low = tok.toLowerCase();
+    if (!tok || seen.has(low)) continue;
+    seen.add(low);
+    list.push({ id: tok, label: tok, custom: true });
+  }
+  return list;
+}
+function resolveReviewReasonLabel(reasonId, cfg = DEFAULTS) {
+  const id = String(reasonId || "").trim();
+  if (!id) return "";
+  if (REVIEW_REASON_MAP[id]) return REVIEW_REASON_MAP[id];
+  const hit = resolveReviewReasons(cfg).find((r) => r.id === id);
+  return hit ? hit.label : id;
+}
+function defaultReviewAiPrompt() {
+  return [
+    t("review.please_review_these_real_time"),
+    t("review.1_identify_which_task_categories"),
+    t("review.2_diagnose_mainline_plan_alignment"),
+    t("review.3_suggest_3_concrete_scheduling")
+  ].join("\n");
+}
 function extractCats(rawLine) {
   const raw = String(rawLine || "");
   const tags = [...raw.matchAll(/#([^\s#[\],，。;；:：]+)/gu)].map((m) => "#" + m[1]);
@@ -9523,7 +9969,7 @@ function correlateDayAgentSessions(items = [], lines = [], aiDay2 = null, deckBi
     for (const sid of bindings.keys()) if (sid === pref || sid.startsWith(pref)) out.add(sid);
     return [...out];
   };
-  const targets = items.filter((tk) => tk.kind === "task" && !tk.container && !isReviewItem(tk) || tk.kind === "event");
+  const targets = items.filter((tk) => isScheduledTask(tk) && !isReviewItem(tk) || tk.kind === "event");
   const explicitSidsByTask = /* @__PURE__ */ new Map();
   const explicitClaimed = /* @__PURE__ */ new Set();
   for (const tk of targets) {
@@ -9795,6 +10241,7 @@ function buildPeriodReview(daySnapshots = [], cfg = DEFAULTS, opts = {}) {
         continue;
       }
       if (tk.kind !== "task") continue;
+      if (tk.substep) continue;
       if (isReviewItem(tk) && tk.state === "done") {
         const rSegs = tk.actual ? [tk.actual] : tk.worked || [];
         reviewSegs.push(...rSegs);
@@ -10042,8 +10489,9 @@ function buildPeriodReview(daySnapshots = [], cfg = DEFAULTS, opts = {}) {
   const taskAiTok = taskWorkRows.reduce((n, r) => n + (r.aiTok || 0), 0);
   const reasonCounts = /* @__PURE__ */ new Map();
   for (const r of rows) {
-    if (!r.reason || !REVIEW_REASON_MAP[r.reason]) continue;
-    const prev = reasonCounts.get(r.reason) || { id: r.reason, label: REVIEW_REASON_MAP[r.reason], count: 0, totalVariance: 0 };
+    const label = resolveReviewReasonLabel(r.reason, cfg);
+    if (!r.reason || !label) continue;
+    const prev = reasonCounts.get(r.reason) || { id: r.reason, label, count: 0, totalVariance: 0 };
     prev.count++;
     prev.totalVariance += r.variance;
     reasonCounts.set(r.reason, prev);
@@ -10247,7 +10695,7 @@ function buildPeriodReview(daySnapshots = [], cfg = DEFAULTS, opts = {}) {
     weeklyTrend
   };
 }
-function formatReviewMarkdown(review, _cfg = DEFAULTS) {
+function formatReviewMarkdown(review, cfg = DEFAULTS) {
   if (!review) return "";
   const e = review.estimate || {}, tb = review.timeBudget || {}, f = review.fulfillment || {}, ha = review.humanAi || {}, fr = review.rhythm?.fragmentation || {}, ai = review.agentInsights || {};
   const modeTitle = review.mode === "day" ? t("review.daily_review") : review.mode === "month" ? t("review.monthly_review") : t("review.weekly_review");
@@ -10282,7 +10730,7 @@ function formatReviewMarkdown(review, _cfg = DEFAULTS) {
     }
   }
   if (e.worstOver?.length) {
-    lines.push(`- **${t("review.most_underestimated")}**：` + e.worstOver.slice(0, 3).map((w) => `${w.label}（${dur(w.est)}→${dur(w.actual)}${w.reason ? ` · ${REVIEW_REASON_MAP[w.reason] || w.reason}` : ""}）`).join("；"));
+    lines.push(`- **${t("review.most_underestimated")}**：` + e.worstOver.slice(0, 3).map((w) => `${w.label}（${dur(w.est)}→${dur(w.actual)}${w.reason ? ` · ${resolveReviewReasonLabel(w.reason, cfg)}` : ""}）`).join("；"));
   }
   if (e.worstUnder?.length) {
     lines.push(`- **${t("review.most_overestimated")}**：` + e.worstUnder.slice(0, 3).map((w) => `${w.label}（${dur(w.est)}→${dur(w.actual)}）`).join("；"));
@@ -10336,14 +10784,10 @@ function summarizeEstimateRows(rows = [], days = 0) {
 }
 function formatReviewAiPrompt(review, cfg = DEFAULTS) {
   const md = formatReviewMarkdown(review, cfg);
-  return [
-    t("review.please_review_these_real_time"),
-    t("review.1_identify_which_task_categories"),
-    t("review.2_diagnose_mainline_plan_alignment"),
-    t("review.3_suggest_3_concrete_scheduling"),
-    "",
-    md
-  ].join("\n");
+  const header = String(cfg?.reviewAiPrompt || "").trim() || defaultReviewAiPrompt();
+  return `${header}
+
+${md}`;
 }
 
 // src/ui/review/review-view.js
@@ -10351,7 +10795,8 @@ var SpiralReviewView = class extends OB13.ItemView {
   constructor(leaf, plugin) {
     super(leaf);
     this.plugin = plugin;
-    this.mode = "week";
+    const dm = plugin?.settings?.reviewDefaultMode;
+    this.mode = dm === "day" || dm === "week" || dm === "month" ? dm : "week";
     this.offset = 0;
   }
   getViewType() {
@@ -10551,6 +10996,9 @@ var SpiralReviewView = class extends OB13.ItemView {
       }),
       fr.pomoInterruptRate > 0.35 ? "is-warn" : ""
     );
+    const showTrend = cfg.reviewShowTrend !== false;
+    const showRhythm = cfg.reviewShowRhythm !== false;
+    const showAiSynergy = cfg.reviewShowAiSynergy !== false;
     const grid = root.createDiv({ cls: "naut-rev-grid" });
     const card = (title, span2 = false) => {
       const c = grid.createDiv({ cls: "naut-rev-card" + (span2 ? " is-wide" : "") });
@@ -10568,7 +11016,7 @@ var SpiralReviewView = class extends OB13.ItemView {
       ...cfg.trackGames || tb.games > 0 ? [{ key: "games", label: t("review.gaming"), color: "var(--naut-game)" }] : [],
       { key: "unrecorded", label: t("review.unrecorded"), color: "var(--background-modifier-border)" }
     ];
-    const cBudget = card(t("reviewView.time_budget_breakdown"));
+    const cBudget = card(t("reviewView.time_budget_breakdown"), !showTrend);
     const tbSum = tb.spanTotal || 1;
     const svgBar = svgEl("svg", { viewBox: "0 0 600 28", class: "naut-rev-svg-bar" }, cBudget);
     let bx = 0;
@@ -10616,97 +11064,101 @@ var SpiralReviewView = class extends OB13.ItemView {
         col.createDiv({ cls: "naut-rev-dlbl", text: d.dateStr.slice(-2) });
       }
     }
-    const cTrend = card(t("reviewView.8_week_estimate_ratio_trend"));
-    if (data.weeklyTrend.length < 2) {
-      cTrend.createDiv({ cls: "naut-muted", text: t("reviewView.needs_at_least_2_weeks") });
-    } else {
-      const tw = 420, th = 120, padX = 28, padY = 16;
-      const svgT = svgEl("svg", { viewBox: `0 0 ${tw} ${th}`, class: "naut-rev-svg-trend" }, cTrend);
-      const yFor = (ratio) => {
-        const clamped = Math.max(0.3, Math.min(2.4, ratio));
-        return padY + (1 - (clamped - 0.3) / (2.4 - 0.3)) * (th - padY * 2 - 14);
-      };
-      const y1 = yFor(1);
-      svgEl("line", { x1: padX, y1, x2: tw - 12, y2: y1, stroke: "var(--text-faint)", "stroke-dasharray": "4 3", "stroke-width": 1 }, svgT);
-      svgEl("text", { x: 4, y: y1 + 3, fill: "var(--text-faint)", "font-size": 9 }, svgT).textContent = "1.0×";
-      const stepX = (tw - padX - 18) / Math.max(1, data.weeklyTrend.length - 1);
-      const pts = data.weeklyTrend.map((w, idx) => `${(padX + idx * stepX).toFixed(1)},${yFor(w.ratio).toFixed(1)}`).join(" ");
-      svgEl("polyline", { points: pts, fill: "none", stroke: "var(--naut-main)", "stroke-width": 2.2, "stroke-linecap": "round", "stroke-linejoin": "round" }, svgT);
-      data.weeklyTrend.forEach((w, idx) => {
-        const cx = padX + idx * stepX, cy = yFor(w.ratio);
-        const dot = svgEl("circle", {
-          cx,
-          cy,
-          r: 4,
-          fill: "var(--background-primary)",
-          stroke: w.ratio > 1.2 ? "var(--naut-main)" : "var(--naut-task)",
-          "stroke-width": 2
-        }, svgT);
-        svgEl("title", {}, dot).textContent = t("reviewView.week_trend_tip_tpl", {
-          v0: w.weekLabel,
-          v1: w.ratio.toFixed(2),
-          v2: w.n,
-          v3: dur(w.sumE),
-          v4: dur(w.sumA)
+    if (showTrend) {
+      const cTrend = card(t("reviewView.8_week_estimate_ratio_trend"));
+      if (data.weeklyTrend.length < 2) {
+        cTrend.createDiv({ cls: "naut-muted", text: t("reviewView.needs_at_least_2_weeks") });
+      } else {
+        const tw = 420, th = 120, padX = 28, padY = 16;
+        const svgT = svgEl("svg", { viewBox: `0 0 ${tw} ${th}`, class: "naut-rev-svg-trend" }, cTrend);
+        const yFor = (ratio) => {
+          const clamped = Math.max(0.3, Math.min(2.4, ratio));
+          return padY + (1 - (clamped - 0.3) / (2.4 - 0.3)) * (th - padY * 2 - 14);
+        };
+        const y1 = yFor(1);
+        svgEl("line", { x1: padX, y1, x2: tw - 12, y2: y1, stroke: "var(--text-faint)", "stroke-dasharray": "4 3", "stroke-width": 1 }, svgT);
+        svgEl("text", { x: 4, y: y1 + 3, fill: "var(--text-faint)", "font-size": 9 }, svgT).textContent = "1.0×";
+        const stepX = (tw - padX - 18) / Math.max(1, data.weeklyTrend.length - 1);
+        const pts = data.weeklyTrend.map((w, idx) => `${(padX + idx * stepX).toFixed(1)},${yFor(w.ratio).toFixed(1)}`).join(" ");
+        svgEl("polyline", { points: pts, fill: "none", stroke: "var(--naut-main)", "stroke-width": 2.2, "stroke-linecap": "round", "stroke-linejoin": "round" }, svgT);
+        data.weeklyTrend.forEach((w, idx) => {
+          const cx = padX + idx * stepX, cy = yFor(w.ratio);
+          const dot = svgEl("circle", {
+            cx,
+            cy,
+            r: 4,
+            fill: "var(--background-primary)",
+            stroke: w.ratio > 1.2 ? "var(--naut-main)" : "var(--naut-task)",
+            "stroke-width": 2
+          }, svgT);
+          svgEl("title", {}, dot).textContent = t("reviewView.week_trend_tip_tpl", {
+            v0: w.weekLabel,
+            v1: w.ratio.toFixed(2),
+            v2: w.n,
+            v3: dur(w.sumE),
+            v4: dur(w.sumA)
+          });
+          svgEl("text", { x: cx, y: th - 2, "text-anchor": "middle", fill: "var(--text-faint)", "font-size": 9 }, svgT).textContent = w.weekLabel.slice(-3);
         });
-        svgEl("text", { x: cx, y: th - 2, "text-anchor": "middle", fill: "var(--text-faint)", "font-size": 9 }, svgT).textContent = w.weekLabel.slice(-3);
-      });
+      }
     }
-    const cRhythm = card(t("reviewView.24h_rhythm_fragmentation"), true);
-    const maxWorkH = Math.max(15, ...data.rhythm.hourly.map((h) => h.workMin));
-    const maxAiH = Math.max(15, ...data.rhythm.hourly.map((h) => h.aiMin || 0));
-    const maxGapH = Math.max(15, ...data.rhythm.hourly.map((h) => h.unrecordedMin));
-    const strip = cRhythm.createDiv({ cls: "naut-rev-heat" });
-    for (const h of data.rhythm.hourly) {
-      const concNote = h.aiConcurrentMin > 0 ? t("reviewView.concurrent_peak_tpl", { v0: dur(h.aiConcurrentMin), v1: h.maxConcurrent }) : "";
-      const cell = strip.createDiv({
-        cls: "naut-rev-hcell",
-        attr: {
-          title: `${pad(h.hour)}:00 · ${t("reviewView.focus")} ${dur(h.workMin)}（${t("reviewView.main")} ${dur(h.mainMin)}） · AI ${dur(h.aiMin)}${concNote} · ${t("reviewView.gap")} ${dur(h.unrecordedMin)}`
-        }
-      });
-      const topFill = cell.createDiv({ cls: "naut-rev-hwork" });
-      topFill.style.opacity = h.workMin > 0 ? String((0.18 + 0.82 * (h.workMin / maxWorkH)).toFixed(2)) : "0.04";
-      const aiFill = cell.createDiv({ cls: "naut-rev-hai" + (h.aiConcurrentMin > 0 ? " is-conc" : "") });
-      aiFill.style.opacity = (h.aiMin || 0) > 0 ? String((0.18 + 0.82 * (h.aiMin / maxAiH)).toFixed(2)) : "0.04";
-      const gapFill = cell.createDiv({ cls: "naut-rev-hgap" });
-      gapFill.style.opacity = h.unrecordedMin > 0 ? String((0.16 + 0.7 * (h.unrecordedMin / maxGapH)).toFixed(2)) : "0.04";
-      cell.createDiv({ cls: "naut-rev-hlbl", text: pad(h.hour) });
-    }
-    const peakStr = data.rhythm.peakHours.map((h) => `${pad(h.hour)}:00 (${dur(h.workMin)})`).join(" · ") || "—";
-    const gapStr = data.rhythm.gapHours.map((h) => `${pad(h.hour)}:00 (${dur(h.unrecordedMin)})`).join(" · ") || "—";
-    cRhythm.createDiv({ cls: "naut-rev-meta-row", text: t("reviewView.peak_hours_unrecorded_peaks_tpl", { v0: peakStr, v1: gapStr }) });
-    cRhythm.createDiv({
-      cls: "naut-rev-meta-row",
-      text: t("reviewView.avg_block_segs_task_pomodoro_tpl", {
-        v0: dur(fr.avgSegMin),
-        v1: fr.avgSegsPerTask.toFixed(1),
-        v2: fr.pomoDoneCount,
-        v3: fr.pomoInterruptedCount,
-        v4: Math.round(fr.pomoInterruptRate * 100),
-        v5: fr.avgEventsPerDay.toFixed(1),
-        v6: dur(fr.avgFreeBlockMin)
-      })
-    });
-    const conc = data.agentInsights?.concurrency;
-    if (conc && ((conc.concurrentMin || 0) > 0 || (conc.coActiveMin || 0) > 0 || (conc.bgAiMin || 0) > 0)) {
-      const parCompare = conc.highParallelDays?.avgSegMin > 0 && conc.lowParallelDays?.avgSegMin > 0 ? t("reviewView.high_parallel_avg_block_vs_tpl", {
-        v0: dur(conc.highParallelDays.avgSegMin),
-        v1: dur(conc.lowParallelDays.avgSegMin)
-      }) : "";
+    if (showRhythm) {
+      const cRhythm = card(t("reviewView.24h_rhythm_fragmentation"), true);
+      const maxWorkH = Math.max(15, ...data.rhythm.hourly.map((h) => h.workMin));
+      const maxAiH = Math.max(15, ...data.rhythm.hourly.map((h) => h.aiMin || 0));
+      const maxGapH = Math.max(15, ...data.rhythm.hourly.map((h) => h.unrecordedMin));
+      const strip = cRhythm.createDiv({ cls: "naut-rev-heat" });
+      for (const h of data.rhythm.hourly) {
+        const concNote = h.aiConcurrentMin > 0 ? t("reviewView.concurrent_peak_tpl", { v0: dur(h.aiConcurrentMin), v1: h.maxConcurrent }) : "";
+        const cell = strip.createDiv({
+          cls: "naut-rev-hcell",
+          attr: {
+            title: `${pad(h.hour)}:00 · ${t("reviewView.focus")} ${dur(h.workMin)}（${t("reviewView.main")} ${dur(h.mainMin)}） · AI ${dur(h.aiMin)}${concNote} · ${t("reviewView.gap")} ${dur(h.unrecordedMin)}`
+          }
+        });
+        const topFill = cell.createDiv({ cls: "naut-rev-hwork" });
+        topFill.style.opacity = h.workMin > 0 ? String((0.18 + 0.82 * (h.workMin / maxWorkH)).toFixed(2)) : "0.04";
+        const aiFill = cell.createDiv({ cls: "naut-rev-hai" + (h.aiConcurrentMin > 0 ? " is-conc" : "") });
+        aiFill.style.opacity = (h.aiMin || 0) > 0 ? String((0.18 + 0.82 * (h.aiMin / maxAiH)).toFixed(2)) : "0.04";
+        const gapFill = cell.createDiv({ cls: "naut-rev-hgap" });
+        gapFill.style.opacity = h.unrecordedMin > 0 ? String((0.16 + 0.7 * (h.unrecordedMin / maxGapH)).toFixed(2)) : "0.04";
+        cell.createDiv({ cls: "naut-rev-hlbl", text: pad(h.hour) });
+      }
+      const peakStr = data.rhythm.peakHours.map((h) => `${pad(h.hour)}:00 (${dur(h.workMin)})`).join(" · ") || "—";
+      const gapStr = data.rhythm.gapHours.map((h) => `${pad(h.hour)}:00 (${dur(h.unrecordedMin)})`).join(" · ") || "—";
+      cRhythm.createDiv({ cls: "naut-rev-meta-row", text: t("reviewView.peak_hours_unrecorded_peaks_tpl", { v0: peakStr, v1: gapStr }) });
       cRhythm.createDiv({
         cls: "naut-rev-meta-row",
-        text: t("reviewView.co_active_background_ai_concurrent_tpl", {
-          v0: dur(conc.coActiveMin || 0),
-          v1: dur(conc.bgAiMin || 0),
-          v2: dur(conc.concurrentMin || 0),
-          v3: conc.maxConcurrent || 0,
-          v4: parCompare
+        text: t("reviewView.avg_block_segs_task_pomodoro_tpl", {
+          v0: dur(fr.avgSegMin),
+          v1: fr.avgSegsPerTask.toFixed(1),
+          v2: fr.pomoDoneCount,
+          v3: fr.pomoInterruptedCount,
+          v4: Math.round(fr.pomoInterruptRate * 100),
+          v5: fr.avgEventsPerDay.toFixed(1),
+          v6: dur(fr.avgFreeBlockMin)
         })
       });
+      const conc = data.agentInsights?.concurrency;
+      if (conc && ((conc.concurrentMin || 0) > 0 || (conc.coActiveMin || 0) > 0 || (conc.bgAiMin || 0) > 0)) {
+        const parCompare = conc.highParallelDays?.avgSegMin > 0 && conc.lowParallelDays?.avgSegMin > 0 ? t("reviewView.high_parallel_avg_block_vs_tpl", {
+          v0: dur(conc.highParallelDays.avgSegMin),
+          v1: dur(conc.lowParallelDays.avgSegMin)
+        }) : "";
+        cRhythm.createDiv({
+          cls: "naut-rev-meta-row",
+          text: t("reviewView.co_active_background_ai_concurrent_tpl", {
+            v0: dur(conc.coActiveMin || 0),
+            v1: dur(conc.bgAiMin || 0),
+            v2: dur(conc.concurrentMin || 0),
+            v3: conc.maxConcurrent || 0,
+            v4: parCompare
+          })
+        });
+      }
     }
     const aiIns = data.agentInsights;
-    if (aiIns?.hasData) {
+    if (showAiSynergy && aiIns?.hasData) {
       const cAi = card(t("reviewView.agent_deck_synergy_alignment_efficiency"), true);
       const aiGrid = cAi.createDiv({ cls: "naut-rev-ai-grid" });
       const colAlign = aiGrid.createDiv({ cls: "naut-rev-ai-col" });
@@ -10852,6 +11304,7 @@ var SpiralReviewView = class extends OB13.ItemView {
         tr.createEl("td", { text: calHint, cls: "naut-muted" });
       }
     }
+    const baseReasons = resolveReviewReasons(cfg);
     const cDev = card(t("reviewView.over_under_estimates_reason_tagging"));
     const renderDevList = (title, itemsList) => {
       cDev.createDiv({ cls: "naut-rev-subh", text: title });
@@ -10878,9 +11331,11 @@ var SpiralReviewView = class extends OB13.ItemView {
             ].filter(Boolean).join(" · ")}`
           });
         }
+        const activeId = cfg.reviewReasons?.[r.reasonKey];
+        const rowReasons = activeId && !baseReasons.some((rs) => rs.id === activeId) ? [...baseReasons, { id: activeId, label: resolveReviewReasonLabel(activeId, cfg) }] : baseReasons;
         const pills = box.createDiv({ cls: "naut-rev-pills" });
-        for (const rs of REVIEW_REASONS) {
-          const active = cfg.reviewReasons?.[r.reasonKey] === rs.id;
+        for (const rs of rowReasons) {
+          const active = activeId === rs.id;
           const p = pills.createEl("button", { cls: "naut-rev-pill" + (active ? " is-on" : ""), text: rs.label });
           p.onclick = () => {
             cfg.reviewReasons || (cfg.reviewReasons = {});
@@ -10925,7 +11380,7 @@ var SpiralReviewView = class extends OB13.ItemView {
 };
 
 // src/ui/settings/settings-tab.js
-var OB16 = __toESM(require("obsidian"), 1);
+var OB17 = __toESM(require("obsidian"), 1);
 
 // src/host/unzstd.js
 var dshUnzstd = (() => {
@@ -12968,8 +13423,70 @@ var SchedulePresetModal = class extends OB15.Modal {
   }
 };
 
+// src/ui/settings/review-section.js
+var OB16 = __toESM(require("obsidian"), 1);
+function renderReviewSettings(tab, containerEl) {
+  const s = tab.plugin.settings;
+  const refreshReview = () => {
+    tab.plugin._review = null;
+    tab.plugin.refreshReviewViews?.();
+  };
+  containerEl.createEl("h3", { text: t("settings.review_sidebar_timing") });
+  new OB16.Setting(containerEl).setName(t("settings.review_open_full")).setDesc(t("settings.review_open_full_desc")).addButton((b) => b.setButtonText(t("settings.review_open_full_btn")).setCta().onClick(() => {
+    tab.app?.setting?.close?.();
+    tab.plugin.openReviewView?.({ offset: 0 });
+  }));
+  tab.toggleSetting(containerEl, t("settings.estimate_vs_actual"), t("settings.at_the_bottom_of_the"), "showReview", { defaultOn: true });
+  tab.toggleSetting(containerEl, t("settings.day_review"), t("settings.today_s_review_in_the"), "showDayReview", { defaultOn: true });
+  tab.toggleSetting(containerEl, t("settings.write_actual_time_into_the"), t("settings.when_a_task_you_did"), "clockToNote", { defaultOn: true });
+  {
+    const options = tab.advancedSettings(containerEl, t("settings.estimate_calibration_range"));
+    tab.numberSetting(options, t("settings.review_the_last_n_days"), t("settings.the_plugin_keeps_its_own"), "reviewDays", 7, 365, { after: refreshReview });
+  }
+  containerEl.createEl("h3", { text: t("settings.review_full_view") });
+  new OB16.Setting(containerEl).setName(t("settings.review_default_mode")).setDesc(t("settings.review_default_mode_desc")).addDropdown((d) => d.addOption("day", t("settings.review_mode_day")).addOption("week", t("settings.review_mode_week")).addOption("month", t("settings.review_mode_month")).setValue(["day", "week", "month"].includes(s.reviewDefaultMode) ? s.reviewDefaultMode : "week").onChange(async (v) => {
+    s.reviewDefaultMode = v;
+    await tab.plugin.saveData(s);
+    tab.plugin.refresh();
+  }));
+  tab.toggleSetting(containerEl, t("settings.review_show_trend"), t("settings.review_show_trend_desc"), "reviewShowTrend", { defaultOn: true, after: refreshReview });
+  tab.toggleSetting(containerEl, t("settings.review_show_rhythm"), t("settings.review_show_rhythm_desc"), "reviewShowRhythm", { defaultOn: true, after: refreshReview });
+  tab.toggleSetting(containerEl, t("settings.review_show_ai_synergy"), t("settings.review_show_ai_synergy_desc"), "reviewShowAiSynergy", { defaultOn: true, after: refreshReview });
+  containerEl.createEl("h3", { text: t("settings.review_reasons_ai") });
+  const builtInReasons = getReviewReasons().map((r) => r.label).join(t("settings.list_sep"));
+  tab.chipListSetting(
+    containerEl,
+    t("settings.review_custom_reasons"),
+    t("settings.review_custom_reasons_desc_tpl", { v0: builtInReasons }),
+    "reviewCustomReasons",
+    {
+      defaultValue: "",
+      placeholder: t("settings.review_custom_reasons_placeholder"),
+      after: refreshReview
+    }
+  );
+  let promptTa = null;
+  const promptSetting = new OB16.Setting(containerEl).setName(t("settings.review_ai_prompt")).setDesc(t("settings.review_ai_prompt_desc"));
+  promptSetting.addTextArea((ta) => {
+    promptTa = ta;
+    ta.setPlaceholder(defaultReviewAiPrompt());
+    ta.setValue(s.reviewAiPrompt || "");
+    ta.inputEl.rows = 5;
+    ta.inputEl.addClass("naut-jpolicy-ta");
+    ta.onChange(async (v) => {
+      s.reviewAiPrompt = v;
+      await tab.plugin.saveData(s);
+    });
+  });
+  promptSetting.addExtraButton((b) => b.setIcon("rotate-ccw").setTooltip(t("settings.restore_default")).onClick(async () => {
+    s.reviewAiPrompt = "";
+    promptTa?.setValue("");
+    await tab.plugin.saveData(s);
+  }));
+}
+
 // src/ui/settings/settings-tab.js
-var SpiralSettings = class extends OB16.PluginSettingTab {
+var SpiralSettings = class extends OB17.PluginSettingTab {
   constructor(app, plugin) {
     super(app, plugin);
     this.plugin = plugin;
@@ -12997,7 +13514,8 @@ var SpiralSettings = class extends OB16.PluginSettingTab {
     const pages = [
       [t("settings.schedule_daily_notes"), this.renderSchedule],
       [t("settings.calendars_reminders"), this.renderCalendars],
-      [t("settings.display_timing"), this.renderDisplay],
+      [t("settings.display_appearance"), this.renderDisplay],
+      [t("settings.review_timing"), this.renderReview],
       [t("settings.agents_activity"), this.renderActivity],
       [t("settings.about"), this.renderAbout]
     ];
@@ -13073,7 +13591,7 @@ var SpiralSettings = class extends OB16.PluginSettingTab {
   }
   textSetting(containerEl, name, desc, key) {
     const s = this.plugin.settings;
-    return new OB16.Setting(containerEl).setName(name).setDesc(desc).addText((inp) => inp.setValue(s[key]).onChange(async (v) => {
+    return new OB17.Setting(containerEl).setName(name).setDesc(desc).addText((inp) => inp.setValue(s[key]).onChange(async (v) => {
       s[key] = v.trim();
       await this.plugin.saveData(s);
       this.plugin.refresh();
@@ -13084,10 +13602,11 @@ var SpiralSettings = class extends OB16.PluginSettingTab {
     placeholder = "",
     defaultValue,
     validate = null,
-    normalize: normalize2 = null
+    normalize: normalize2 = null,
+    after = null
   } = {}) {
     const s = this.plugin.settings;
-    const setting = new OB16.Setting(containerEl).setName(name).setDesc(desc);
+    const setting = new OB17.Setting(containerEl).setName(name).setDesc(desc);
     const settingEl = setting.settingEl || setting.el;
     const controlEl = setting.controlEl || settingEl;
     settingEl.addClass?.("naut-setting-chips");
@@ -13105,7 +13624,7 @@ var SpiralSettings = class extends OB16.PluginSettingTab {
         cls: "naut-chips-reset clickable-icon",
         attr: { type: "button", "aria-label": t("settings.restore_default"), title: t("settings.restore_default") }
       });
-      if (typeof OB16.setIcon === "function") OB16.setIcon(resetBtn, "rotate-ccw");
+      if (typeof OB17.setIcon === "function") OB17.setIcon(resetBtn, "rotate-ccw");
       else resetBtn.textContent = "↺";
     }
     let items = splitList(s[key]);
@@ -13123,6 +13642,7 @@ var SpiralSettings = class extends OB16.PluginSettingTab {
       s[key] = formatChipList(items);
       renderChips();
       await this.plugin.saveData(s);
+      if (after) await after(s[key]);
       this.plugin.refresh();
     };
     const renderChips = () => {
@@ -13221,9 +13741,9 @@ var SpiralSettings = class extends OB16.PluginSettingTab {
     renderChips();
     return setting;
   }
-  numberSetting(containerEl, name, desc, key, min, max) {
+  numberSetting(containerEl, name, desc, key, min, max, { after = null } = {}) {
     const s = this.plugin.settings;
-    return new OB16.Setting(containerEl).setName(name).setDesc(desc).addText((inp) => {
+    return new OB17.Setting(containerEl).setName(name).setDesc(desc).addText((inp) => {
       inp.setValue(String(s[key])).onChange(async (v) => {
         const n = Number(v);
         const ok = Number.isFinite(n) && n >= min && n <= max;
@@ -13231,6 +13751,7 @@ var SpiralSettings = class extends OB16.PluginSettingTab {
         if (!ok) return;
         s[key] = n;
         await this.plugin.saveData(s);
+        if (after) await after(n);
         this.plugin.refresh();
       });
       inp.inputEl.addEventListener("blur", () => {
@@ -13241,7 +13762,7 @@ var SpiralSettings = class extends OB16.PluginSettingTab {
   }
   toggleSetting(containerEl, name, desc, key, { defaultOn = false, redraw = false, after } = {}) {
     const s = this.plugin.settings;
-    return new OB16.Setting(containerEl).setName(name).setDesc(desc).addToggle((tgl) => tgl.setValue(defaultOn ? s[key] !== false : !!s[key]).onChange(async (v) => {
+    return new OB17.Setting(containerEl).setName(name).setDesc(desc).addToggle((tgl) => tgl.setValue(defaultOn ? s[key] !== false : !!s[key]).onChange(async (v) => {
       s[key] = v;
       await this.plugin.saveData(s);
       if (after) await after(v);
@@ -13259,7 +13780,7 @@ var SpiralSettings = class extends OB16.PluginSettingTab {
       warnEl.setText(msg);
       warnEl.style.display = msg ? "" : "none";
     };
-    const presetRow = new OB16.Setting(containerEl).setName(t("settings.schedule_preset")).setDesc(t("settings.presets_only_set_your_default"));
+    const presetRow = new OB17.Setting(containerEl).setName(t("settings.schedule_preset")).setDesc(t("settings.presets_only_set_your_default"));
     const presetBtns = [];
     const syncPresetBtns = () => {
       const cur = matchSchedulePreset(s);
@@ -13283,7 +13804,7 @@ var SpiralSettings = class extends OB16.PluginSettingTab {
     });
     syncPresetBtns();
     const fmtBoundHour = (h) => Math.abs(h - Math.round(h)) < 1e-6 ? String(Math.round(h)) : fmtScheduleHour(h);
-    const schedHour = (name, desc, key, min, max, check) => new OB16.Setting(containerEl).setName(name).setDesc(desc).addText((inp) => {
+    const schedHour = (name, desc, key, min, max, check) => new OB17.Setting(containerEl).setName(name).setDesc(desc).addText((inp) => {
       inp.setValue(fmtBoundHour(s[key])).onChange(async (v) => {
         const n = parseScheduleHour(v, { min, max });
         const ok = n != null && (!check || check(n));
@@ -13303,7 +13824,7 @@ var SpiralSettings = class extends OB16.PluginSettingTab {
     });
     schedHour(t("settings.day_starts_at"), t("settings.default_spiral_start_0_23"), "dayStart", 0, 23.99, (n) => n < (Number(s.dayEnd) || 24));
     schedHour(t("settings.day_ends_at"), t("settings.default_spiral_end_supports_24"), "dayEnd", 1, 36, (n) => n > (Number(s.dayStart) || 0));
-    new OB16.Setting(containerEl).setName(t("settings.daily_note_cutoff")).setDesc(t("settings.before_this_time_it_still")).addText((inp) => {
+    new OB17.Setting(containerEl).setName(t("settings.daily_note_cutoff")).setDesc(t("settings.before_this_time_it_still")).addText((inp) => {
       inp.setPlaceholder("00:00").setValue(fmtHourClock(s.dayCutoff ?? 0)).onChange(async (v) => {
         const h = parseHourClock(v);
         inp.inputEl.toggleClass("naut-bad-input", h == null);
@@ -13326,7 +13847,7 @@ var SpiralSettings = class extends OB16.PluginSettingTab {
     containerEl.createEl("h3", { text: t("settings.daily_notes") });
     const det = this.plugin.journalDetect();
     const auto = s.journalAuto !== false;
-    new OB16.Setting(containerEl).setName(t("settings.find_today_s_daily_note")).setDesc(t("settings.follows_obsidian_s_daily_notes_tpl", {
+    new OB17.Setting(containerEl).setName(t("settings.find_today_s_daily_note")).setDesc(t("settings.follows_obsidian_s_daily_notes_tpl", {
       v0: det.folder ? det.folder + "/" : t("settings.vault_root"),
       v1: det.format,
       v2: det.from
@@ -13341,7 +13862,7 @@ var SpiralSettings = class extends OB16.PluginSettingTab {
       this.plugin.refresh();
       this.display();
     }));
-    const jt = (name, desc, key) => new OB16.Setting(containerEl).setName(name).setDesc(desc).addText((inp) => inp.setValue(s[key]).onChange(async (v) => {
+    const jt = (name, desc, key) => new OB17.Setting(containerEl).setName(name).setDesc(desc).addText((inp) => inp.setValue(s[key]).onChange(async (v) => {
       s[key] = v.trim();
       s.journalAuto = false;
       await this.plugin.saveData(s);
@@ -13353,7 +13874,7 @@ var SpiralSettings = class extends OB16.PluginSettingTab {
     const jp = this.plugin.getJournalPolicy();
     const hasDeck = !!this.plugin.agentDeck?.();
     const obsTpl = detectObsidianDailyTemplatePath(this.app);
-    new OB16.Setting(containerEl).setName(t("settings.daily_note_creation")).setDesc(hasDeck ? t("settings.shared_with_agent_deck_manual") : t("settings.what_to_do_when_today")).addDropdown((d) => d.addOption("auto", t("settings.auto_create")).addOption("manual", t("settings.create_manually")).setValue(jp.mode === "manual" ? "manual" : "auto").onChange(async (v) => {
+    new OB17.Setting(containerEl).setName(t("settings.daily_note_creation")).setDesc(hasDeck ? t("settings.shared_with_agent_deck_manual") : t("settings.what_to_do_when_today")).addDropdown((d) => d.addOption("auto", t("settings.auto_create")).addOption("manual", t("settings.create_manually")).setValue(jp.mode === "manual" ? "manual" : "auto").onChange(async (v) => {
       await this.plugin.updateJournalPolicy({ mode: v, configured: true });
       this.display();
     })).addButton((b) => b.setButtonText(t("settings.open_setup_wizard")).onClick(async () => {
@@ -13368,19 +13889,19 @@ var SpiralSettings = class extends OB16.PluginSettingTab {
       this.display();
     }));
     if (jp.mode !== "manual") {
-      new OB16.Setting(containerEl).setName(t("settings.daily_note_template")).setDesc(t("settings.template_used_when_auto_creating")).addDropdown((d) => d.addOption("obsidian", obsTpl ? t("settings.follow_obsidian_template_tpl", { v0: obsTpl }) : t("settings.follow_obsidian_template_none")).addOption("file", t("settings.vault_template_file")).addOption("custom", t("settings.custom_template_text")).addOption("none", t("settings.blank_default_frontmatter")).setValue(jp.templateSource || "obsidian").onChange(async (v) => {
+      new OB17.Setting(containerEl).setName(t("settings.daily_note_template")).setDesc(t("settings.template_used_when_auto_creating")).addDropdown((d) => d.addOption("obsidian", obsTpl ? t("settings.follow_obsidian_template_tpl", { v0: obsTpl }) : t("settings.follow_obsidian_template_none")).addOption("file", t("settings.vault_template_file")).addOption("custom", t("settings.custom_template_text")).addOption("none", t("settings.blank_default_frontmatter")).setValue(jp.templateSource || "obsidian").onChange(async (v) => {
         await this.plugin.updateJournalPolicy({ templateSource: v, configured: true });
         this.display();
       }));
       if (jp.templateSource === "file") {
-        new OB16.Setting(containerEl).setName(t("settings.template_file_path")).setDesc(t("settings.choose_a_markdown_file_in")).addText((inp) => inp.setPlaceholder("Templates/Daily.md").setValue(jp.templatePath || "").onChange(async (v) => {
+        new OB17.Setting(containerEl).setName(t("settings.template_file_path")).setDesc(t("settings.choose_a_markdown_file_in")).addText((inp) => inp.setPlaceholder("Templates/Daily.md").setValue(jp.templatePath || "").onChange(async (v) => {
           await this.plugin.updateJournalPolicy({ templatePath: v.trim(), configured: true });
         })).addButton((b) => b.setButtonText(t("modals.choose_file")).onClick(() => new VaultTemplatePickerModal(this.app, async (f) => {
           await this.plugin.updateJournalPolicy({ templatePath: f.path, configured: true });
           this.display();
         }).open()));
       } else if (jp.templateSource === "custom") {
-        const taSetting = new OB16.Setting(containerEl).setName(t("settings.template_content")).setDesc(t("settings.enter_template_body_supports_title"));
+        const taSetting = new OB17.Setting(containerEl).setName(t("settings.template_content")).setDesc(t("settings.enter_template_body_supports_title"));
         taSetting.addTextArea((ta) => {
           ta.setPlaceholder(t("settings.date_date_yyyy_mm_dd"));
           ta.setValue(jp.templateText || "");
@@ -13393,12 +13914,12 @@ var SpiralSettings = class extends OB16.PluginSettingTab {
       }
     }
     if (hasDeck) {
-      new OB16.Setting(containerEl).setName(t("settings.ai_auto_log_placement")).setDesc(t("settings.where_agent_deck_inserts_its")).addDropdown((d) => d.addOption("bottom", t("settings.bottom_of_note_default")).addOption("top", t("settings.top_of_note_below_frontmatter")).addOption("after-heading", t("settings.under_a_heading")).addOption("placeholder", t("settings.at_template_ai_placeholder")).setValue(jp.aiPlacement || "bottom").onChange(async (v) => {
+      new OB17.Setting(containerEl).setName(t("settings.ai_auto_log_placement")).setDesc(t("settings.where_agent_deck_inserts_its")).addDropdown((d) => d.addOption("bottom", t("settings.bottom_of_note_default")).addOption("top", t("settings.top_of_note_below_frontmatter")).addOption("after-heading", t("settings.under_a_heading")).addOption("placeholder", t("settings.at_template_ai_placeholder")).setValue(jp.aiPlacement || "bottom").onChange(async (v) => {
         await this.plugin.updateJournalPolicy({ aiPlacement: v, configured: true });
         this.display();
       }));
       if (jp.aiPlacement === "after-heading") {
-        new OB16.Setting(containerEl).setName(t("settings.target_heading")).setDesc(t("settings.heading_from_your_template_e")).addText((inp) => inp.setPlaceholder(t("settings.ai_log")).setValue(jp.aiAnchorHeading || "").onChange(async (v) => {
+        new OB17.Setting(containerEl).setName(t("settings.target_heading")).setDesc(t("settings.heading_from_your_template_e")).addText((inp) => inp.setPlaceholder(t("settings.ai_log")).setValue(jp.aiAnchorHeading || "").onChange(async (v) => {
           await this.plugin.updateJournalPolicy({ aiAnchorHeading: v.trim(), configured: true });
         }));
       }
@@ -13406,7 +13927,24 @@ var SpiralSettings = class extends OB16.PluginSettingTab {
     containerEl.createEl("h3", { text: t("settings.task_scheduling") });
     this.numberSetting(containerEl, t("settings.default_task_length_minutes"), t("settings.used_for_tasks_without_a"), "defaultDur", 1, 240);
     this.toggleSetting(containerEl, t("settings.run_doing_tasks_in_parallel"), t("settings.several_doing_tasks_all_start"), "parallelDoing", { defaultOn: true });
-    this.numberSetting(containerEl, t("settings.shortest_chunk_minutes"), t("settings.when_events_split_a_task"), "minChunk", 0, 240);
+    this.toggleSetting(containerEl, t("settings.split_tasks_across_events"), t("settings.split_tasks_across_events_desc"), "splitTasks", {
+      defaultOn: true,
+      redraw: true,
+      after: () => {
+        this.plugin.pastDayCache?.clear();
+        this.plugin.refreshCapacity();
+      }
+    });
+    if (s.splitTasks !== false) {
+      this.numberSetting(containerEl, t("settings.shortest_chunk_minutes"), t("settings.when_events_split_a_task"), "minChunk", 0, 240);
+    }
+    this.toggleSetting(containerEl, t("settings.top_level_budget_only"), t("settings.top_level_budget_only_desc"), "topLevelBudgetOnly", {
+      after: () => {
+        this.plugin.pastDayCache?.clear();
+        this.plugin.spiralJournalCache?.clear?.();
+        this.plugin.refreshCapacity();
+      }
+    });
     this.toggleSetting(containerEl, t("settings.respect_journal_event_order"), t("settings.when_on_open_to_dos"), "respectEventOrder", {
       after: () => this.plugin.pastDayCache?.clear()
     });
@@ -13420,7 +13958,7 @@ var SpiralSettings = class extends OB16.PluginSettingTab {
     const macOS = host.isMacDesktop();
     if (macOS) {
       containerEl.createEl("h3", { text: t("settings.macos_calendar") });
-      new OB16.Setting(containerEl).setName(t("settings.read_macos_calendar")).setDesc(t("settings.place_events_from_the_calendar")).addToggle((tgl) => tgl.setValue(!!s.calendar).onChange(async (v) => {
+      new OB17.Setting(containerEl).setName(t("settings.read_macos_calendar")).setDesc(t("settings.place_events_from_the_calendar")).addToggle((tgl) => tgl.setValue(!!s.calendar).onChange(async (v) => {
         s.calendar = v;
         this.plugin.cal.cache.clear();
         await this.plugin.saveData(s);
@@ -13428,7 +13966,7 @@ var SpiralSettings = class extends OB16.PluginSettingTab {
         this.display();
       }));
       if (s.calendar) {
-        const names = new OB16.Setting(containerEl).setName(t("settings.calendars_on_this_mac")).setDesc(t("settings.click_list_to_see_which"));
+        const names = new OB17.Setting(containerEl).setName(t("settings.calendars_on_this_mac")).setDesc(t("settings.click_list_to_see_which"));
         names.addButton((b) => b.setButtonText(t("settings.list")).onClick(async () => {
           try {
             const cals = await this.plugin.cal.call(["--calendars"]);
@@ -13443,7 +13981,7 @@ var SpiralSettings = class extends OB16.PluginSettingTab {
     }
     containerEl.createEl("h3", { text: t("settings.google_calendar") });
     containerEl.createEl("p", { cls: "setting-item-description", text: t("settings.place_events_from_google_calendar") });
-    new OB16.Setting(containerEl).setName(t("settings.read_google_calendar")).setDesc(t("settings.reads_the_calendars_checked_in")).addToggle((tgl) => tgl.setValue(!!s.googleCal).onChange(async (v) => {
+    new OB17.Setting(containerEl).setName(t("settings.read_google_calendar")).setDesc(t("settings.reads_the_calendars_checked_in")).addToggle((tgl) => tgl.setValue(!!s.googleCal).onChange(async (v) => {
       s.googleCal = v;
       this.plugin.cal.cache.clear();
       await this.plugin.saveData(s);
@@ -13452,17 +13990,17 @@ var SpiralSettings = class extends OB16.PluginSettingTab {
     }));
     if (s.googleCal) {
       const g = this.plugin.gcal;
-      new OB16.Setting(containerEl).setName(t("settings.client_id")).setDesc(t("settings.looks_like_1234567890_xxxx_apps")).addText((inp) => inp.setValue(s.googleClientId || "").onChange(async (v) => {
+      new OB17.Setting(containerEl).setName(t("settings.client_id")).setDesc(t("settings.looks_like_1234567890_xxxx_apps")).addText((inp) => inp.setValue(s.googleClientId || "").onChange(async (v) => {
         s.googleClientId = v.trim();
         await this.plugin.saveData(s);
       }));
-      new OB16.Setting(containerEl).setName(t("settings.client_secret")).setDesc(this.plugin.secret("google-secret") ? t("settings.already_saved_enter_it_again") : t("settings.once_entered_it_is_stored")).addText((inp) => {
+      new OB17.Setting(containerEl).setName(t("settings.client_secret")).setDesc(this.plugin.secret("google-secret") ? t("settings.already_saved_enter_it_again") : t("settings.once_entered_it_is_stored")).addText((inp) => {
         inp.inputEl.type = "password";
         inp.setPlaceholder(this.plugin.secret("google-secret") ? "••••••••" : "GOCSPX-…").onChange((v) => {
           if (v.trim()) this.plugin.secret("google-secret", v.trim());
         });
       });
-      const conn = new OB16.Setting(containerEl).setName(g.connected() ? t("settings.connected") : t("settings.not_connected")).setDesc(g.connected() ? t("settings.the_authorization_is_kept_in") : t("settings.click_connect_to_open_the"));
+      const conn = new OB17.Setting(containerEl).setName(g.connected() ? t("settings.connected") : t("settings.not_connected")).setDesc(g.connected() ? t("settings.the_authorization_is_kept_in") : t("settings.click_connect_to_open_the"));
       if (g.connected()) {
         conn.addButton((b) => b.setButtonText(t("settings.list_calendars")).onClick(async () => {
           try {
@@ -13484,11 +14022,11 @@ var SpiralSettings = class extends OB16.PluginSettingTab {
           b.setDisabled(true).setButtonText(t("settings.waiting_for_authorization_in_the"));
           try {
             await g.connect();
-            new OB16.Notice(t("settings.google_calendar_connected"));
+            new OB17.Notice(t("settings.google_calendar_connected"));
             this.plugin.cal.cache.clear();
             this.plugin.refresh();
           } catch (e) {
-            new OB16.Notice(t("settings.not_connected_1") + String(e.message || e), 8e3);
+            new OB17.Notice(t("settings.not_connected_1") + String(e.message || e), 8e3);
           }
           this.display();
         }));
@@ -13514,7 +14052,7 @@ var SpiralSettings = class extends OB16.PluginSettingTab {
     const savedWebhook = hasKeychain ? String(this.plugin.secret("discord-webhook") || "").trim() : "";
     const webhookDesc = (saved) => !hasKeychain ? t("settings.requires_obsidian_1_11_4") : saved ? t("settings.saved_in_system_keychain_not") : t("settings.optional_paste_a_discord_channel");
     let webhookText = null, clearBtn = null;
-    const webhookSetting = new OB16.Setting(options).setName(t("settings.discord_webhook_reminders")).setDesc(webhookDesc(Boolean(savedWebhook)));
+    const webhookSetting = new OB17.Setting(options).setName(t("settings.discord_webhook_reminders")).setDesc(webhookDesc(Boolean(savedWebhook)));
     const syncWebhookUi = (saved) => {
       webhookSetting.setDesc(webhookDesc(saved));
       webhookText?.setPlaceholder(saved ? "••••••••" : "https://discord.com/api/webhooks/…");
@@ -13544,11 +14082,11 @@ var SpiralSettings = class extends OB16.PluginSettingTab {
     }).addButton((b) => {
       b.setButtonText(t("settings.test")).setDisabled(!hasKeychain).onClick(async () => {
         if (!hasKeychain || !isValidDiscordWebhook(this.plugin.secret("discord-webhook"))) {
-          new OB16.Notice(t("settings.enter_a_valid_discord_webhook"));
+          new OB17.Notice(t("settings.enter_a_valid_discord_webhook"));
           return;
         }
         const ok = await this.plugin.toDiscord(t("settings.nautilus_spiral_test_reminder_discord"));
-        new OB16.Notice(ok ? t("settings.sent_test_message_to_discord") : t("settings.send_failed_check_your_webhook"));
+        new OB17.Notice(ok ? t("settings.sent_test_message_to_discord") : t("settings.send_failed_check_your_webhook"));
       });
     }).addButton((b) => {
       clearBtn = b;
@@ -13570,10 +14108,34 @@ var SpiralSettings = class extends OB16.PluginSettingTab {
     const desktop = host.isDesktop();
     const macOS = host.capabilities.platform === "darwin";
     containerEl.createEl("h3", { text: t("settings.spiral_display") });
-    this.toggleSetting(containerEl, t("settings.show_unrecorded_time"), t("settings.past_time_with_no_event"), "showUnrecorded", { defaultOn: true });
+    const expBtns = [];
+    const syncExpBtns = () => {
+      const cur = matchExperiencePreset(s);
+      for (const { p, btn } of expBtns) cur?.id === p.id ? btn.setCta() : btn.removeCta();
+    };
+    {
+      const expRow = new OB17.Setting(containerEl).setName(t("settings.experience_preset")).setDesc(t("settings.experience_preset_desc"));
+      for (const preset of EXPERIENCE_PRESETS) {
+        expRow.addButton((b) => {
+          b.setButtonText(preset.name).setTooltip(preset.desc);
+          expBtns.push({ p: preset, btn: b });
+          b.onClick(async () => {
+            Object.assign(s, preset.values);
+            this.plugin.pastDayCache?.clear();
+            await this.plugin.saveData(s);
+            this.plugin.refresh();
+            this.plugin.refreshCapacity();
+            this.display();
+          });
+        });
+      }
+      syncExpBtns();
+    }
+    this.toggleSetting(containerEl, t("settings.show_pomodoro_bar"), t("settings.show_pomodoro_bar_desc"), "showPomodoro", { defaultOn: true, after: syncExpBtns });
+    this.toggleSetting(containerEl, t("settings.show_unrecorded_time"), t("settings.past_time_with_no_event"), "showUnrecorded", { defaultOn: true, after: syncExpBtns });
     {
       const options = this.advancedSettings(containerEl, t("settings.progress_shortcuts"));
-      new OB16.Setting(options).setName(t("settings.progress_quick_step")).setDesc(t("settings.percentage_step_for_shift_click")).addDropdown((d) => d.addOption("25", t("settings.25_4_steps")).addOption("10", t("settings.10_10_steps")).setValue(String(s.progressStep || 25)).onChange(async (v) => {
+      new OB17.Setting(options).setName(t("settings.progress_quick_step")).setDesc(t("settings.percentage_step_for_shift_click")).addDropdown((d) => d.addOption("25", t("settings.25_4_steps")).addOption("10", t("settings.10_10_steps")).setValue(String(s.progressStep || 25)).onChange(async (v) => {
         s.progressStep = Number(v) || 25;
         await this.plugin.saveData(s);
         this.plugin.refresh();
@@ -13601,7 +14163,7 @@ var SpiralSettings = class extends OB16.PluginSettingTab {
           this.plugin.applyColors(containerEl.ownerDocument);
         }
       };
-      new OB16.Setting(containerEl).setName(name).setDesc(colorDesc[k]).addColorPicker((c) => c.setValue((s.colors || {})[k] || d).onChange(set)).addExtraButton((b) => b.setIcon("rotate-ccw").setTooltip(t("settings.restore_default")).onClick(async () => {
+      new OB17.Setting(containerEl).setName(name).setDesc(colorDesc[k]).addColorPicker((c) => c.setValue((s.colors || {})[k] || d).onChange(set)).addExtraButton((b) => b.setIcon("rotate-ccw").setTooltip(t("settings.restore_default")).onClick(async () => {
         await set("");
         this.display();
       }));
@@ -13626,20 +14188,13 @@ var SpiralSettings = class extends OB16.PluginSettingTab {
       after: () => this.plugin.refreshCapacity()
     });
     if (s.showMain !== false) {
+      this.toggleSetting(containerEl, t("settings.require_main_goal"), t("settings.require_main_goal_desc"), "requireMainGoal", { defaultOn: true, after: syncExpBtns });
       this.chipListSetting(containerEl, t("settings.mainline_reminder_times"), t("settings.at_these_times_if_the"), "mainNudge", {
         defaultValue: DEFAULTS.mainNudge,
         placeholder: t("settings.add_time_placeholder"),
         validate: (v) => parseHourClock(v) != null,
         normalize: (v) => fmtHourClock(parseHourClock(v))
       });
-    }
-    containerEl.createEl("h3", { text: t("settings.timing_review") });
-    this.toggleSetting(containerEl, t("settings.estimate_vs_actual"), t("settings.at_the_bottom_of_the"), "showReview", { defaultOn: true });
-    this.toggleSetting(containerEl, t("settings.day_review"), t("settings.today_s_review_in_the"), "showDayReview", { defaultOn: true });
-    this.toggleSetting(containerEl, t("settings.write_actual_time_into_the"), t("settings.when_a_task_you_did"), "clockToNote", { defaultOn: true });
-    {
-      const options = this.advancedSettings(containerEl, t("settings.estimate_calibration_range"));
-      this.numberSetting(options, t("settings.review_the_last_n_days"), t("settings.the_plugin_keeps_its_own"), "reviewDays", 7, 365);
     }
     containerEl.createEl("h3", { text: t("settings.status_sound_startup") });
     this.toggleSetting(containerEl, t("settings.status_bar"), t("settings.a_permanent_item_at_the"), "statusBar", {
@@ -13662,9 +14217,10 @@ var SpiralSettings = class extends OB16.PluginSettingTab {
     this.toggleSetting(containerEl, t("settings.show_nautilus_spiral_in_the"), t("settings.expands_the_left_sidebar_and"), "revealOnStartup", { defaultOn: true });
     if (desktop) {
       containerEl.createEl("h3", { text: macOS ? t("settings.macos_widgets_client_bridge") : t("settings.external_client_data_bridge") });
-      new OB16.Setting(containerEl).setName(t("settings.export_data_for_widgets_external")).setDesc(macOS ? t("settings.exports_widgets_json_and_watches") : t("settings.exports_widgets_json_and_watches_1")).addToggle((tgl) => tgl.setValue(!!s.widgets).onChange(async (v) => {
+      new OB17.Setting(containerEl).setName(t("settings.export_data_for_widgets_external")).setDesc(macOS ? t("settings.exports_widgets_json_and_watches") : t("settings.exports_widgets_json_and_watches_1")).addToggle((tgl) => tgl.setValue(!!s.widgets).onChange(async (v) => {
         s.widgets = v;
         this.plugin._widgetText = "";
+        this.plugin._widgetUsageCache = null;
         await this.plugin.saveData(s);
         if (v) {
           this.plugin.ensureWidgetInbox?.();
@@ -13673,7 +14229,7 @@ var SpiralSettings = class extends OB16.PluginSettingTab {
         this.display();
       }));
       if (s.widgets) {
-        new OB16.Setting(containerEl).setName(t("settings.plan_note")).setDesc(t("settings.which_note_the_gantt_chart")).addText((inp) => inp.setPlaceholder(t("config.plan_md")).setValue(s.widgetPlan).onChange(async (v) => {
+        new OB17.Setting(containerEl).setName(t("settings.plan_note")).setDesc(t("settings.which_note_the_gantt_chart")).addText((inp) => inp.setPlaceholder(t("config.plan_md")).setValue(s.widgetPlan).onChange(async (v) => {
           s.widgetPlan = v.trim();
           await this.plugin.saveData(s);
           this.plugin.refresh();
@@ -13685,6 +14241,9 @@ var SpiralSettings = class extends OB16.PluginSettingTab {
         }).open()));
       }
     }
+  }
+  renderReview(containerEl) {
+    renderReviewSettings(this, containerEl);
   }
   renderActivity(containerEl) {
     const s = this.plugin.settings;
@@ -13698,7 +14257,7 @@ var SpiralSettings = class extends OB16.PluginSettingTab {
       let targetEl = containerEl;
       if (deckStore) {
         const count = Array.isArray(deckStore.enabledAgents) ? deckStore.enabledAgents.length : 0;
-        const deckRow = new OB16.Setting(containerEl).setName(t("settings.active_data_source_agent_deck")).setDesc(t("settings.automatically_reusing_agent_deck_s_tpl", { v0: count }));
+        const deckRow = new OB17.Setting(containerEl).setName(t("settings.active_data_source_agent_deck")).setDesc(t("settings.automatically_reusing_agent_deck_s_tpl", { v0: count }));
         if (typeof this.app?.setting?.openTabById === "function") {
           deckRow.addButton((b) => b.setButtonText(t("settings.open_agent_deck_settings")).onClick(() => this.app.setting.openTabById("agent-deck")));
         }
@@ -13711,7 +14270,7 @@ var SpiralSettings = class extends OB16.PluginSettingTab {
         this.plugin._aiAt = 0;
         this.plugin.refresh();
       };
-      new OB16.Setting(targetEl).setName(t("settings.primary_agent")).setDesc(t("settings.the_one_you_mainly_work")).addDropdown((d) => {
+      new OB17.Setting(targetEl).setName(t("settings.primary_agent")).setDesc(t("settings.the_one_you_mainly_work")).addDropdown((d) => {
         for (const [k, n] of Object.entries(AI_AGENTS)) d.addOption(k, n);
         d.setValue(aiPrimary(s)).onChange(async (v) => {
           s.aiPrimary = v;
@@ -13737,7 +14296,7 @@ var SpiralSettings = class extends OB16.PluginSettingTab {
         const main = k === aiPrimary(s);
         const missingNote = found === false ? t("settings.this_folder_doesn_t_exist") : "";
         const desc = k === "dsh" ? t("settings.port_found_automatically_the_plugin_tpl", { v0: what }) : t("settings.logs_in_tpl", { v0: what, v1: dir, v2: missingNote });
-        new OB16.Setting(targetEl).setName(`${AI_AGENTS[k]}${main ? t("settings.primary_tracked_in_full") : t("settings.today_only")}`).setDesc(desc).addToggle((tgl) => tgl.setValue(aiOn(s).includes(k)).setDisabled(main).onChange(async (v) => {
+        new OB17.Setting(targetEl).setName(`${AI_AGENTS[k]}${main ? t("settings.primary_tracked_in_full") : t("settings.today_only")}`).setDesc(desc).addToggle((tgl) => tgl.setValue(aiOn(s).includes(k)).setDisabled(main).onChange(async (v) => {
           s.aiAgents = { ...Object.fromEntries(Object.keys(AI_AGENTS).map((a) => [a, aiOn(s).includes(a)])), [k]: v };
           await this.plugin.saveData(s);
           reset();
@@ -13746,7 +14305,7 @@ var SpiralSettings = class extends OB16.PluginSettingTab {
       }
       if (aiOn(s).includes("dsh")) {
         const options = this.advancedSettings(targetEl, t("settings.deepseek_harness_connection"));
-        new OB16.Setting(options).setName(t("settings.deepseek_harness_api_port")).setDesc(t("settings.0_find_the_port_dsh")).addText((inp) => inp.setValue(String(s.dshApiPort || 0)).onChange(async (v) => {
+        new OB17.Setting(options).setName(t("settings.deepseek_harness_api_port")).setDesc(t("settings.0_find_the_port_dsh")).addText((inp) => inp.setValue(String(s.dshApiPort || 0)).onChange(async (v) => {
           s.dshApiPort = Math.max(0, parseInt(v, 10) || 0);
           await this.plugin.saveData(s);
           reset();
@@ -13797,7 +14356,7 @@ var SpiralSettings = class extends OB16.PluginSettingTab {
           }
         }
         const options = this.advancedSettings(containerEl, t("settings.customize_game_detection"));
-        new OB16.Setting(options).setName(t("settings.steam_dir")).setDesc(t("settings.steam_dir_desc")).addText((inp) => {
+        new OB17.Setting(options).setName(t("settings.steam_dir")).setDesc(t("settings.steam_dir_desc")).addText((inp) => {
           inp.setPlaceholder("~/Library/Application Support/Steam").setValue(s.steamDir || "").onChange(async (v) => {
             s.steamDir = String(v || "").trim();
             await this.plugin.saveData(s);
@@ -13838,7 +14397,7 @@ var SpiralSettings = class extends OB16.PluginSettingTab {
       updBtn.onclick = () => host.openExternalUrl(latestInfo.url);
     }
     if (standaloneUpdates) {
-      new OB16.Setting(support).setName(t("settings.auto_check_updates")).setDesc(t("settings.auto_check_updates_desc")).addToggle((tgl) => tgl.setValue(s.updateCheck !== false).onChange(async (v) => {
+      new OB17.Setting(support).setName(t("settings.auto_check_updates")).setDesc(t("settings.auto_check_updates_desc")).addToggle((tgl) => tgl.setValue(s.updateCheck !== false).onChange(async (v) => {
         s.updateCheck = v;
         await this.plugin.saveData(s);
       }));
@@ -13870,7 +14429,7 @@ var SpiralSettings = class extends OB16.PluginSettingTab {
 };
 
 // src/ui/spiral/view.js
-var OB21 = __toESM(require("obsidian"), 1);
+var OB22 = __toESM(require("obsidian"), 1);
 
 // src/ui/spiral/capacity-bar.js
 function renderCapacitySection({
@@ -13908,7 +14467,7 @@ function renderCapacitySection({
   const upto = dayRel === 0 ? Math.min(Math.max(now, S1), E1) : dayRel < 0 ? E1 : S1;
   const mine = [
     ...items.filter((i) => i.kind === "event").map((e) => [e.start, e.end]),
-    ...items.filter((i) => i.kind === "task" && i.state === "done").flatMap((tk) => tk.segments || []),
+    ...items.filter((i) => isCountedDoneTask(i)).flatMap((tk) => tk.segments || []),
     ...plan.queue.flatMap((tk) => tk.segments.slice(0, tk.workedN)),
     ...plan.suspended.flatMap((tk) => tk.worked || []),
     ...orphans.flatMap((o) => o.segs || [])
@@ -13968,7 +14527,7 @@ function renderCapacitySection({
       v5: dur(past - none - byMe)
     }));
   }
-  const plan1 = row("naut-cap-plan", C.burning === "available" ? "🔥" : "📋", notes.join("\n"), C.burning === "available" ? "naut-burn" : "");
+  const plan1 = row("naut-cap-plan", "📋", notes.join("\n"));
   const planDemandEl = plan1.createSpan({ text: t("spiral.planned_tpl", { v0: dur(C.demand) }) });
   const planStatusEl = plan1.createSpan({
     cls: C.status.key === "remaining" ? "naut-cap-ok" : "naut-over-text",
@@ -13978,13 +14537,30 @@ function renderCapacitySection({
     cls: `naut-left is-${C.tone}`,
     text: t("spiral.free_tpl", { v0: C.left })
   });
+  let updateBudget = null;
+  if (dayRel >= 0 || C.totalFixed > 0) {
+    const budgetRow = row("naut-cap-budget", "", notes.join("\n"));
+    const budgetAvailEl = budgetRow.createSpan({ cls: "naut-cap-budget-part" });
+    const budgetAvailFire = budgetRow.createSpan({ cls: "naut-burn", text: "🔥" });
+    const budgetEventsWrap = C.totalFixed > 0 ? budgetRow.createSpan({ cls: "naut-cap-budget-events" }) : null;
+    const budgetEventsEl = budgetEventsWrap ? budgetEventsWrap.createSpan({ cls: "naut-cap-budget-part" }) : null;
+    const budgetEventsFire = budgetEventsWrap ? budgetEventsWrap.createSpan({ cls: "naut-burn", text: "🔥" }) : null;
+    updateBudget = (curC) => {
+      budgetAvailEl.setText(t("spiral.budget_avail_tpl", { v0: dur(curC.available), v1: dur(curC.totalAvailable) }));
+      budgetAvailFire.style.display = curC.burning === "available" ? "" : "none";
+      if (budgetEventsEl && budgetEventsFire) {
+        budgetEventsEl.setText(` · ${t("spiral.budget_events_tpl", { v0: dur(curC.fixed), v1: dur(curC.totalFixed) })}`);
+        budgetEventsFire.style.display = curC.burning === "events" ? "" : "none";
+      }
+    };
+    updateBudget(C);
+  }
   if (cfg.showMain !== false && (M.blocks.length || dayRel >= 0)) {
     const nx = mainNext(M);
     const hist = plugin.mainHistory(date);
     const tip = [
-      t("spiral.mainline_tasks_whose_block_carries_tpl", { v0: MAIN_MAX }),
+      t("spiral.mainline_tasks_whose_block_carries_tpl"),
       ...M.blocks.map((b) => `${b.done === b.total ? "●" : b.tasks.some((tk) => tk.state === "doing") ? "◐" : "○"} ${b.label}${b.total > 1 ? t("spiral.msg_tpl", { v0: b.done, v1: b.total }) : ""}`),
-      M.over.length ? t("spiral.extra_block_s_don_t_tpl", { v0: M.over.length, v1: M.over.join(t("spiral.msg_1")) }) : "",
       hist.length ? t("spiral.last_7_days") + hist.map((h) => `${h.d.format("dd")} ${h.done}/${h.total}`).join(" · ") : "",
       nx ? t("spiral.click_to_jump_to_the") : ""
     ].filter(Boolean).join("\n");
@@ -13997,17 +14573,16 @@ function renderCapacitySection({
       if (!nx) v.createSpan({ cls: "naut-cap-ok", text: t("spiral.all_done") });
       else if (dayRel >= 0) v.createSpan({ text: ` · ${nx.state === "doing" ? t("modals.doing") : t("spiral.next")} ${nx.label}` });
       else v.createSpan({ cls: "naut-over-text", text: t("spiral.to_go_tpl", { v0: M.total - M.done }) });
-      if (M.over.length) v.createSpan({ cls: "naut-over-text", text: t("spiral.extra_tpl", { v0: M.over.length }) });
       v.parentElement.addClass("mod-clickable");
       v.parentElement.onclick = () => plugin.openLine(file, nx ? nx.line : M.blocks[0].line);
     }
   }
   if (cal && cal.error) row("is-error", "📅", cal.error).setText(splitLines(cal.error)[0]);
-  return { barTask, barFree, barOver, planDemandEl, planStatusEl, planLeftEl };
+  return { barTask, barFree, barOver, planDemandEl, planStatusEl, planLeftEl, updateBudget };
 }
 
 // src/ui/spiral/header.js
-var OB17 = __toESM(require("obsidian"), 1);
+var OB18 = __toESM(require("obsidian"), 1);
 function renderSpiralHeader({ root, view, plugin, file, date, dayKey, cfg, labelPolicy, playing }) {
   const head = root.createDiv({ cls: "naut-head" });
   const prev = head.createEl("button", { text: "‹" });
@@ -14031,9 +14606,9 @@ function renderSpiralHeader({ root, view, plugin, file, date, dayKey, cfg, label
       cls: "naut-playback naut-head-btn naut-schedule-btn" + (set ? " is-on" : ""),
       attr: { "aria-label": schedPrefix + schedSuffix }
     });
-    if (OB17.setIcon) {
-      OB17.setIcon(schedBtn, "sun-moon");
-      if (!schedBtn.querySelector("svg")) OB17.setIcon(schedBtn, "clock");
+    if (OB18.setIcon) {
+      OB18.setIcon(schedBtn, "sun-moon");
+      if (!schedBtn.querySelector("svg")) OB18.setIcon(schedBtn, "clock");
     } else {
       schedBtn.setText("☀");
     }
@@ -14050,7 +14625,7 @@ function renderSpiralHeader({ root, view, plugin, file, date, dayKey, cfg, label
       "aria-label": cfg.hideDoneOnSpiral ? t("spiral.show_completed_segments_on_spiral") : t("spiral.hide_completed_segments_on_spiral")
     }
   });
-  if (OB17.setIcon) OB17.setIcon(hideDoneBtn, cfg.hideDoneOnSpiral ? "eye-off" : "eye");
+  if (OB18.setIcon) OB18.setIcon(hideDoneBtn, cfg.hideDoneOnSpiral ? "eye-off" : "eye");
   else hideDoneBtn.setText(cfg.hideDoneOnSpiral ? "🙈" : "👁");
   hideDoneBtn.onclick = () => {
     cfg.hideDoneOnSpiral = !cfg.hideDoneOnSpiral;
@@ -14075,19 +14650,19 @@ function renderSpiralHeader({ root, view, plugin, file, date, dayKey, cfg, label
     on: t("spiral.outer_labels_all_including_done_1"),
     off: t("spiral.outer_labels_off")
   };
-  if (OB17.setIcon) OB17.setIcon(labelBtn, "tag");
+  if (OB18.setIcon) OB18.setIcon(labelBtn, "tag");
   else labelBtn.setText("🏷");
   labelBtn.onclick = () => {
     const nextMode = modeNext[curMode] || "auto";
     cfg.showSpiralLabels = nextMode;
     plugin.saveSoon();
-    new OB17.Notice(shortNotice[nextMode] || shortNotice.auto, 1600);
+    new OB18.Notice(shortNotice[nextMode] || shortNotice.auto, 1600);
     view.render({ force: true });
   };
   labelBtn.oncontextmenu = (e) => {
     e.preventDefault();
     e.stopPropagation();
-    const menu = new OB17.Menu();
+    const menu = new OB18.Menu();
     for (const [id, title] of [
       ["auto", t("spiral.auto_all_on_wide_active")],
       ["active", t("spiral.active_events_only_hide_done")],
@@ -14112,7 +14687,7 @@ function renderSpiralHeader({ root, view, plugin, file, date, dayKey, cfg, label
       "aria-label": cfg.spiralCollapsed ? t("spiral.expand_spiral_chart") : t("spiral.collapse_spiral_chart_keeps_capacity")
     }
   });
-  if (OB17.setIcon) OB17.setIcon(collapseBtn, cfg.spiralCollapsed ? "chevron-right" : "chevron-down");
+  if (OB18.setIcon) OB18.setIcon(collapseBtn, cfg.spiralCollapsed ? "chevron-right" : "chevron-down");
   else collapseBtn.setText(cfg.spiralCollapsed ? "▸" : "▾");
   collapseBtn.onclick = () => {
     cfg.spiralCollapsed = !cfg.spiralCollapsed;
@@ -14123,23 +14698,23 @@ function renderSpiralHeader({ root, view, plugin, file, date, dayKey, cfg, label
     cls: "naut-playback",
     attr: { "aria-label": t("spiral.open_full_review_day_week") }
   });
-  if (OB17.setIcon) OB17.setIcon(rvBtn, "bar-chart-2");
+  if (OB18.setIcon) OB18.setIcon(rvBtn, "bar-chart-2");
   else rvBtn.setText("📊");
-  rvBtn.onclick = () => plugin.openReviewView({ mode: "day", offset: view.offset });
+  rvBtn.onclick = () => plugin.openReviewView(view.offset ? { mode: "day", offset: view.offset } : { offset: 0 });
   const pb = head.createEl("button", {
     cls: "naut-playback" + (playing ? " is-playing" : ""),
     attr: {
       "aria-label": playing ? t("spiral.stop_playback") : t("spiral.play_back_the_whole_day")
     }
   });
-  if (OB17.setIcon) OB17.setIcon(pb, "play");
+  if (OB18.setIcon) OB18.setIcon(pb, "play");
   else pb.setText("⏵");
   pb.onclick = () => view.play();
   return { missingFile: false };
 }
 
 // src/ui/spiral/menus.js
-var OB18 = __toESM(require("obsidian"), 1);
+var OB19 = __toESM(require("obsidian"), 1);
 var trunc = (s, n) => {
   const str = String(s || "");
   return str.length > n ? str.slice(0, n - 1) + "…" : str;
@@ -14274,7 +14849,7 @@ function singleOpenSinceOf(plugin, dayKey, targetKey) {
 function advanceUpNextProgress(view, file, dayKey, item, delta = 25) {
   const targetKey = workKey(item?.inheritedFrom != null ? item?.inheritedLabel || item?.label : item?.label);
   return mutateUpNextLine(view, file, dayKey, item, (cur, targetLine, hit) => {
-    const res = stepProgressLine(cur, delta, OB18.moment().format("HH:mm"), {
+    const res = stepProgressLine(cur, delta, OB19.moment().format("HH:mm"), {
       hasClock: !!hit?.clock,
       since: singleOpenSinceOf(view.plugin, dayKey, targetKey)
     });
@@ -14300,7 +14875,7 @@ function cycleUpNext(view, file, dayKey, item, rowIdx = 0) {
   return mutateUpNextLine(view, file, dayKey, item, (cur, targetLine, hit) => {
     const rawPrev = hold.get(targetLine);
     const prev = rawPrev && (!rawPrev.lastRaw || rawPrev.lastRaw === cur) ? rawPrev : null;
-    const res = cycleUpNextStatus(cur, prev?.origRaw ?? null, OB18.moment().format("HH:mm"), {
+    const res = cycleUpNextStatus(cur, prev?.origRaw ?? null, OB19.moment().format("HH:mm"), {
       hasClock: !!hit?.clock,
       since: singleOpenSinceOf(view.plugin, dayKey, key)
     });
@@ -14318,7 +14893,7 @@ function setUpNextKeyword(view, file, dayKey, item, kw) {
   const target = String(kw || "TODO").toUpperCase();
   const targetKey = workKey(item?.inheritedFrom != null ? item?.inheritedLabel || item?.label : item?.label);
   return mutateUpNextLine(view, file, dayKey, item, (cur, targetLine, hit) => ({
-    nextRaw: toKeyword(cur, target, OB18.moment().format("HH:mm"), {
+    nextRaw: toKeyword(cur, target, OB19.moment().format("HH:mm"), {
       hasClock: !!hit?.clock,
       since: singleOpenSinceOf(view.plugin, dayKey, targetKey)
     }),
@@ -14341,7 +14916,7 @@ function openUpNextMenu(view, e, file, dayKey, item, curPrio = "", opts = {}) {
   e.stopPropagation();
   view._hideDotTip();
   const plugin = view.plugin;
-  const menu = new OB18.Menu();
+  const menu = new OB19.Menu();
   const headerText = opts?.header || (item.inheritedFrom != null && item.inheritedLabel ? t("spiral.controlled_by_tpl", { v0: trunc(item.inheritedLabel, 20) }) : "");
   if (headerText) {
     menu.addItem((mi) => {
@@ -14436,7 +15011,7 @@ function openEventMenu(view, e, file, dayKey, item, opts = {}) {
   e.stopPropagation();
   view._hideDotTip();
   const plugin = view.plugin;
-  const menu = new OB18.Menu();
+  const menu = new OB19.Menu();
   if (opts?.header) {
     menu.addItem((mi) => {
       mi.setTitle(opts.header);
@@ -14480,7 +15055,7 @@ function openDoneMenu(view, e, file, item, opts = {}) {
   e.preventDefault();
   e.stopPropagation();
   view._hideDotTip();
-  const menu = new OB18.Menu();
+  const menu = new OB19.Menu();
   if (opts?.header) {
     menu.addItem((mi) => {
       mi.setTitle(opts.header);
@@ -14500,7 +15075,7 @@ function openActivePomoMenu(view, e, activePomo = view.plugin?.settings?.pomodor
   view._hideDotTip();
   if (!activePomo) return;
   const plugin = view.plugin;
-  const menu = new OB18.Menu();
+  const menu = new OB19.Menu();
   const baseTitle = activePomo.task?.label || activePomo.label || t("spiral.pomodoro_reservation_1");
   const shortTitle = baseTitle.length > 24 ? baseTitle.slice(0, 23) + "…" : baseTitle;
   const leftMin = Math.max(0, Math.ceil((activePomo.end - Date.now()) / 6e4));
@@ -14529,7 +15104,7 @@ function openScheduleMenu(view, e, date, dayKey, anchorEl = null) {
   const cfg = plugin.settings;
   const b = (cfg.dayBounds || {})[dayKey] || {};
   const set = b.start != null || b.end != null;
-  const menu = new OB18.Menu();
+  const menu = new OB19.Menu();
   const todayText = set ? t("spiral.actual_edit_tpl", {
     v0: b.start != null ? clockDay(b.start) : "--:--",
     v1: b.end != null ? clockDay(b.end) : "--:--"
@@ -14571,7 +15146,7 @@ function openScheduleMenu(view, e, date, dayKey, anchorEl = null) {
 }
 
 // src/ui/spiral/pomo-bar.js
-var OB19 = __toESM(require("obsidian"), 1);
+var OB20 = __toESM(require("obsidian"), 1);
 function renderPomodoroBar({ root, view, plugin, dayKey, cfg }) {
   const pomo = plugin.ensurePomodoro();
   const hist = cfg.pomodoroHistory && cfg.pomodoroHistory[dayKey] || [];
@@ -14643,7 +15218,7 @@ function renderPomodoroBar({ root, view, plugin, dayKey, cfg }) {
       "aria-label": t("spiral.start_pomodoro")
     }
   });
-  if (OB19.setIcon) OB19.setIcon(go, "play");
+  if (OB20.setIcon) OB20.setIcon(go, "play");
   else go.setText("▶");
   go.onclick = () => plugin.startPomodoro();
   if (hist.length) {
@@ -14657,8 +15232,8 @@ function renderPomodoroBar({ root, view, plugin, dayKey, cfg }) {
 }
 
 // src/ui/modals/ai-sessions-modal.js
-var OB20 = __toESM(require("obsidian"), 1);
-var AiSessionsModal = class extends OB20.Modal {
+var OB21 = __toESM(require("obsidian"), 1);
+var AiSessionsModal = class extends OB21.Modal {
   constructor(plugin, title, groups) {
     super(plugin.app);
     this.plugin = plugin;
@@ -14727,7 +15302,7 @@ var AiSessionsModal = class extends OB20.Modal {
     const copyText = async (text) => {
       try {
         if (!await this.plugin.host.writeClipboard(text)) throw new Error("clipboard unavailable");
-        new OB20.Notice(t("modals.copied") + text);
+        new OB21.Notice(t("modals.copied") + text);
       } catch (e) {
         console.error("[nautilus-spiral] clipboard copy failed", e);
       }
@@ -15698,7 +16273,7 @@ ${note}` : note;
   section(t("modals.up_next"), upNextRows);
   const over = curPlan.queue.filter((tk) => tk.overflow);
   section(
-    dayRel < 0 ? t("spiral.unfinished") : t("spiral.won_t_fit"),
+    dayRel < 0 ? t("spiral.unfinished_summary_tpl", { v0: over.length }) : t("spiral.won_t_fit_summary_tpl", { v0: dur(curPlan.unplaced || 0), v1: over.length }),
     over.map((tk) => ({
       item: tk,
       canMenu: !playing && dayRel >= 0,
@@ -15724,7 +16299,7 @@ ${note}` : note;
     time: clockRange(o.segs[0][0], o.segs.at(-1)[1]),
     dur: dur(o.segs.reduce((n, [a, b]) => n + b - a, 0))
   })));
-  const doneTasks = items.filter((i) => i.kind === "task" && i.state === "done").sort((a, b) => (a.doneAt ?? 1e9) - (b.doneAt ?? 1e9));
+  const doneTasks = items.filter((i) => isCountedDoneTask(i)).sort((a, b) => (a.doneAt ?? 1e9) - (b.doneAt ?? 1e9));
   section(t("spiral.done_tpl", { v0: doneTasks.length }), doneTasks.map((tk) => ({
     item: tk,
     cls: isReviewItem(tk) ? "is-done is-review" : "is-done",
@@ -15916,11 +16491,11 @@ function renderReviewSection({ list, view, plugin }) {
     }
   }
   const openFull = list.createEl("button", { cls: "naut-rev-linkbtn", text: t("spiral.open_full_day_week_month") });
-  openFull.onclick = () => plugin.openReviewView({ mode: "week", offset: 0 });
+  openFull.onclick = () => plugin.openReviewView({ offset: 0 });
 }
 
 // src/ui/spiral/view.js
-var SpiralView = class extends OB21.ItemView {
+var SpiralView = class extends OB22.ItemView {
   constructor(leaf, plugin) {
     super(leaf);
     this.plugin = plugin;
@@ -16112,7 +16687,7 @@ var SpiralView = class extends OB21.ItemView {
     root.removeClass("naut-has-hot");
     const hdr = renderSpiralHeader({ root, view: this, plugin: this.plugin, file, date, dayKey, cfg, labelPolicy, playing });
     if (hdr.missingFile) return;
-    const nowM = OB21.moment();
+    const nowM = OB22.moment();
     const realNow = normalize(nowM.hours() * 60 + nowM.minutes(), cfg);
     const now = playing ? this._play : realNow;
     const dayRel = playing ? 0 : realRel;
@@ -16198,7 +16773,7 @@ var SpiralView = class extends OB21.ItemView {
     };
     const autoKeys = this.plugin.autoKeys(dayKey);
     const capSlot = root.createDiv();
-    const pomoSlot = dayRel === 0 ? root.createDiv() : null;
+    const pomoSlot = dayRel === 0 && (cfg.showPomodoro !== false || Boolean(cfg.pomodoro?.active)) ? root.createDiv() : null;
     const svgHost = cfg.spiralCollapsed ? null : prepareSvgHost({ root, showLabels: !playing && wideLabels });
     if (cfg.spiralCollapsed) {
       const cBar = root.createDiv({ cls: "naut-collapsed-bar", text: t("spiral.spiral_collapsed_click_to_expand") });
@@ -16338,6 +16913,7 @@ var SpiralView = class extends OB21.ItemView {
           capRefs.planStatusEl.textContent = `${curC.status.label} ${dur(curC.status.value)}`;
           capRefs.planLeftEl.className = `naut-left is-${curC.tone}`;
           capRefs.planLeftEl.textContent = t("spiral.free_tpl", { v0: curC.left });
+          capRefs.updateBudget?.(curC);
           if (svgCtl?.centerEl) svgCtl.centerEl.textContent = clock(curMin);
           if (svgCtl?.centerSubEl && dayRel === 0 && !scene.reviewTrack.items?.length) {
             const k = curC.status.key;
@@ -16414,10 +16990,10 @@ var SpiralView = class extends OB21.ItemView {
 };
 
 // src/plugin/journal-service.js
-var OB22 = __toESM(require("obsidian"), 1);
+var OB23 = __toESM(require("obsidian"), 1);
 function getParsedSpiralJournal(plugin, path, content, cfg = plugin.settings) {
   const cache = plugin.spiralJournalCache || (plugin.spiralJournalCache = /* @__PURE__ */ new Map());
-  const sig = JSON.stringify([cfg.dayStart, cfg.dayEnd, cfg.dayCutoff, cfg.defaultDur, cfg.priorityMarkers, cfg.showMain !== false]);
+  const sig = JSON.stringify([cfg.dayStart, cfg.dayEnd, cfg.dayCutoff, cfg.defaultDur, cfg.priorityMarkers, cfg.showMain !== false, !!cfg.topLevelBudgetOnly]);
   const entry = cache.get(path);
   if (entry?.content === content && entry.sig === sig) return entry;
   const items = parseJournal(content, cfg);
@@ -16525,6 +17101,11 @@ async function readLiveJournalContent(plugin, file) {
   const view = findJournalSourceView(plugin, file);
   return view ? view.editor.getValue() : plugin.app.vault.cachedRead(file);
 }
+async function readEffectiveJournalContent(plugin, file, { live = true } = {}) {
+  const raw = live ? await readLiveJournalContent(plugin, file) : await plugin.app.vault.read(file);
+  const resolved = await resolveJournalMirrorLines(plugin, raw, file.path);
+  return { raw, ...resolved };
+}
 async function editJournalFile(plugin, file, fn) {
   return plugin.journalQueue.enqueue(file, async () => {
     const view = findJournalSourceView(plugin, file);
@@ -16557,16 +17138,21 @@ async function editJournalFile(plugin, file, fn) {
     return n;
   }, { tag: "edit-file" });
 }
-async function editJournalTasks(plugin, path, keys, fn, hint) {
+async function editJournalTasks(plugin, path, keys, fn, hintOrOpts = null) {
   const file = plugin.app.vault.getAbstractFileByPath(path);
   if (!isVaultFile(file)) return 0;
+  const opts = typeof hintOrOpts === "number" ? { hint: hintOrOpts } : hintOrOpts || {};
+  const { hint = null, lineByKey = null, filter = null } = opts;
   return editJournalFile(plugin, file, (lines) => {
-    const open = parseJournal(lines.join("\n"), plugin.settings).filter((i) => i.kind === "task" && i.state === "open");
+    const open = parseJournal(lines.join("\n"), plugin.settings).filter((i) => i.kind === "task" && i.state === "open" && (!filter || filter(i)));
+    const used = /* @__PURE__ */ new Set();
     let n = 0;
     for (const k of keys) {
       const hits = open.filter((i) => workKey(i.label) === k).map((i) => i.line);
-      const at = hits.includes(hint) ? hint : hits[0];
+      const pref = lineByKey?.get?.(k) ?? hint;
+      const at = pref != null && hits.includes(pref) && !used.has(pref) ? pref : hits.find((ln) => !used.has(ln));
       if (at == null) continue;
+      used.add(at);
       const next = fn(lines[at]);
       if (next !== lines[at]) {
         lines[at] = next;
@@ -16597,7 +17183,7 @@ async function applyDaySchedule(plugin, next, label = "") {
   if (cutoffChanged) plugin.app.workspace.trigger("nautilus-spiral:day-cutoff-changed");
   plugin.refresh();
   plugin.refreshCapacity();
-  if (label) new OB22.Notice(t("plugin.schedule_switched_tpl", { v0: label }));
+  if (label) new OB23.Notice(t("plugin.schedule_switched_tpl", { v0: label }));
 }
 function findJournalSourceView(plugin, file) {
   if (!plugin.app?.workspace?.iterateAllLeaves) return null;
@@ -16632,7 +17218,7 @@ async function writeJournalContent(plugin, file, base, next) {
   return plugin.journalQueue.enqueue(file, () => writeJournalUnlocked(plugin, file, base, next), { tag: "write-journal" });
 }
 function getTodayMoment(plugin) {
-  const m = OB22.moment();
+  const m = OB23.moment();
   const cutoff = journalDayCutoff(plugin.settings);
   if (m.hours() * 60 + m.minutes() < cutoff * 60) m.subtract(1, "day");
   return m.startOf("day");
@@ -16806,7 +17392,7 @@ async function openTodayJournal(plugin, reuse = false) {
     }
     if (!isVaultFile(file)) {
       if (!policy.configured || policy.mode !== "auto") {
-        if (!reuse) new OB22.Notice(t("plugin.today_s_daily_note_does"));
+        if (!reuse) new OB23.Notice(t("plugin.today_s_daily_note_does"));
         return;
       }
       const dir = path.includes("/") ? path.slice(0, path.lastIndexOf("/")) : "";
@@ -16826,7 +17412,7 @@ async function openTodayJournal(plugin, reuse = false) {
 }
 
 // src/plugin/notifier.js
-var OB23 = __toESM(require("obsidian"), 1);
+var OB24 = __toESM(require("obsidian"), 1);
 async function buildCapacityText(plugin) {
   const cfg = plugin.settings;
   const date = plugin.today();
@@ -16835,7 +17421,7 @@ async function buildCapacityText(plugin) {
   if (!isVaultFile(file)) return t("modals.no_daily_note_for_today_tpl", { v0: dayKey });
   const items = parseJournal(await plugin.app.vault.read(file), cfg);
   plugin.withCalendar(items, date);
-  const nowM = OB23.moment();
+  const nowM = OB24.moment();
   const now = normalize(nowM.hours() * 60 + nowM.minutes(), cfg);
   const bounds = (cfg.dayBounds || {})[dayKey] || {};
   applyWork(items, cfg, dayKey, now, 0, bounds);
@@ -16874,7 +17460,7 @@ async function buildTelegramReport(plugin, title = t("ai.nautilus_spiral")) {
   const date = plugin.today();
   const dayKey = date.format(cfg.format);
   const H = (s) => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
-  const nowM = OB23.moment();
+  const nowM = OB24.moment();
   const weekdayNames = "日一二三四五六";
   const head = t("plugin.b_b_tpl", {
     v0: H(title),
@@ -17070,7 +17656,7 @@ Content-Type: image/png\r
         body.set(p, o);
         o += p.length;
       }
-      await OB23.requestUrl({
+      await OB24.requestUrl({
         url: api("sendPhoto"),
         method: "POST",
         contentType: `multipart/form-data; boundary=${boundary}`,
@@ -17083,7 +17669,7 @@ Content-Type: image/png\r
     console.error("[nautilus-spiral] 螺旋图发不出去，只发文字", e);
   }
   if (!text) return sentPhoto;
-  await OB23.requestUrl({
+  await OB24.requestUrl({
     url: api("sendMessage"),
     method: "POST",
     contentType: "application/json",
@@ -17096,7 +17682,7 @@ async function buildDayTail(plugin, dayKey, items) {
   const done = items.filter((i) => i.kind === "task" && i.state === "done").length;
   const open = items.filter((i) => i.kind === "task" && i.state === "open" && !i.container).length;
   out.push(t("plugin.done_unfinished_tpl", { v0: done, v1: open }));
-  const mf = plugin.settings.showMain !== false && plugin.app.vault.getAbstractFileByPath(plugin.journalPath(OB23.moment(dayKey, plugin.settings.format)));
+  const mf = plugin.settings.showMain !== false && plugin.app.vault.getAbstractFileByPath(plugin.journalPath(OB24.moment(dayKey, plugin.settings.format)));
   if (isVaultFile(mf)) {
     const M = mainOf(await plugin.app.vault.cachedRead(mf));
     const left = M.tasks.filter((tk) => tk.state !== "done");
@@ -17113,7 +17699,7 @@ async function buildDayTail(plugin, dayKey, items) {
   if (plugin.settings.showDayReview !== false) {
     const isToday = dayKey === plugin.today().format(plugin.settings.format);
     if (items.some((i) => i.kind === "task" && i.worked === void 0)) {
-      const m = OB23.moment();
+      const m = OB24.moment();
       applyWork(items, plugin.settings, dayKey, normalize(m.hours() * 60 + m.minutes(), plugin.settings), isToday ? 0 : -1, (plugin.settings.dayBounds || {})[dayKey] || {});
     }
     const s = dayReview(items, plugin.settings, { live: isToday, auto: plugin.autoKeys(dayKey) }).summary;
@@ -17174,7 +17760,7 @@ async function sendDiscordNotification(plugin, text) {
   const webhook = String(plugin.secret("discord-webhook") || "").trim();
   if (isValidDiscordWebhook(webhook)) {
     try {
-      const r = await OB23.requestUrl({
+      const r = await OB24.requestUrl({
         url: webhook,
         method: "POST",
         contentType: "application/json",
@@ -17260,7 +17846,7 @@ function showLocalNotification(plugin, title, body, file, line, actions = {}) {
     row.style.marginTop = "6px";
     row.style.display = "flex";
     row.style.gap = "6px";
-    const notice = new OB23.Notice(frag, 15e3);
+    const notice = new OB24.Notice(frag, 15e3);
     for (const k of actionKeys) {
       const btn = row.appendChild(document.createElement("button"));
       btn.textContent = k;
@@ -17274,7 +17860,7 @@ function showLocalNotification(plugin, title, body, file, line, actions = {}) {
     }
     return;
   }
-  if (!notified) new OB23.Notice(`${title}
+  if (!notified) new OB24.Notice(`${title}
 ${body}`, 8e3);
 }
 function sayNotification(plugin, title, body, file, line) {
@@ -17285,7 +17871,7 @@ ${body}`).then((sent) => {
 }
 
 // src/plugin/ai-cache.js
-var OB24 = __toESM(require("obsidian"), 1);
+var OB25 = __toESM(require("obsidian"), 1);
 function aiCalendarSig(cfg) {
   return `${journalDayCutoff(cfg)}|${cfg.format}`;
 }
@@ -17332,7 +17918,7 @@ async function loadAiFileCache(plugin, ai) {
   }
 }
 function buildAiCachePayload(ai) {
-  const cut = OB24.moment().subtract(AI_FRESH_DAYS + 7, "days").format("YYYY_MM_DD");
+  const cut = OB25.moment().subtract(AI_FRESH_DAYS + 7, "days").format("YYYY_MM_DD");
   const files = [];
   for (const [p, fc] of ai.files) {
     const days = [...fc.days].filter(([k]) => k >= cut).map(([k, d]) => [k, { prompts: d.prompts || 0, sess: [...d.sess] }]);
@@ -17688,11 +18274,11 @@ async function pollActiveGames(plugin, { force = false, fromWatch = false, nowMs
 }
 
 // src/plugin/pomodoro-controller.js
-var OB26 = __toESM(require("obsidian"), 1);
+var OB27 = __toESM(require("obsidian"), 1);
 
 // src/ui/modals/pomodoro-done-modal.js
-var OB25 = __toESM(require("obsidian"), 1);
-var PomodoroDoneModal = class extends OB25.Modal {
+var OB26 = __toESM(require("obsidian"), 1);
+var PomodoroDoneModal = class extends OB26.Modal {
   constructor(app, plugin, rec, opts = {}) {
     super(app);
     this.plugin = plugin;
@@ -17856,7 +18442,7 @@ async function startPomodoroSession(plugin, minutes = null, taskSpec = null) {
         }
         const cur = lines[ln];
         if (cur == null) return 0;
-        const next = toKeyword(cur, "DOING", OB26.moment().format("HH:mm"));
+        const next = toKeyword(cur, "DOING", OB27.moment().format("HH:mm"));
         if (next === cur) return 0;
         lines[ln] = next;
         nextRaw = next;
@@ -17891,14 +18477,14 @@ async function startPomodoroSessionAtCursor(plugin, editor, view) {
   const file = view?.file;
   const todayPath = plugin.journalPath(plugin.today());
   if (!isVaultFile(file) || file.path !== todayPath) {
-    new OB26.Notice(t("plugin.use_this_on_a_task"));
+    new OB27.Notice(t("plugin.use_this_on_a_task"));
     return null;
   }
   const line = editor.getCursor().line;
   const dayKey = plugin.today().format(plugin.settings.format);
   const item = parseJournal(editor.getValue(), plugin.settings).find((i) => i.kind === "task" && i.line === line);
   if (!item || item.state === "done" || isAutoTask(item, plugin.autoKeys(dayKey))) {
-    new OB26.Notice(t("plugin.current_line_is_not_an"));
+    new OB27.Notice(t("plugin.current_line_is_not_an"));
     return null;
   }
   return startPomodoroSession(plugin, null, { file, dayKey, item });
@@ -17959,7 +18545,7 @@ async function completePomodoroSession(plugin) {
   if (!done) return;
   if (!done.task) plugin._pomoModalTask = null;
   const doneLabel = done.task?.label || done.label || "";
-  new OB26.Notice(
+  new OB27.Notice(
     t("plugin.pomodoro_done_tpl", {
       v0: dur(done.minutes),
       v1: doneLabel ? ` · ${doneLabel}` : ""
@@ -17981,7 +18567,7 @@ async function setPomodoroTaskKeywordState(plugin, taskRef, kw) {
   const n = await plugin.editFile(file, (lines) => {
     const cur = lines[targetLine];
     if (cur == null) return 0;
-    const next = toKeyword(cur, kw, OB26.moment().format("HH:mm"), { hasClock });
+    const next = toKeyword(cur, kw, OB27.moment().format("HH:mm"), { hasClock });
     if (next === cur) return 0;
     lines[targetLine] = next;
     nextRaw = next;
@@ -18005,12 +18591,12 @@ async function openPomodoroTaskLine(plugin, taskRef) {
 }
 
 // src/plugin/review-runner.js
-var OB27 = __toESM(require("obsidian"), 1);
+var OB28 = __toESM(require("obsidian"), 1);
 async function buildDayReviewStatusData(plugin) {
   const cfg = plugin.settings;
   const date = plugin.today();
   const dayKey = date.format(cfg.format);
-  const m = OB27.moment();
+  const m = OB28.moment();
   const now = normalize(m.hours() * 60 + m.minutes(), cfg);
   const bounds = (cfg.dayBounds || {})[dayKey] || {};
   const S = bounds.start ?? cfg.dayStart * 60;
@@ -18041,7 +18627,7 @@ async function buildDayReviewStatusData(plugin) {
   const plan = schedule(items, cfg, now, 0, bounds);
   d.C = capacity(items, plan, cfg, now, 0, bounds);
   const auto = plugin.autoKeys(dayKey);
-  const base = OB27.moment(dayKey, cfg.format).valueOf();
+  const base = OB28.moment(dayKey, cfg.format).valueOf();
   const work = (cfg.workLog || {})[dayKey] || {};
   const open = items.filter((tk) => tk.kind === "task" && tk.state === "open" && !tk.container);
   d.doing = open.filter((tk) => tk.doing).map((tk) => {
@@ -18065,14 +18651,14 @@ async function showDoingAiModal(plugin) {
   const cfg = plugin.settings;
   const file = plugin.todayFile();
   if (!file) {
-    new OB27.Notice(t("plugin.no_daily_note_for_today"));
+    new OB28.Notice(t("plugin.no_daily_note_for_today"));
     return;
   }
   if (plugin.host.capabilities.desktop && !plugin._aiBusy) await plugin.scanAi();
   const key = plugin.today().format(cfg.format);
   const ai = projectAiDay((await plugin.aiUsage()).days[key], cfg);
   const items = parseJournal(await plugin.readLiveContent(file), cfg);
-  const m = OB27.moment();
+  const m = OB28.moment();
   const now = normalize(m.hours() * 60 + m.minutes(), cfg);
   applyWork(items, cfg, key, now, 0, (cfg.dayBounds || {})[key] || {});
   const doing = items.filter((tk) => tk.kind === "task" && tk.state === "open" && tk.doing);
@@ -18089,7 +18675,7 @@ async function showDoingAiModal(plugin) {
     groups.push({ name: t("plugin.sessions_running_now_that_match"), list: live });
   }
   if (!doing.length && !live.length) {
-    new OB27.Notice(t("plugin.nothing_in_progress_and_no"));
+    new OB28.Notice(t("plugin.nothing_in_progress_and_no"));
     return;
   }
   new AiSessionsModal(plugin, t("plugin.what_you_re_doing_agent"), groups).open();
@@ -18164,7 +18750,7 @@ async function computePeriodReviewDashboard(plugin, mode = "week", offset = 0) {
   if (end.isAfter(today, "day")) end = today.clone();
   const aiStore = cfg.showAi !== false ? await plugin.aiUsage({ skipScan: true }) : null;
   const gLog = cfg.trackGames ? await plugin.gameLog() : null;
-  const nowM = OB27.moment();
+  const nowM = OB28.moment();
   const realNow = normalize(nowM.hours() * 60 + nowM.minutes(), cfg);
   const snapshots = [];
   const autoKeysByDay = {};
@@ -18231,7 +18817,7 @@ async function computePeriodReviewDashboard(plugin, mode = "week", offset = 0) {
 }
 
 // src/plugin/widget-bridge.js
-var OB28 = __toESM(require("obsidian"), 1);
+var OB29 = __toESM(require("obsidian"), 1);
 async function buildWidgetClientSnapshot(plugin, { writeIds = false, includeLive = false } = {}) {
   const cfg = plugin.settings;
   const vaultName = plugin.app.vault?.getName?.() || "";
@@ -18259,7 +18845,7 @@ async function buildWidgetClientSnapshot(plugin, { writeIds = false, includeLive
     goal: (goalUnder(lines, tk.line) || {}).text || "",
     link: link(day, "main", tk.label, ids.get(tk.line))
   };
-  const base = OB28.moment(dayKey, cfg.format).valueOf();
+  const base = OB29.moment(dayKey, cfg.format).valueOf();
   const work = (cfg.workLog || {})[dayKey] || {};
   const A = new Set(M ? M.tasks.map((tk) => tk.line) : []);
   const doing = !jf ? null : doingItems.map((i) => {
@@ -18281,7 +18867,7 @@ async function buildWidgetClientSnapshot(plugin, { writeIds = false, includeLive
   const bounds = { start: dayBounds.start ?? cfg.dayStart * 60, end: dayBounds.end ?? cfg.dayEnd * 60 };
   let liveCap = null;
   if (includeLive) {
-    const mNow = OB28.moment();
+    const mNow = OB29.moment();
     const nowMin = normalize(mNow.hours() * 60 + mNow.minutes(), cfg);
     const liveItems = items.map((it) => ({ ...it }));
     plugin.withCalendar(liveItems, today);
@@ -18314,14 +18900,79 @@ async function buildWidgetClientSnapshot(plugin, { writeIds = false, includeLive
     ...includeLive ? { generatedAt: Date.now(), capacity: liveCap } : {}
   };
 }
+var WIDGET_STATE_FILE = "widget-state.json";
+var WIDGET_ACTIVE_FRESH_MS = 14 * 864e5;
+var WIDGET_PROBE_CACHE_MS = 6e4;
+function markWidgetUsed(plugin, { kinds = null } = {}) {
+  if (!plugin) return;
+  plugin._widgetLastUsedAt = Date.now();
+  if (Array.isArray(kinds)) plugin._widgetLastUsedKinds = kinds;
+  plugin._widgetUsageCache = null;
+}
+async function detectActiveWidgetUsage(plugin, { force = false } = {}) {
+  const cfg = plugin?.settings;
+  const host = plugin?.host;
+  if (!cfg?.widgets || !host?.capabilities?.widgets) {
+    return { installed: false, active: false, needsBlockIds: false, kinds: [], reason: "disabled" };
+  }
+  if (!force && plugin._widgetUsageCache && Date.now() - plugin._widgetUsageCache.at < WIDGET_PROBE_CACHE_MS) {
+    return plugin._widgetUsageCache.value;
+  }
+  const macOS = Boolean(host.isMacDesktop?.());
+  const appInstalled = macOS ? Boolean(
+    host.pathExists?.(host.expandHome?.("~/Applications/NautilusWidgets.app")) || host.pathExists?.("/Applications/NautilusWidgets.app")
+  ) : false;
+  const dir = plugin.widgetDir?.();
+  const statePath = dir ? host.pathJoin?.(dir, WIDGET_STATE_FILE) : "";
+  const state = statePath && typeof host.readJsonFile === "function" ? await host.readJsonFile(statePath, null).catch(() => null) : null;
+  let value;
+  if (state && typeof state === "object" && typeof state.active === "boolean") {
+    const installed = macOS ? appInstalled : state.installed !== false;
+    const kinds = Array.isArray(state.kinds) ? state.kinds.filter((k) => typeof k === "string" && k) : [];
+    const updatedAt = Number(state.updatedAt) || 0;
+    const fresh = !updatedAt || Date.now() - updatedAt <= WIDGET_ACTIVE_FRESH_MS;
+    const active = Boolean(installed && state.active && fresh && (!Array.isArray(state.kinds) || kinds.length > 0));
+    const needsBlockIds = active && (!Array.isArray(state.kinds) || kinds.some((k) => k === "main" || k === "doing"));
+    value = { installed, active, needsBlockIds, kinds, source: "state" };
+  } else if (macOS && !appInstalled) {
+    value = { installed: false, active: false, needsBlockIds: false, kinds: [], reason: "not-installed" };
+  } else if (plugin._widgetLastUsedAt && Date.now() - plugin._widgetLastUsedAt <= WIDGET_ACTIVE_FRESH_MS) {
+    const kinds = Array.isArray(plugin._widgetLastUsedKinds) ? plugin._widgetLastUsedKinds : [];
+    const needsBlockIds = !kinds.length || kinds.some((k) => k === "main" || k === "doing");
+    value = { installed: macOS ? appInstalled : true, active: true, needsBlockIds, kinds, source: "activity" };
+  } else if (macOS && appInstalled) {
+    let running = false;
+    try {
+      const res = await host.run?.("/usr/bin/pgrep", ["-x", "NautilusWidgetsExtension"], 2e3);
+      running = res?.code === 0;
+    } catch {
+      running = false;
+    }
+    value = { installed: true, active: running, needsBlockIds: running, kinds: [], source: running ? "process" : "idle" };
+  } else {
+    value = { installed: false, active: false, needsBlockIds: false, kinds: [], reason: "no-client" };
+  }
+  plugin._widgetUsageCache = { at: Date.now(), value };
+  return value;
+}
 async function tickWidgetExport(plugin) {
   const cfg = plugin.settings;
   if (!cfg.widgets || !plugin.host.capabilities.widgets) return;
+  const usage = await detectActiveWidgetUsage(plugin);
+  if (!usage.active) {
+    if (!usage.installed) {
+      if (typeof plugin.stopWidgetInbox === "function") plugin.stopWidgetInbox();
+      else stopWidgetInboxWatcher(plugin);
+    } else {
+      plugin.ensureWidgetInbox?.();
+    }
+    return;
+  }
   plugin.ensureWidgetInbox?.();
   if (plugin.inboxSoon) plugin.inboxSoon();
   const dir = plugin.widgetDir();
   if (!dir) return;
-  const data = await buildWidgetClientSnapshot(plugin, { writeIds: true, includeLive: false });
+  const data = await buildWidgetClientSnapshot(plugin, { writeIds: usage.needsBlockIds, includeLive: false });
   const text = JSON.stringify(data, (k, v) => typeof v === "string" ? v.toWellFormed() : v);
   const file = plugin.host.pathJoin(dir, "widgets.json");
   if (plugin._widgetText === void 0) {
@@ -18446,6 +19097,7 @@ async function processWidgetInbox(plugin) {
   plugin._inboxBusy = true;
   const curVault = plugin.app.vault?.getName?.() || "";
   let handled = false;
+  let refreshRequested = false;
   try {
     for (const n of names) {
       const p = plugin.host.pathJoin(dir, n);
@@ -18454,6 +19106,7 @@ async function processWidgetInbox(plugin) {
       if (cmd?.vault && curVault && cmd.vault !== curVault) continue;
       await plugin.host.unlink(p);
       handled = true;
+      if (cmd?.kind === "refresh") refreshRequested = true;
       try {
         await plugin.widgetApply(cmd);
       } catch (e) {
@@ -18468,7 +19121,9 @@ async function processWidgetInbox(plugin) {
     }
   }
   if (!handled) return;
+  markWidgetUsed(plugin);
   plugin._widgetText = "";
+  if (refreshRequested) await plugin.widgetTick?.();
   plugin.refreshCapacity();
   clearHostTimeout(plugin._inboxRefreshT);
   plugin._inboxRefreshT = setHostTimeout(() => {
@@ -18515,7 +19170,7 @@ async function applyWidgetCommand(plugin, rawCmd) {
     const base = lines.join("\n");
     const hit = cmd.kind === "main" ? mainOf(base).tasks.find((tk) => tk.label === cmd.text) : parseJournal(base, cfg).find((i) => i.kind === "task" && i.state === "open" && workKey(i.label) === workKey(cmd.text));
     if (!hit) return 0;
-    const next = cmd.done ? markDone(lines[hit.line], OB28.moment().format("HH:mm")) : markUndone(lines[hit.line]);
+    const next = cmd.done ? markDone(lines[hit.line], OB29.moment().format("HH:mm")) : markUndone(lines[hit.line]);
     if (next === lines[hit.line]) return 0;
     lines[hit.line] = next;
     return 1;
@@ -18524,7 +19179,7 @@ async function applyWidgetCommand(plugin, rawCmd) {
 }
 
 // src/plugin/nautilus-spiral.js
-var NautilusSpiral = class extends OB29.Plugin {
+var NautilusSpiral = class extends OB30.Plugin {
   get host() {
     if (!this._host) this._host = defaultHost;
     return this._host;
@@ -18546,7 +19201,7 @@ var NautilusSpiral = class extends OB29.Plugin {
       this._agentDeckBridge = new ObsidianAgentDeckBridge(
         () => this.agentDeck(),
         (dayKey, format) => {
-          const d = OB29.moment(dayKey, format || this.settings?.format, true);
+          const d = OB30.moment(dayKey, format || this.settings?.format, true);
           return d.isValid() ? d.format("YYYY_MM_DD") : "";
         }
       );
@@ -18568,7 +19223,7 @@ var NautilusSpiral = class extends OB29.Plugin {
         this.secret("discord-webhook", legacyWebhook);
       } else if (!hasKeychain && isValidDiscordWebhook(legacyWebhook)) {
         try {
-          new OB29.Notice(t("plugin.legacy_discord_webhook_in_data"), 1e4);
+          new OB30.Notice(t("plugin.legacy_discord_webhook_in_data"), 1e4);
         } catch {
         }
       }
@@ -18590,7 +19245,7 @@ var NautilusSpiral = class extends OB29.Plugin {
       set: (id, value) => this.secret(`google-${id}`, value),
       clientId: () => String(this.settings.googleClientId || "").trim(),
       http: async (req) => {
-        const r = await OB29.requestUrl({ ...req, throw: false });
+        const r = await OB30.requestUrl({ ...req, throw: false });
         let json = null;
         try {
           json = r.json;
@@ -18620,9 +19275,9 @@ var NautilusSpiral = class extends OB29.Plugin {
       applyCommand: (cmd) => this.widgetApply(cmd)
     };
     this.api = createNautilusSpiralApi(this, { schemaVersion: SETTINGS_SCHEMA_VERSION });
-    this.saveSoon = OB29.debounce(() => this.saveData(this.settings), 1e3, true);
+    this.saveSoon = OB30.debounce(() => this.saveData(this.settings), 1e3, true);
     this.journalDetect();
-    this.refresh = OB29.debounce(() => {
+    this.refresh = OB30.debounce(() => {
       if (this.dragging || this._unloaded) return;
       this.views().forEach((v) => v.render());
       for (const embed of this.spiralEmbeds || []) embed.render();
@@ -18654,6 +19309,7 @@ var NautilusSpiral = class extends OB29.Plugin {
     this.registerObsidianProtocolHandler("nautilus-open", async (p) => {
       const f = this.app.vault.getAbstractFileByPath(p.note || "");
       if (!isVaultFile(f)) return;
+      markWidgetUsed(this);
       const text = p.text ? await this.app.vault.cachedRead(f) : "";
       const W = (x) => String(x).toWellFormed();
       const same = (x) => p.kind === "doing" ? workKey(W(x.label)) === workKey(p.text) : W(x.label) === p.text;
@@ -18674,7 +19330,7 @@ var NautilusSpiral = class extends OB29.Plugin {
     }));
     this.registerEvent(this.app.workspace.on("file-open", (f) => {
       if (!isVaultFile(f) || !inJournalDir(f.path, this.settings.folder, this.settings.format)) return;
-      const d = OB29.moment(this.journalKey(f), this.settings.format, true);
+      const d = OB30.moment(this.journalKey(f), this.settings.format, true);
       if (!d.isValid()) return;
       const offset = d.startOf("day").diff(this.today(), "days");
       for (const v of this.views()) if (v.offset !== offset) v.go(offset);
@@ -18687,7 +19343,9 @@ var NautilusSpiral = class extends OB29.Plugin {
     this.registerEditorExtension(this.priorityAutoExtension());
     this.registerEditorExtension(this.priorityBadgeExtension());
     this.registerEditorExtension(this.mainSliderExtension());
+    this.registerEditorExtension(createWidgetIdHideExtension(this));
     this.registerPriorityPostProcessor();
+    registerWidgetIdMarkdownPostProcessor(this);
     this.registerEvent(this.app.workspace.on("file-open", (f) => this.kwBaseline(f)));
     this.app.workspace.onLayoutReady(() => {
       this.app.workspace.iterateAllLeaves((l) => {
@@ -18711,7 +19369,10 @@ var NautilusSpiral = class extends OB29.Plugin {
       this.getJournalPolicy();
       this.tickPomodoro();
       const f = this.app.vault.getAbstractFileByPath(this.journalPath(this.today()));
-      if (isVaultFile(f)) this.observe(f, await this.app.vault.read(f), false);
+      if (isVaultFile(f)) {
+        const { content } = await this.readEffectiveJournal(f, { live: false });
+        this.observe(f, content, false);
+      }
       const firstOpen = !this.settings.autoOpened;
       if (firstOpen) {
         this.settings.autoOpened = true;
@@ -18787,7 +19448,7 @@ var NautilusSpiral = class extends OB29.Plugin {
         editor: true,
         run: (editor, view) => {
           if (!this.spiralEmbedDate(view?.file)) {
-            new OB29.Notice(t("plugin.open_a_daily_note_first"));
+            new OB30.Notice(t("plugin.open_a_daily_note_first"));
             return;
           }
           const line = editor.getCursor().line;
@@ -18840,22 +19501,29 @@ var NautilusSpiral = class extends OB29.Plugin {
   async showDoingAi() {
     return showDoingAiModal(this);
   }
-  async openReviewView({ mode = "week", offset = 0 } = {}) {
+  async openReviewView({ mode, offset = 0 } = {}) {
     if (!this.app?.workspace) return null;
     const leaves = this.app.workspace.getLeavesOfType(REVIEW_VIEW_TYPE);
     const leaf = leaves[0] || this.app.workspace.getLeaf("tab");
     if (!leaf) return null;
     await leaf.setViewState({ type: REVIEW_VIEW_TYPE, active: true });
+    const valid = (m) => m === "day" || m === "week" || m === "month";
+    const resolvedMode = valid(mode) ? mode : valid(this.settings?.reviewDefaultMode) ? this.settings.reviewDefaultMode : "week";
     if (leaf.view instanceof SpiralReviewView) {
-      leaf.view.mode = mode;
+      leaf.view.mode = resolvedMode;
       leaf.view.offset = offset;
       await leaf.view.render();
     }
     this.app.workspace.revealLeaf(leaf);
     return leaf;
   }
-  async showReview(mode = "week", offset = 0) {
+  async showReview(mode, offset = 0) {
     return this.openReviewView({ mode, offset });
+  }
+  refreshReviewViews() {
+    for (const leaf of this.app?.workspace?.getLeavesOfType?.(REVIEW_VIEW_TYPE) || []) {
+      if (leaf.view instanceof SpiralReviewView) leaf.view.render({ keepScroll: true });
+    }
   }
   reviewData() {
     if (!this._review || Date.now() - this._review.at > 6e5) {
@@ -19001,15 +19669,22 @@ var NautilusSpiral = class extends OB29.Plugin {
     const cfg = this.settings;
     if (!prev || file.path !== this.todayFile()?.path) return;
     const lines = splitLines(content);
-    const auto = this.autoKeys(this.journalKey(file));
+    const dayKey = this.journalKey(file) || file.basename;
+    const auto = this.autoKeys(dayKey);
     const items = parseJournal(content, cfg);
-    const work = (cfg.workLog || {})[file.basename] || {};
-    const { born, victims } = selectDoingOverflowVictims({ items, lines, prev, work, cfg, auto });
+    const work = (cfg.workLog || {})[dayKey] || {};
+    const activePomoKey = cfg.pomodoro?.active?.task?.key || "";
+    const { born, victims } = selectDoingOverflowVictims({ items, lines, prev, work, cfg, auto, activePomoKey });
     if (!born.length) return;
     for (const tk of born) this.touch(workKey(tk.label));
-    this.goalCheck(file, content);
-    if (!victims.length) return;
-    await this.pause(file, victims);
+    if (!victims.length) {
+      this.goalCheck(file, content);
+      return;
+    }
+    const paused = await this.pause(file, victims);
+    const { content: postContent } = await this.readEffectiveJournal(file, { live: true });
+    this.goalCheck(file, postContent);
+    if (!paused) return;
     const pauseHook = getHooks().autoPauseInterceptor;
     if (pauseHook) {
       const vl = victims.map((tk) => `「${tk.label}」`).join("");
@@ -19036,21 +19711,28 @@ var NautilusSpiral = class extends OB29.Plugin {
   }
   async pause(file, tasks) {
     const keys = tasks.map((tk) => workKey(tk.label));
-    await this.editTasks(file.path, keys, toPaused);
+    const lineByKey = /* @__PURE__ */ new Map();
+    for (const tk of tasks) {
+      const k = workKey(tk.label);
+      if (k && tk.line != null && !lineByKey.has(k)) lineByKey.set(k, tk.line);
+    }
+    return this.editTasks(file.path, keys, toPaused, { filter: (i) => i.doing, lineByKey });
   }
   async checkStale() {
     const cfg = this.settings;
     const file = this.todayFile();
     if (!file) return;
-    const text = await this.app.vault.cachedRead(file);
+    const text = await this.readLiveContent(file);
     const lines = splitLines(text);
     const touch = cfg.doingTouch || (cfg.doingTouch = {});
     const auto = this.autoKeys(this.journalKey(file));
     const items = parseJournal(text, cfg);
-    const { stale, changed } = reconcileStaleDoingTasks({ items, lines, touch, cfg, auto });
+    const activePomoKey = cfg.pomodoro?.active?.task?.key || "";
+    const { stale, changed } = reconcileStaleDoingTasks({ items, lines, touch, cfg, auto, activePomoKey });
     if (changed) this.saveSoon();
     if (!stale.length) return;
-    await this.pause(file, stale);
+    const paused = await this.pause(file, stale);
+    if (!paused) return;
     const keys = stale.map((tk) => workKey(tk.label));
     const pauseHook = getHooks().autoPauseInterceptor;
     if (pauseHook) {
@@ -19073,7 +19755,7 @@ var NautilusSpiral = class extends OB29.Plugin {
       {
         [t("plugin.still_working_back_to_doing")]: async () => {
           for (const k of keys) this.touch(k);
-          const nowStr = OB29.moment().format("HH:mm");
+          const nowStr = OB30.moment().format("HH:mm");
           await this.editTasks(file.path, keys, (line) => toDoing(line, nowStr));
         }
       }
@@ -19100,6 +19782,9 @@ var NautilusSpiral = class extends OB29.Plugin {
   // ---- Serialized Journal Read/Write ----
   async readLiveContent(file) {
     return readLiveJournalContent(this, file);
+  }
+  async readEffectiveJournal(file, opts) {
+    return readEffectiveJournalContent(this, file, opts);
   }
   async editFile(file, fn) {
     return editJournalFile(this, file, fn);
@@ -19190,7 +19875,7 @@ var NautilusSpiral = class extends OB29.Plugin {
     el.toggle(cfg.statusBar !== false);
     if (cfg.statusBar === false) return;
     const dayKey = this.today().format(cfg.format);
-    const base = OB29.moment(dayKey, cfg.format).valueOf();
+    const base = OB30.moment(dayKey, cfg.format).valueOf();
     const over = (ms, min) => min > 0 && ms >= min * 6e4;
     const cut = (s) => [...s].length > 16 ? [...s].slice(0, 16).join("") + "…" : s;
     const open = Object.entries((cfg.workLog || {})[dayKey] || {}).map(([k, segs]) => [k, (segs.find((s) => s[1] == null) || [])[0]]).filter(([, a]) => a != null).sort((x, y) => y[1] - x[1]);
@@ -19251,10 +19936,11 @@ var NautilusSpiral = class extends OB29.Plugin {
         this._capWarn = false;
         return;
       }
-      const dayKey = file.basename;
-      const items = parseJournal(await this.readLiveContent(file), cfg);
+      const dayKey = this.journalKey(file) || file.basename;
+      const { content } = await this.readEffectiveJournal(file, { live: true });
+      const items = parseJournal(content, cfg);
       this.withCalendar(items, this.today());
-      const m = OB29.moment();
+      const m = OB30.moment();
       const now = normalize(m.hours() * 60 + m.minutes(), cfg);
       const bounds = (cfg.dayBounds || {})[dayKey] || {};
       applyWork(items, cfg, dayKey, now, 0, bounds);
@@ -19285,7 +19971,7 @@ var NautilusSpiral = class extends OB29.Plugin {
       this.saveSoon();
     }
     const file = this.todayFile();
-    const content = file ? await this.app.vault.cachedRead(file) : "";
+    const content = file ? await this.readLiveContent(file) : "";
     const M = this._main = file ? mainOf(content) : null;
     if (!M) return;
     this.goalCheck(file, content, M);
@@ -19297,15 +19983,6 @@ var NautilusSpiral = class extends OB29.Plugin {
       delete log[key];
       this.saveSoon();
     }
-    const ov = M.over.join("\n");
-    if (ov && ov !== this._mainOver) {
-      new OB29.Notice(t("plugin.mainline_is_at_most_blocks_tpl", {
-        v0: MAIN_MAX,
-        v1: M.over.length,
-        v2: M.over.join(isZh() ? "」「" : '", "')
-      }), 1e4);
-    }
-    this._mainOver = ov;
     this.mainNudge(file, M, key);
   }
   async mainRecord(day) {
@@ -19329,7 +20006,7 @@ var NautilusSpiral = class extends OB29.Plugin {
     const cfg = this.settings;
     const times = String(cfg.mainNudge || "").split(/[,，、\s]+/).map((x) => parseHourClock(x)).filter((h) => h != null).map((h) => normalize(Math.round(h * 60), cfg));
     if (!times.length) return;
-    const m = OB29.moment(), now = normalize(m.hours() * 60 + m.minutes(), cfg);
+    const m = OB30.moment(), now = normalize(m.hours() * 60 + m.minutes(), cfg);
     const nudged = cfg.mainNudged || (cfg.mainNudged = {});
     for (const k of Object.keys(nudged)) if (k !== key) delete nudged[k];
     const sent = nudged[key] || (nudged[key] = []);
@@ -19351,20 +20028,25 @@ var NautilusSpiral = class extends OB29.Plugin {
     }
   }
   goalCheck(file, content, M = mainOf(content)) {
-    if (this.settings.showMain === false || !M.tasks.length) return;
+    if (this.settings.showMain === false || this.settings.requireMainGoal === false || !M.tasks.length) return;
     const lines = splitLines(content), items = parseJournal(content, this.settings), A = new Set(M.tasks.map((x) => x.line));
     const ai = this.aiWork(lines, items, this.autoKeys(this.journalKey(file)));
-    for (const tk of items) if (tk.kind === "task" && tk.state === "open" && tk.doing && A.has(tk.line) && !ai(tk) && !goalUnder(lines, tk.line)) this.askGoal(file, tk.label);
+    const activePomoKey = this.settings.pomodoro?.active?.task?.key || "";
+    for (const tk of items) {
+      if (tk.kind === "task" && tk.state === "open" && tk.doing && A.has(tk.line) && !ai(tk) && !(activePomoKey && workKey(tk.label) === activePomoKey) && !goalUnder(lines, tk.line)) {
+        this.askGoal(file, tk.label, tk.line);
+      }
+    }
   }
-  askGoal(file, label) {
+  askGoal(file, label, line = null) {
     const asking = this._goalAsking || (this._goalAsking = /* @__PURE__ */ new Set()), key = workKey(label);
     if (asking.has(key)) return;
     asking.add(key);
     new GoalModal(this.app, label, async (goal) => {
       asking.delete(key);
       if (!goal) {
-        await this.editTasks(file.path, [key], toTodo);
-        new OB29.Notice(t("plugin.mainline_task_has_no_goal_tpl", { v0: label.slice(0, 24) }));
+        await this.editTasks(file.path, [key], toTodo, { filter: (i) => i.doing, hint: line });
+        new OB30.Notice(t("plugin.mainline_task_has_no_goal_tpl", { v0: label.slice(0, 24) }));
         return;
       }
       await this.journalQueue.enqueue(file, async () => {
@@ -19408,6 +20090,9 @@ var NautilusSpiral = class extends OB29.Plugin {
   async widgetIds(file, content, rows, items, dayKey) {
     return assignWidgetIds(this, file, content, rows, items, dayKey);
   }
+  async widgetActiveUsage(opts = {}) {
+    return detectActiveWidgetUsage(this, opts);
+  }
   async todoScan() {
     return scanVaultTodos(this);
   }
@@ -19419,7 +20104,7 @@ var NautilusSpiral = class extends OB29.Plugin {
   }
   setupWidgetInbox() {
     if (!this.host.capabilities.widgets) return;
-    this.inboxSoon = OB29.debounce(() => this.widgetInbox(), 250, true);
+    this.inboxSoon = OB30.debounce(() => this.widgetInbox(), 250, true);
     this.ensureWidgetInbox();
     if (!this.settings.widgets) return;
     this.widgetInbox();
@@ -19437,7 +20122,7 @@ var NautilusSpiral = class extends OB29.Plugin {
     if (!ev.altKey && !ev.shiftKey) return this.activate();
     const file = this.todayFile();
     if (!file) {
-      new OB29.Notice(t("plugin.no_daily_note_for_today"));
+      new OB30.Notice(t("plugin.no_daily_note_for_today"));
       return;
     }
     let line = 0;
@@ -19523,7 +20208,7 @@ var NautilusSpiral = class extends OB29.Plugin {
   }
   spiralEmbedDate(file) {
     if (!isVaultFile(file) || file.extension !== "md" || !inJournalDir(file.path, this.settings.folder, this.settings.format)) return null;
-    const date = OB29.moment(this.journalKey(file), this.settings.format, true);
+    const date = OB30.moment(this.journalKey(file), this.settings.format, true);
     return date.isValid() ? date.startOf("day") : null;
   }
   registerSpiralEmbeds() {
@@ -19663,8 +20348,8 @@ var NautilusSpiral = class extends OB29.Plugin {
     if (this._updateCheckPromise) return this._updateCheckPromise;
     const run2 = (async () => {
       const fetchJson = async (url) => {
-        if (typeof OB29.requestUrl === "function") {
-          const res2 = await OB29.requestUrl({
+        if (typeof OB30.requestUrl === "function") {
+          const res2 = await OB30.requestUrl({
             url,
             headers: { Accept: "application/vnd.github+json", "User-Agent": "nautilus-spiral" }
           });
@@ -19687,12 +20372,12 @@ var NautilusSpiral = class extends OB29.Plugin {
         if (shouldPromptUpdate(info.latestVersion, info.currentVersion, this.settings, { manual })) {
           this.promptUpdate(info);
         } else if (manual) {
-          new OB29.Notice(t("plugin.already_latest_version_tpl", { v0: info.currentVersion || this.manifest?.version || "" }), 4e3);
+          new OB30.Notice(t("plugin.already_latest_version_tpl", { v0: info.currentVersion || this.manifest?.version || "" }), 4e3);
         }
         return info;
       } catch (e) {
         if (manual && !this._unloaded) {
-          new OB29.Notice(t("plugin.update_check_failed_tpl", { v0: String(e?.message || e) }), 6e3);
+          new OB30.Notice(t("plugin.update_check_failed_tpl", { v0: String(e?.message || e) }), 6e3);
         }
         return null;
       }
@@ -19745,7 +20430,7 @@ var NautilusSpiral = class extends OB29.Plugin {
     });
     wrap.appendChild(bar);
     frag.appendChild(wrap);
-    noticeEl = new OB29.Notice(frag, 2e4);
+    noticeEl = new OB30.Notice(frag, 2e4);
   }
   getDebugInfo() {
     return buildSanitizedDebugInfo({
@@ -19753,7 +20438,7 @@ var NautilusSpiral = class extends OB29.Plugin {
       schemaVersion: SETTINGS_SCHEMA_VERSION,
       platform: this.host.platform(),
       locale: getLocale(),
-      obsidianVersion: OB29.apiVersion || "",
+      obsidianVersion: OB30.apiVersion || "",
       hasAgentDeck: Boolean(this.agentDeck?.()),
       capabilities: this.host.capabilities,
       config: this.store.config,
@@ -19767,7 +20452,7 @@ var NautilusSpiral = class extends OB29.Plugin {
   async copyDebugInfo() {
     const text = JSON.stringify(this.getDebugInfo(), null, 2);
     const ok = await this.host.writeClipboard(text);
-    new OB29.Notice(t(ok ? "settings.debug_info_copied" : "settings.debug_info_copy_failed"));
+    new OB30.Notice(t(ok ? "settings.debug_info_copied" : "settings.debug_info_copy_failed"));
     return ok;
   }
   // ---- File Observation & Editor Extensions ----
@@ -19776,12 +20461,19 @@ var NautilusSpiral = class extends OB29.Plugin {
     if (!inJournalDir(f.path, this.settings.folder, this.settings.format)) {
       if (this._mirrorSources?.has(f.path)) {
         this.pastDayCache?.clear?.();
+        const tf = this.todayFile();
+        if (tf) {
+          const { content: content2 } = await this.readEffectiveJournal(tf, { live: true });
+          const prev2 = this.states.get(tf.path);
+          this.observe(tf, content2, true);
+          this.enforce(tf, content2, prev2).catch((e) => console.error("[螺旋日程] 规则执行失败", e));
+        }
         if (this.statusEl) this.refreshCapacity();
         this.refresh();
       }
       return;
     }
-    const content = await this.app.vault.read(f);
+    const { content } = await this.readEffectiveJournal(f, { live: false });
     const prev = this.states.get(f.path);
     this.observe(f, content, true);
     this.enforce(f, content, prev).catch((e) => console.error("[螺旋日程] 规则执行失败", e));
@@ -19793,7 +20485,7 @@ var NautilusSpiral = class extends OB29.Plugin {
   observe(file, content, record) {
     var _a, _b;
     const prev = this.states.get(file.path);
-    const nowM = OB29.moment();
+    const nowM = OB30.moment();
     const now = normalize(nowM.hours() * 60 + nowM.minutes(), this.settings);
     const dayKey = this.journalKey(file) || file.basename;
     const isToday = dayKey === this.today().format(this.settings.format);
@@ -19889,7 +20581,7 @@ var NautilusSpiral = class extends OB29.Plugin {
     if (!sid || !/^[0-9a-f-]{36}$/i.test(sid)) return;
     this.host.openExternalUrl(
       `claude://resume?session=${sid}`,
-      (e) => new OB29.Notice(t("plugin.can_t_open_the_claude") + (e?.message || e))
+      (e) => new OB30.Notice(t("plugin.can_t_open_the_claude") + (e?.message || e))
     );
   }
   sound(name) {
@@ -19955,16 +20647,16 @@ var NautilusSpiral = class extends OB29.Plugin {
       [cfg.pomodoroInterrupted || (cfg.pomodoroInterrupted = {}), 45],
       [cfg.mainLog || (cfg.mainLog = {}), 90]
     ]) {
-      const cutoff = OB29.moment().subtract(days, "days");
+      const cutoff = OB30.moment().subtract(days, "days");
       for (const k of Object.keys(store)) {
-        const d = OB29.moment(k, cfg.format, true);
+        const d = OB30.moment(k, cfg.format, true);
         if (!d.isValid() || d.isBefore(cutoff) || !Object.keys(store[k]).length) delete store[k];
       }
     }
-    const reasonCutoff = OB29.moment().subtract(180, "days");
+    const reasonCutoff = OB30.moment().subtract(180, "days");
     for (const rk of Object.keys(cfg.reviewReasons || (cfg.reviewReasons = {}))) {
       const dayPart = rk.split("|")[0] || "";
-      const d = OB29.moment(dayPart, [cfg.format, "YYYY-MM-DD", "YYYY_MM_DD"], true);
+      const d = OB30.moment(dayPart, [cfg.format, "YYYY-MM-DD", "YYYY_MM_DD"], true);
       if (d.isValid() && d.isBefore(reasonCutoff, "day")) delete cfg.reviewReasons[rk];
     }
   }
@@ -20054,6 +20746,10 @@ var core = {
   upsertAutoClockLine,
   ganttOf,
   goalUnder,
+  WIDGET_BLOCK_ID_RE,
+  isWidgetBlockId,
+  widgetBlockIdRanges,
+  redirectHiddenWidgetIdTransaction,
   withProgress,
   stripProgress,
   stripDuration,
@@ -20086,7 +20782,11 @@ var core = {
   clockRange,
   dur,
   SCHEDULE_PRESETS,
+  EXPERIENCE_PRESETS,
+  matchExperiencePreset,
   scheduleConflictHint,
+  isScheduledTask,
+  isCountedDoneTask,
   markOwner,
   parseJournal,
   parseDuration,
@@ -20174,6 +20874,9 @@ var core = {
   bindAgentArcHover,
   createHoverController,
   REVIEW_REASONS,
+  resolveReviewReasons,
+  resolveReviewReasonLabel,
+  defaultReviewAiPrompt,
   extractCats,
   calibratedEstimate,
   correlateDayAgentSessions,
@@ -20282,6 +20985,7 @@ var core = {
   getHooks,
   createDefaults,
   getSchedulePresets,
+  getExperiencePresets,
   getColors,
   getReviewReasons,
   StatusModal,

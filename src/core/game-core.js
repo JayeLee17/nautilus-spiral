@@ -435,7 +435,7 @@ function formatGameClock(min, allow24 = false) {
   return clock(m);
 }
 
-export function resolveGameRange({ start, end, explicitNext }, cfg) {
+export function resolveGameRange({ start, end, explicitNext = false }, cfg) {
   // Steam writes slices already assigned to a journal day. The display window can extend beyond its cutoff.
   const dayOffset = start < journalDayCutoff(cfg) * 60 ? 1440 : 0;
   const overnight = explicitNext || end <= start ? 1440 : 0;

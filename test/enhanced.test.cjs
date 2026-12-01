@@ -743,6 +743,258 @@ const { DEFAULTS } = C;
     assert.equal(C.describePlaybackMoment(10 * 60 + 15, { items: pbItems, plan: pbPlan })?.text, '写代码');
   }
 
+  // 6. Execution conflict fixes & UI budget sub-row / overflow summary / showPomodoro
+  {
+    const { makeMockEl, loadBuiltBundle } = require('./helpers.cjs');
+    const openedModals = [];
+    const notices = [];
+    const makeDomEl = (tag = 'div', opts = {}) => {
+      const el = makeMockEl(tag, opts);
+      const wrap = (node) => {
+        if (!node.addEventListener) node.addEventListener = () => {};
+        if (!node.querySelector) node.querySelector = () => null;
+        if (!node.focus) node.focus = () => {};
+        if (node.parentElement === undefined) node.parentElement = null;
+        const origCreateEl = node.createEl.bind(node);
+        node.createEl = (t, o = {}) => {
+          const child = origCreateEl(t, o);
+          child.parentElement = node;
+          return wrap(child);
+        };
+        node.createDiv = (o = {}) => node.createEl('div', o);
+        node.createSpan = (o = {}) => node.createEl('span', o);
+        return node;
+      };
+      return wrap(el);
+    };
+    const fakeDoc = {
+      createComment: () => ({}),
+      createElement: (t) => makeDomEl(t),
+    };
+    const fakeWin = { setInterval: () => 1, clearInterval: () => {}, setTimeout: () => 1, clearTimeout: () => {} };
+    const { Plugin: P6, core: C6, OB: OB6 } = loadBuiltBundle(DEFAULT_SOURCE, {
+      lang: 'zh',
+      defaultDate: new Date(2026, 10, 27, 10, 0, 0),
+      fixedHHmm: '10:00',
+      onModalOpen: (m) => { openedModals.push(m); },
+      onNotice: (msg) => { notices.push(msg); },
+      extraGlobals: { document: fakeDoc, window: fakeWin },
+    });
+
+    const makeTestPlugin = (initialFiles, extraCfg = {}) => {
+      const files = new Map();
+      const contents = new Map();
+      for (const [p, txt] of Object.entries(initialFiles)) {
+        files.set(p, new OB6.TFile(p));
+        contents.set(p, txt);
+      }
+      const p = Object.create(P6.prototype);
+      p.settings = { ...JSON.parse(JSON.stringify(C6.DEFAULTS)), ...extraCfg };
+      p.states = new Map();
+      p.kw = new Map();
+      p.cal = { cache: new Map() };
+      p.journalQueue = { enqueue: async (_f, fn) => fn() };
+      p.spiralEmbeds = new Set();
+      p.app = {
+        vault: {
+          getAbstractFileByPath: (fp) => files.get(fp) || null,
+          read: async (f) => contents.get(f.path) || '',
+          cachedRead: async (f) => contents.get(f.path) || '',
+          process: async (f, fn) => {
+            const next = fn(contents.get(f.path) || '');
+            contents.set(f.path, next);
+          },
+        },
+        metadataCache: {
+          getFirstLinkpathDest: (target) => files.get(target.endsWith('.md') ? target : `${target}.md`) || null,
+        },
+        plugins: { plugins: {} },
+        workspace: { getLeavesOfType: () => [], iterateAllLeaves: () => {} },
+      };
+      p.today = () => {
+        const m = OB6.moment('2026-11-27');
+        const origFmt = m.format.bind(m);
+        m.format = (f = 'YYYY_MM_DD') => (f === 'YYYY/MM/YYYY-MM-DD' ? '2026/11/2026-11-27' : origFmt(f));
+        return m;
+      };
+      p.journalPath = (d) => `${p.settings.folder}/${d.format(p.settings.format)}.md`;
+      p.journalDetect = () => {};
+      p.ensureToday = async () => {};
+      p.mainTick = async () => {};
+      p.widgetTick = async () => {};
+      p.withCalendar = () => null;
+      p.agentDeck = () => null;
+      p.autoKeys = () => new Set();
+      p.journalView = () => null;
+      p.saveData = async () => {};
+      p.saveSoon = () => {};
+      p.sound = () => {};
+      p.notify = () => {};
+      p.views = () => [];
+      p.refresh = () => {};
+      p.statusEl = makeDomEl('div');
+      p.statusEl.empty = () => { p.statusEl.children = []; };
+      return { p, files, contents };
+    };
+
+    // 6a. pause() / askGoal() cancel targets DOING line, never same-name TODO above it
+    {
+      const dailyPath = '日记/2026/11/2026-11-27.md';
+      const { p, files, contents } = makeTestPlugin(
+        {
+          [dailyPath]: [
+            '- TODO [#A] 写周报 30m',
+            '- DOING 09:00 [#A] 写周报 30m',
+          ].join('\n'),
+        },
+        { folder: '日记', format: 'YYYY/MM/YYYY-MM-DD', doingLimit: 1, requireMainGoal: true },
+      );
+      const tf = files.get(dailyPath);
+      await p.pause(tf, [{ label: '写周报', line: 1 }]);
+      const afterPause = contents.get(dailyPath).split('\n');
+      assert.ok(afterPause[0].startsWith('- TODO'), 'same-name TODO above DOING stays untouched');
+      assert.ok(afterPause[1].startsWith('- PAUSED'), 'actual DOING line is paused');
+
+      // enforce() pauses overflow victim BEFORE goalCheck(), and askGoal cancel only reverts DOING line
+      contents.set(dailyPath, [
+        '- TODO [#A] 写周报 30m',
+        '- DOING 08:30 最早任务 30m',
+        '- DOING 10:00 [#A] 写周报 30m',
+      ].join('\n'));
+      p.settings.workLog = { '2026/11/2026-11-27': { '最早任务': [[8 * 60 + 30, null]], '写周报': [[10 * 60, null]] } };
+      const prev = new Map([['最早任务', { doing: true }]]);
+      openedModals.length = 0;
+      await p.enforce(tf, contents.get(dailyPath), prev);
+      const afterEnforce = contents.get(dailyPath).split('\n');
+      assert.ok(afterEnforce[1].startsWith('- PAUSED'), 'overflow victim paused using journalKey(file) workLog');
+      assert.equal(openedModals.length, 1, 'goalCheck runs after victim pause for remaining DOING mainline');
+      // Cancel GoalModal on line 2 -> must revert line 2, not line 0
+      await openedModals[0].done('');
+      const afterCancel = contents.get(dailyPath).split('\n');
+      assert.ok(afterCancel[0].startsWith('- TODO [#A] 写周报'));
+      assert.ok(afterCancel[2].startsWith('- TODO 10:00 [#A] 写周报') || afterCancel[2].startsWith('- TODO [#A] 写周报'));
+
+      // requireMainGoal=false and activePomoKey skip goalCheck
+      openedModals.length = 0;
+      contents.set(dailyPath, '- DOING 10:00 [#A] 写周报 30m');
+      p.settings.requireMainGoal = false;
+      p.goalCheck(tf, contents.get(dailyPath));
+      assert.equal(openedModals.length, 0, 'requireMainGoal=false suppresses GoalModal');
+      p.settings.requireMainGoal = true;
+      p.settings.pomodoro = { active: { id: 1, dayKey: '2026/11/2026-11-27', task: { key: '写周报', label: '写周报' } } };
+      p.goalCheck(tf, contents.get(dailyPath));
+      assert.equal(openedModals.length, 0, 'active Pomodoro mainline task skips GoalModal');
+
+      // refreshCapacity uses journalKey(file) (YYYY/MM/YYYY-MM-DD) consistently
+      contents.set(dailyPath, '- TODO 任务A 1h');
+      await p.refreshCapacity();
+      assert.ok(p._capText.includes('1h'), 'slash date format refreshCapacity calculates capacity via journalKey');
+    }
+
+    // 6b. Mirror-block task enters observe()/workLog, keeps Pomodoro alive, and mirror source change re-observes today
+    {
+      const dailyPath = '日记/2026-11-27.md';
+      const srcPath = '项目/任务池.md';
+      const { p, files, contents } = makeTestPlugin(
+        {
+          [dailyPath]: '- ![[项目/任务池#^m1]]\n',
+          [srcPath]: '- DOING 09:30 镜像任务 1h ^m1\n',
+        },
+        { folder: '日记', format: 'YYYY-MM-DD' },
+      );
+      p.settings.pomodoro = { active: { id: 2, dayKey: '2026-11-27', start: Date.now() - 120e3, end: Date.now() + 23 * 60e3, minutes: 25, task: { path: dailyPath, key: '镜像任务', label: '镜像任务' } } };
+      await p.onFileChange(files.get(dailyPath));
+      assert.ok(p.settings.workLog['2026-11-27']?.['镜像任务'], 'mirror task enters workLog via readEffectiveJournal');
+      assert.ok(p.settings.pomodoro.active, 'active Pomodoro on mirror task stays alive after daily note save');
+
+      // Source file changed to DONE -> onFileChange on mirror source re-observes today's journal and closes workLog + Pomodoro
+      contents.set(srcPath, '- DONE 09:30-10:00 镜像任务 1h ^m1\n');
+      await p.onFileChange(files.get(srcPath));
+      assert.equal(p.settings.doneTimes['2026-11-27']?.['镜像任务'], 10 * 60);
+      assert.equal(p.settings.pomodoro.active, null, 'completing mirrored source task clears active Pomodoro via onFileChange');
+    }
+
+    // 6c. SpiralView renders budget sub-row + playback updateBudget, overflow summary, and showPomodoro gating
+    {
+      const dailyPath = '日记/2026-11-27.md';
+      const { p, files } = makeTestPlugin(
+        {
+          [dailyPath]: [
+            '- 10:00-11:00 固定会议',
+            '- TODO 整块大任务 2h',
+          ].join('\n'),
+        },
+        {
+          folder: '日记',
+          format: 'YYYY-MM-DD',
+          dayStart: 9,
+          dayEnd: 12,
+          dayCutoff: 0,
+          splitTasks: false,
+          spiralCollapsed: true,
+          showPomodoro: false,
+          showDayReview: false,
+          showReview: false,
+          showAi: false,
+          trackGames: false,
+        },
+      );
+      p.reviewData = () => null;
+      p.mainHistory = () => [];
+      p.aiDayData = async () => null;
+      p.gameDayData = async () => [];
+      p.ensurePomodoro = () => (p.settings.pomodoro ||= { preset: '25', customMinutes: 45, active: null });
+
+      const root = makeDomEl('div');
+      root.clientWidth = 300;
+      const view = Object.create(C6.SpiralView.prototype);
+      view.app = p.app;
+      view.plugin = p;
+      view.offset = 0;
+      view.containerEl = { children: [null, root] };
+      view._clearPomoTimer = () => {};
+      view._hideDotTip = () => {};
+      view._taskPriority = C6.taskPriority;
+
+      const collectText = (node) => {
+        const parts = [];
+        if (node.text) parts.push(node.text);
+        if (node.textContent && node.textContent !== node.text) parts.push(node.textContent);
+        for (const c of node.children || []) parts.push(collectText(c));
+        return parts.join(' ');
+      };
+      const findByCls = (node, cls) => {
+        const hits = [];
+        if (String(node.cls || '').split(/\s+/).includes(cls)) hits.push(node);
+        for (const c of node.children || []) hits.push(...findByCls(c, cls));
+        return hits;
+      };
+
+      await view.render({ force: true });
+      assert.equal(findByCls(root, 'naut-pomo').length, 0, 'showPomodoro=false hides Pomodoro bar when idle');
+      const budgetEls = findByCls(root, 'naut-cap-budget');
+      assert.equal(budgetEls.length, 1, 'renders compact budget sub-row');
+      const budgetText = collectText(budgetEls[0]);
+      assert.ok(budgetText.includes('可排') && budgetText.includes('事件'), `budget sub-row shows 可排 and 事件: ${budgetText}`);
+      const secTexts = findByCls(root, 'naut-sec').map((s) => collectText(s));
+      assert.ok(secTexts.some((t) => t.includes('排不下') && t.includes('2h') && t.includes('1')), `overflow header shows plan.unplaced and count: ${secTexts}`);
+
+      // Playback updates budget sub-row dynamically
+      view._playing = true;
+      view._play = 9 * 60;
+      await view.render({ force: true });
+      view._playStep(10 * 60 + 15);
+      const pbBudget = collectText(findByCls(root, 'naut-cap-budget')[0]);
+      assert.ok(pbBudget.includes('可排'), 'playback _playStep updates budget sub-row');
+
+      // Active Pomodoro still shows Pomodoro bar even when showPomodoro=false
+      view._playing = false;
+      p.settings.pomodoro.active = { id: 9, dayKey: '2026-11-27', start: Date.now() - 30e3, end: Date.now() + 20 * 60e3, minutes: 20, label: '专注', task: null };
+      await view.render({ force: true });
+      assert.equal(findByCls(root, 'naut-pomo').length, 1, 'showPomodoro=false still shows bar while Pomodoro is active');
+    }
+  }
+
   console.log('PASS enhanced: progress advance, event order barrier, outer labels, mirror sync, polish 1-9 & cache sigs');
 })().catch((e) => {
   console.error(e);

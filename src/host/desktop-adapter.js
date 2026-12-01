@@ -87,7 +87,8 @@ export class HostAdapter {
   constructor({ platform = OB.Platform, nodeRequire = typeof require === "function" ? require : null, platformStr = null, urlScheme = "" } = {}) {
     this._require = nodeRequire;
     this._platform = platform;
-    this._platformStr = platformStr || resolvePlatformName(platform);
+    this._explicitPlatformStr = platformStr || null;
+    this._platformStr = this._explicitPlatformStr || resolvePlatformName(platform);
     this._urlScheme = String(urlScheme || "").trim();
     this.capabilities = createHostCapabilities({
       platform,
@@ -109,7 +110,7 @@ export class HostAdapter {
   isDesktop() { return !!(this._platform?.isDesktopApp); }
   isMacDesktop() { return !!(this._platform?.isMacOS && this._platform?.isDesktopApp); }
   env(name, fallback = "") { return (typeof process !== "undefined" && process.env?.[name]) || fallback; }
-  platform() { return this._platformStr; }
+  platform() { return this._explicitPlatformStr || resolvePlatformName(this._platform); }
   homedir() { return this.safeNode("os")?.homedir?.() || this.capabilities.homedir || ""; }
   expandHome(p) { return expandHomeWith(p, this.homedir()); }
   quoteShellPath(p) { return quoteShellPath(p, this.platform()); }

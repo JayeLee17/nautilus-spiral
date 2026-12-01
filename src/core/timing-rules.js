@@ -1,5 +1,5 @@
 import { isZh, t } from "../i18n/index.js";
-import { linkUnder, parseClock, parseJournal, parseStatusPrefix, subtree } from "./journal.js";
+import { isCountedDoneTask, linkUnder, parseClock, parseJournal, parseStatusPrefix, subtree } from "./journal.js";
 import { pomoTimeRange } from "./pomodoro.js";
 import { compilePriorityMarkers, stripPriorityMarkers } from "./priority.js";
 import { isAutoKey, isAutoTask, resolveTaskActualMinutes, resolveTaskWorkSegments } from "./schedule.js";
@@ -106,7 +106,7 @@ export function reconcileObservedTiming({
   const items = parseJournal(content, cfg);
   const cur = new Map();
   for (const i of items) {
-    if (i.kind === "task") {
+    if (i.kind === "task" && !i.substep) {
       const next = {
         state: i.state,
         kw: i.kw,
@@ -523,7 +523,7 @@ export function upsertAutoClockLine(
  */
 export function settleDoneTasks(items, doneTimesForDay = {}, { playing = false } = {}) {
   for (const tk of items) {
-    if (tk.kind === "task" && tk.state === "done") {
+    if (isCountedDoneTask(tk)) {
       const at = tk.doneAt ?? tk.stamp ?? doneTimesForDay[tk.label];
       const spent = tk.spentToday + tk.spentBefore;
       if (!tk.explicitDur && !tk.actual && spent >= 1) tk.dur = Math.round(spent);
@@ -574,7 +574,7 @@ export function isAiSubtreeTask(lines, items, auto = new Set()) {
 /**
  * Pick human `DOING` tasks that newly exceed `cfg.doingLimit` (oldest started first), excluding AI subtrees.
  */
-export function selectDoingOverflowVictims({ items, lines, prev, work = {}, cfg, auto = new Set() }) {
+export function selectDoingOverflowVictims({ items, lines, prev, work = {}, cfg, auto = new Set(), activePomoKey = "" }) {
   const doing = items.filter((i) => i.kind === "task" && i.state === "open" && i.doing && !isAutoTask(i, auto));
   const born = doing.filter((i) => !prev?.get(i.label)?.doing && !prev?.get(i.label)?.agentKw);
   if (!born.length) return { born: [], victims: [] };
@@ -583,7 +583,7 @@ export function selectDoingOverflowVictims({ items, lines, prev, work = {}, cfg,
   if (!(cfg.doingLimit > 0) || mine.length <= cfg.doingLimit) return { born, victims: [] };
   const since = (tk) => (work[workKey(tk.label)] || []).find((x) => x[1] == null)?.[0] ?? tk.startedAt ?? 1e6 + tk.line;
   const victims = mine
-    .filter((tk) => !born.includes(tk))
+    .filter((tk) => !born.includes(tk) && !(activePomoKey && workKey(tk.label) === activePomoKey))
     .sort((a, b) => since(a) - since(b))
     .slice(0, mine.length - cfg.doingLimit);
   return { born, victims };
@@ -592,7 +592,7 @@ export function selectDoingOverflowVictims({ items, lines, prev, work = {}, cfg,
 /**
  * Reconcile `cfg.doingTouch` subtree signatures and identify human `DOING` tasks untouched past `cfg.staleHours`.
  */
-export function reconcileStaleDoingTasks({ items, lines, touch = {}, cfg, auto = new Set(), nowMs = Date.now() }) {
+export function reconcileStaleDoingTasks({ items, lines, touch = {}, cfg, auto = new Set(), activePomoKey = "", nowMs = Date.now() }) {
   const seen = new Set();
   const stale = [];
   let changed = false;
@@ -605,6 +605,7 @@ export function reconcileStaleDoingTasks({ items, lines, touch = {}, cfg, auto =
       touch[k] = { sig, at: touch[k] && touch[k].sig == null ? touch[k].at : nowMs };
       changed = true;
     }
+    if (activePomoKey && k === activePomoKey) continue;
     if (cfg.staleHours > 0 && nowMs - touch[k].at > cfg.staleHours * 3600e3) {
       stale.push(tk);
     }

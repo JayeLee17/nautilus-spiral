@@ -326,6 +326,138 @@ const { ROOT_DIR, loadBuiltBundle } = require("./helpers.cjs");
   assert.equal(badHostCheck.ok, false);
   assert.ok(badHostCheck.missingMethods.length > 0 && badHostCheck.missingCapabilities.length > 0);
   console.log("PASS HostAdapter contract & pure zero-Obsidian mock host validation verified");
+
+  // 11. Active widget gating: only export widgets.json / write ^nw-* when installed AND actively used
+  {
+    const makeWidgetPlugin = ({
+      appInstalled = true,
+      state = null,
+      pgrepCode = 1,
+      macDesktop = true,
+      inboxFiles = {},
+    } = {}) => {
+      const writes = { json: [], journal: 0, reload: 0, inboxStarted: 0, inboxStopped: 0 };
+      const host = {
+        capabilities: { ...pureMockCaps, macDesktop, widgets: true },
+        isMacDesktop: () => macDesktop,
+        expandHome: (p) => p.replace(/^~/, "/Users/mock"),
+        pathExists: (p) => appInstalled && p === "/Users/mock/Applications/NautilusWidgets.app",
+        pathJoin: (...parts) => parts.join("/"),
+        readJsonFile: async (p) => {
+          if (p.endsWith("/widget-state.json")) return state;
+          const name = path.basename(p);
+          return inboxFiles[name] || null;
+        },
+        readdir: async () => Object.keys(inboxFiles),
+        unlink: async (p) => { delete inboxFiles[path.basename(p)]; },
+        readTextFile: async () => "",
+        writeTextFile: async (p, text) => { writes.json.push({ path: p, text }); },
+        run: async (_cmd, _args) => ({ code: pgrepCode, stdout: "", stderr: "" }),
+        triggerWidgetReload: () => { writes.reload++; },
+      };
+      const jf = new publicBundle.OB.TFile("日记/2026_12_01.md");
+      let journalText = "- TODO [#A] 主线测试 30m\n- DOING 10:00 在做测试 20m\n";
+      const p = Object.create(publicBundle.Plugin.prototype);
+      p.setHost(host);
+      p.settings = { ...constantsMod.DEFAULTS, widgets: true, format: "YYYY_MM_DD", folder: "日记", widgetPlan: "Plan.md" };
+      p.app = {
+        vault: {
+          getName: () => "TestVault",
+          getAbstractFileByPath: (target) => (target === jf.path ? jf : null),
+          getMarkdownFiles: () => [],
+        },
+      };
+      p.today = () => ({
+        format: () => "2026_12_01",
+        clone: () => ({ subtract: () => ({ format: () => "2026_11_30" }) }),
+      });
+      p.journalPath = () => jf.path;
+      p.todayFile = () => jf;
+      p.journalView = () => null;
+      p.autoKeys = () => new Set();
+      p.readLiveContent = async () => journalText;
+      p.writeJournal = async (_file, _prev, next) => { journalText = next; writes.journal++; return true; };
+      p.mainHistory = () => [];
+      p.createPlan = async () => null;
+      p.todoScan = async () => [];
+      p.refreshCapacity = () => {};
+      p.widgetApply = async () => true;
+      p.widgetDir = () => "/tmp/mock-nautilus-widgets";
+      p.ensureWidgetInbox = () => { writes.inboxStarted++; };
+      p.stopWidgetInbox = () => { writes.inboxStopped++; };
+      p.widgetReload = () => { writes.reload++; };
+      return { p, writes, getJournalText: () => journalText };
+    };
+
+    // Case A: app not installed -> inactive, no writes
+    const caseA = makeWidgetPlugin({ appInstalled: false });
+    assert.deepEqual(JSON.parse(JSON.stringify(await caseA.p.widgetActiveUsage())), {
+      installed: false, active: false, needsBlockIds: false, kinds: [], reason: "not-installed",
+    });
+    await caseA.p.widgetTick();
+    assert.equal(caseA.writes.json.length, 0);
+    assert.equal(caseA.writes.journal, 0);
+    assert.equal(caseA.writes.reload, 0);
+    assert.equal(caseA.writes.inboxStopped, 1);
+
+    // Case B: app installed, widget-state.json active=false -> inactive, no writes
+    const caseB = makeWidgetPlugin({
+      appInstalled: true,
+      state: { installed: true, active: false, kinds: [], updatedAt: Date.now() },
+    });
+    assert.equal((await caseB.p.widgetActiveUsage()).active, false);
+    await caseB.p.widgetTick();
+    assert.equal(caseB.writes.json.length, 0);
+    assert.equal(caseB.writes.journal, 0);
+    assert.equal(caseB.writes.inboxStarted, 1);
+
+    // Case C: only "todo" widget active -> exports widgets.json, does NOT append ^nw-* block IDs
+    const caseC = makeWidgetPlugin({
+      appInstalled: true,
+      state: { installed: true, active: true, kinds: ["todo"], updatedAt: Date.now() },
+    });
+    const usageC = await caseC.p.widgetActiveUsage();
+    assert.equal(usageC.active, true);
+    assert.equal(usageC.needsBlockIds, false);
+    await caseC.p.widgetTick();
+    assert.equal(caseC.writes.json.length, 1);
+    assert.equal(caseC.writes.journal, 0);
+    assert.equal(/\^nw-/.test(caseC.getJournalText()), false);
+    assert.equal(caseC.writes.reload, 1);
+
+    // Case D: "main" widget active -> exports widgets.json AND appends ^nw-* block IDs
+    const caseD = makeWidgetPlugin({
+      appInstalled: true,
+      state: { installed: true, active: true, kinds: ["main"], updatedAt: Date.now() },
+    });
+    const usageD = await caseD.p.widgetActiveUsage();
+    assert.equal(usageD.active, true);
+    assert.equal(usageD.needsBlockIds, true);
+    await caseD.p.widgetTick();
+    assert.equal(caseD.writes.json.length, 1);
+    assert.equal(caseD.writes.journal, 1);
+    assert.equal(/\^nw-[a-z0-9]+/.test(caseD.getJournalText()), true);
+    assert.equal(caseD.writes.reload, 1);
+
+    // Case E: no widget-state.json yet, pgrep exit 1 -> idle; pgrep exit 0 -> active
+    const caseEIdle = makeWidgetPlugin({ appInstalled: true, state: null, pgrepCode: 1 });
+    assert.equal((await caseEIdle.p.widgetActiveUsage()).active, false);
+    const caseEActive = makeWidgetPlugin({ appInstalled: true, state: null, pgrepCode: 0 });
+    assert.equal((await caseEActive.p.widgetActiveUsage()).active, true);
+
+    // Case F: inbox refresh command wakes tracking immediately even without widget-state.json
+    const caseF = makeWidgetPlugin({
+      appInstalled: true,
+      state: null,
+      pgrepCode: 1,
+      inboxFiles: { "refresh-1.json": { kind: "refresh" } },
+    });
+    assert.equal((await caseF.p.widgetActiveUsage()).active, false);
+    await caseF.p.widgetInbox();
+    assert.equal(caseF.writes.json.length, 1);
+    assert.equal(caseF.writes.journal, 1);
+    console.log("PASS active widget gating (installed + mounted/used, kinds-scoped ^nw-* IDs, inbox wakeup) verified");
+  }
 })().catch((err) => {
   console.error(err);
   process.exit(1);
