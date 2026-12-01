@@ -116,7 +116,6 @@ export function createDefaults() {
     gameAutoLogMinMinutes: 5,
     steamDir: "",
     openTodayOnStartup: true,
-    autoCreateJournal: true,
     journalPolicy: { ...SPIRAL_DEFAULT_JOURNAL_POLICY },
     revealOnStartup: true,
     minChunk: 25,
@@ -163,7 +162,8 @@ export function createDefaults() {
 export const DEFAULTS = createDefaults();
 
 export function applyDefaultHooks(extra = {}) {
-  Object.assign(DEFAULTS, extra);
+  if (!extra || typeof extra !== "object") return;
+  for (const [k, v] of Object.entries(extra)) DEFAULTS[k] = v;
 }
 
 // Historical settings retired when features moved to Agent Deck or were removed.
@@ -176,7 +176,7 @@ export const REMOVED_SETTINGS = [
   "autoLogCli", "autoLogCodexModel", "autoLogEvery", "autoLogIdle", "autoLogModel", "autoLogNotify",
   "autoLogSince", "autoLogState", "breakApps", "breakMinAway", "claudePath", "codexPath",
   "dirLog", "focusDirs", "focusKey", "lastDir", "lastDirMinutes", "lastSnapshot",
-  "progBind", "resultMax", "weeklyDirs", "weeklySent",
+  "progBind", "resultMax", "weeklyDirs", "weeklySent", "autoCreateJournal",
 ];
 
 export function getSchedulePresets() {
@@ -379,7 +379,7 @@ export function refreshLocalizedConstants() {
   EXPERIENCE_PRESETS.splice(0, EXPERIENCE_PRESETS.length, ...getExperiencePresets());
   const nextColors = getColors();
   for (const k of Object.keys(COLORS)) delete COLORS[k];
-  Object.assign(COLORS, nextColors);
+  for (const [k, v] of Object.entries(nextColors || {})) COLORS[k] = v;
   const nextReasons = getReviewReasons();
   REVIEW_REASONS.splice(0, REVIEW_REASONS.length, ...nextReasons);
   for (const k of Object.keys(REVIEW_REASON_MAP)) delete REVIEW_REASON_MAP[k];

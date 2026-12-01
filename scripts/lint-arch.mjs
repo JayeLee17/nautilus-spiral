@@ -31,7 +31,7 @@ export const FILE_SIZE_CAPS = {
     local: 350,
   },
   overrides: {
-    "plugin/nautilus-spiral.js": 1600,
+    "plugin/nautilus-spiral.js": 1100,
     "ui/settings/settings-tab.js": 1150,
   },
 };
@@ -572,6 +572,33 @@ export function checkSpecSync(specText, relPaths, versionContracts = {}) {
   return errors;
 }
 
+export function checkDirectiveComments(filesByRel) {
+  const errors = [];
+  for (const [rel, code] of Object.entries(filesByRel)) {
+    let comments = [];
+    try {
+      const ast = espree.parse(String(code || ""), {
+        ecmaVersion: "latest",
+        sourceType: "module",
+        comment: true,
+        loc: true,
+      });
+      comments = ast.comments || [];
+    } catch {
+      continue;
+    }
+    for (const c of comments) {
+      const text = String(c.value || "").trim();
+      if (!/^eslint-disable(?:-next-line|-line)?(?=$|\s)/i.test(text)) continue;
+      if (!/\s--\s*\S/.test(text)) {
+        const line = c.loc?.start?.line ?? 1;
+        errors.push(`Undescribed eslint directive in src/${rel}:${line}: append " -- <reason>" explaining why the suppression is necessary`);
+      }
+    }
+  }
+  return errors;
+}
+
 export async function runArchLint(root = DEFAULT_ROOT) {
   const srcDir = path.join(root, "src");
   const absFiles = walkJsFiles(srcDir);
@@ -591,6 +618,7 @@ export async function runArchLint(root = DEFAULT_ROOT) {
   errors.push(...checkPublicLocalIsolation(graph));
   errors.push(...checkFileSizes(filesByRel));
   errors.push(...checkHostSubprocessWindowsHide(filesByRel));
+  errors.push(...checkDirectiveComments(filesByRel));
 
   const [zhMod, enMod, constMod, storeMod, apiMod, contractsMod, capsMod] = await Promise.all([
     import(pathToFileURL(path.join(srcDir, "i18n/zh.js")).href),

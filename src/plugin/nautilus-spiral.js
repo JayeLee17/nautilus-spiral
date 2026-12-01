@@ -1,71 +1,38 @@
 import * as OB from "obsidian";
-import { getLocale, isZh, t } from "../i18n/index.js";
+import { t } from "../i18n/index.js";
 import {
   COLORS,
   DEFAULTS,
   REVIEW_VIEW_TYPE,
   VIEW_TYPE,
 } from "../core/constants.js";
-import { isPastDate } from "../core/cache-sig.js";
 import { getHooks } from "../core/hooks.js";
 import {
   ganttOf,
-  goalUnder,
   kwChanges,
   kwCue,
   kwSnapshot,
-  mainNext,
   mainOf,
-  mainPips,
   openTasks,
   parseJournal,
-  toDoing,
-  toPaused,
-  toTodo,
 } from "../core/journal.js";
 import {
   isAiSubtreeTask,
-  isAutoKey,
-  reconcileObservedTiming,
-  reconcileStaleDoingTasks,
-  selectDoingOverflowVictims,
   upsertAutoClockLine,
 } from "../core/timing-rules.js";
-import { splitLines } from "../core/tokens.js";
-import {
-  applyWork,
-  capacity,
-  capSummary,
-  fill,
-  schedule,
-} from "../core/schedule.js";
+import { inJournalDir, splitLines } from "../core/tokens.js";
+import { applyWork, fill, schedule } from "../core/schedule.js";
 import { msToNextMinute } from "../core/spiral-math.js";
 import {
-  elapsedText,
   journalDayCutoff,
   normalize,
   parseDuration,
-  parseHourClock,
   parseProgress,
   stripDuration,
   stripProgress,
   workKey,
 } from "../core/time.js";
-import { inJournalDir } from "../core/tokens.js";
-import { splitList } from "../core/path-utils.js";
 import { isValidDiscordWebhook } from "../core/validation.js";
-import {
-  buildSanitizedDebugInfo,
-  checkLatestRelease,
-  shouldAutoCheckUpdate,
-  shouldPromptUpdate,
-} from "../core/update-check.js";
-import {
-  WELCOME_GUIDE_FLOOR,
-  WELCOME_GUIDE_PATH,
-  buildWelcomeGuideMarkdown,
-  shouldAutoOpenWelcomeGuide,
-} from "../core/welcome-guide.js";
 import { ObsidianAgentDeckBridge, extractAutoKeysFromState } from "../protocol/agent-deck.js";
 import { CLIENT_BRIDGE_SCHEMA_VERSION } from "../protocol/contracts.js";
 import { createNautilusSpiralApi } from "../protocol/plugin-api.js";
@@ -95,7 +62,6 @@ import {
 } from "../editor/widget-id-dom.js";
 import { lucideWatch } from "../ui/dom-helpers.js";
 import { BoundsModal } from "../ui/modals/bounds-modal.js";
-import { GoalModal } from "../ui/modals/goal-modal.js";
 import { QuickPanel } from "../ui/modals/quick-panel.js";
 import { StatusModal } from "../ui/modals/status-modal.js";
 import { SpiralReviewView } from "../ui/review/review-view.js";
@@ -108,6 +74,7 @@ import {
   detectAndSyncJournalConfig,
   editJournalFile,
   editJournalTasks,
+  ensureOrCreateTodayJournal,
   ensureTodayJournal,
   findJournalSourceView,
   getEffectiveJournalPolicy,
@@ -130,6 +97,45 @@ import {
   writeJournalContent,
   writeJournalUnlocked,
 } from "./journal-service.js";
+import {
+  getCalendarForDate,
+  loadCalendarForDate,
+  mergeCalendarItems,
+  useGoogleCalendar,
+  useMacCalendar,
+} from "./calendar-service.js";
+import {
+  checkStaleDoing,
+  enforceDoingLimit,
+  flushClockWriteback,
+  handleJournalFileChange,
+  observeJournalTiming,
+  pauseTasks,
+  queueClockWriteback,
+  touchDoingKey,
+} from "./doing-controller.js";
+import {
+  checkMainlineGoals,
+  getMainlineHistory,
+  handleStatusBarClick,
+  nudgeMainline,
+  promptMainlineGoal,
+  recordMainlineForDay,
+  refreshStatusCapacity,
+  setupStatusBarItem,
+  tickMainline,
+  tickStatusBar,
+} from "./status-main-controller.js";
+import {
+  accessPluginSecret,
+  buildPluginDebugInfo,
+  checkPluginUpdates,
+  copyPluginDebugInfo,
+  openWelcomeGuideNote,
+  pruneStoredLogs,
+  shouldAutoOpenGuide,
+  showUpdatePrompt,
+} from "./lifecycle-tools.js";
 import {
   buildCapacityText,
   buildDayTail,
@@ -578,91 +584,15 @@ export default class NautilusSpiral extends OB.Plugin {
 
   // ---- Secrets & Keychain ----
 
-  secret(id, value) {
-    const key = `nautilus-spiral-${id}`;
-    const store = this.app?.secretStorage;
-    if (store && typeof store.getSecret === "function") {
-      if (value === undefined) return store.getSecret(key) || "";
-      if (value) store.setSecret(key, value);
-      else if (typeof store.deleteSecret === "function") store.deleteSecret(key);
-      else store.setSecret(key, "");
-      return value;
-    }
-    if (id === "discord-webhook") return "";
-    const bag = (this.settings.secrets ||= {});
-    if (value === undefined) return bag[key] || "";
-    if (value) bag[key] = value;
-    else delete bag[key];
-    this.saveSoon();
-    return value;
-  }
+  secret(id, value) { return accessPluginSecret(this, id, value); }
 
   // ---- Calendars & Journal Pipeline ----
 
-  useMacCal() { return !!this.settings.calendar && this.host.isMacDesktop(); }
-  useGoogleCal() { return !!this.settings.googleCal && Boolean(this.gcal?.connected?.()); }
-
-  calendarFor(date) {
-    if (!this.useMacCal() && !this.useGoogleCal()) return null;
-    const key = date.format("YYYY-MM-DD");
-    const c = this.cal.cache.get(key);
-    const past = isPastDate(date, this.today());
-    const stale = !c || (!past && Date.now() - c.at > 120000) || (past && !!c.error && Date.now() - c.at > 120000);
-    if (stale) this.loadCalendar(date.clone(), key);
-    return c || null;
-  }
-
-  async loadCalendar(date, key) {
-    if (this.cal.busy.has(key)) return;
-    this.cal.busy.add(key);
-    const prev = this.cal.cache.get(key);
-    let next;
-    try {
-      const cfg = this.settings;
-      const mid = date.clone().startOf("day").valueOf();
-      const skip = new Set(splitList(cfg.calendarSkip));
-      const items = [], allDay = [], seen = new Set();
-      const from = mid + cfg.dayStart * 60e3 * 60;
-      const to = mid + cfg.dayEnd * 60e3 * 60;
-      const raw = [], errors = [];
-      if (this.useMacCal()) {
-        try { raw.push(...await this.cal.call([from, to])); } catch (e) { errors.push(String(e.message || e)); }
-      }
-      if (this.useGoogleCal()) {
-        try { raw.push(...await this.gcal.events(from, to, skip)); } catch (e) { errors.push(String(e.message || e)); }
-      }
-      for (const e of raw) {
-        if (skip.has(e.calendar)) continue;
-        const sig = `${e.title}|${e.allDay ? "" : e.start + "-" + e.end}`;
-        if (seen.has(sig)) continue;
-        seen.add(sig);
-        if (e.allDay) { if (e.start < mid + 864e5 && e.end > mid) allDay.push(e); continue; }
-        const start = Math.round((e.start - mid) / 60e3);
-        const end = Math.round((e.end - mid) / 60e3);
-        if (end <= start) continue;
-        items.push({ kind: "event", state: "none", label: e.title || t("plugin.untitled"), start, end, line: -1, indent: 0, prio: false, cal: e });
-      }
-      next = { at: Date.now(), items, allDay, ...(errors.length ? { error: errors.join(t("plugin.msg")) } : {}) };
-    } catch (e) {
-      console.error("[螺旋日程] 读取日历失败", e);
-      next = { at: Date.now(), items: [], allDay: [], error: String(e.message || e) };
-    } finally {
-      this.cal.busy.delete(key);
-    }
-    this.cal.cache.set(key, next);
-    const sig = (c) => c && JSON.stringify([c.items.map((i) => [i.label, i.start, i.end, i.cal?.color]), c.allDay.map((e) => e.title), c.error]);
-    if (sig(prev) !== sig(next)) this.refresh();
-  }
-
-  withCalendar(items, date) {
-    const c = this.calendarFor(date);
-    if (!c) return null;
-    for (const e of c.items) {
-      const dup = items.some((i) => i.kind === "event" && Math.abs(i.start - e.start) <= 5 && (i.label.includes(e.label) || e.label.includes(i.label)));
-      if (!dup) items.push({ ...e });
-    }
-    return c;
-  }
+  useMacCal() { return useMacCalendar(this); }
+  useGoogleCal() { return useGoogleCalendar(this); }
+  calendarFor(date) { return getCalendarForDate(this, date); }
+  async loadCalendar(date, key) { return loadCalendarForDate(this, date, key); }
+  withCalendar(items, date) { return mergeCalendarItems(this, items, date); }
 
   parsedSpiralJournal(path, content, cfg = this.settings) { return getParsedSpiralJournal(this, path, content, cfg); }
   prepareSpiralDay(file, date, opts) { return prepareSpiralDayData(this, file, date, opts); }
@@ -671,117 +601,17 @@ export default class NautilusSpiral extends OB.Plugin {
 
   // ---- DOING Limits & Notifications ----
 
-  touch(key) {
-    const all = (this.settings.doingTouch ||= {});
-    all[key] = { sig: all[key]?.sig ?? null, at: Date.now() };
-  }
+  touch(key) { return touchDoingKey(this, key); }
 
   todayFile() {
     const f = this.app.vault.getAbstractFileByPath(this.journalPath(this.today()));
     return isVaultFile(f) ? f : null;
   }
 
-  async enforce(file, content, prev) {
-    const cfg = this.settings;
-    if (!prev || file.path !== this.todayFile()?.path) return;
-    const lines = splitLines(content);
-    const dayKey = this.journalKey(file) || file.basename;
-    const auto = this.autoKeys(dayKey);
-    const items = parseJournal(content, cfg);
-    const work = (cfg.workLog || {})[dayKey] || {};
-    const activePomoKey = cfg.pomodoro?.active?.task?.key || "";
-    const { born, victims } = selectDoingOverflowVictims({ items, lines, prev, work, cfg, auto, activePomoKey });
-    if (!born.length) return;
-    for (const tk of born) this.touch(workKey(tk.label));
-    if (!victims.length) {
-      this.goalCheck(file, content);
-      return;
-    }
-    const paused = await this.pause(file, victims);
-    const { content: postContent } = await this.readEffectiveJournal(file, { live: true });
-    this.goalCheck(file, postContent);
-    if (!paused) return;
-
-    const pauseHook = getHooks().autoPauseInterceptor;
-    if (pauseHook) {
-      const vl = victims.map((tk) => `「${tk.label}」`).join("");
-      const handled = await pauseHook(
-        this,
-        `同时在做超过 ${cfg.doingLimit} 件，自动暂停了${vl}：换成暂停别的，还是就这样`,
-        `⏸ 同时在做超过 ${cfg.doingLimit} 件`,
-        `已暂停最早开始的：${vl}`,
-        file,
-        victims[0].line,
-      );
-      if (handled) return;
-    }
-
-    this.notify(
-      t("plugin.more_than_tasks_in_progress_tpl", { v0: cfg.doingLimit }),
-      t("plugin.paused_the_earliest_started_tpl", { v0: victims.map((tk) => tk.label).join(t("modals.list_sep")) }),
-      file,
-      victims[0].line,
-      victims.length === 1 ? { [t("plugin.pause_a_different_one")]: () => this.openLine(file, victims[0].line) } : {},
-    );
-  }
-
+  async enforce(file, content, prev) { return enforceDoingLimit(this, file, content, prev); }
   aiWork(lines, items, auto) { return isAiSubtreeTask(lines, items, auto); }
-
-  async pause(file, tasks) {
-    const keys = tasks.map((tk) => workKey(tk.label));
-    const lineByKey = new Map();
-    for (const tk of tasks) {
-      const k = workKey(tk.label);
-      if (k && tk.line != null && !lineByKey.has(k)) lineByKey.set(k, tk.line);
-    }
-    return this.editTasks(file.path, keys, toPaused, { filter: (i) => i.doing, lineByKey });
-  }
-
-  async checkStale() {
-    const cfg = this.settings;
-    const file = this.todayFile();
-    if (!file) return;
-    const text = await this.readLiveContent(file);
-    const lines = splitLines(text);
-    const touch = (cfg.doingTouch ||= {});
-    const auto = this.autoKeys(this.journalKey(file));
-    const items = parseJournal(text, cfg);
-    const activePomoKey = cfg.pomodoro?.active?.task?.key || "";
-    const { stale, changed } = reconcileStaleDoingTasks({ items, lines, touch, cfg, auto, activePomoKey });
-    if (changed) this.saveSoon();
-    if (!stale.length) return;
-    const paused = await this.pause(file, stale);
-    if (!paused) return;
-    const keys = stale.map((tk) => workKey(tk.label));
-
-    const pauseHook = getHooks().autoPauseInterceptor;
-    if (pauseHook) {
-      const sl = stale.map((tk) => `「${tk.label}」`).join("");
-      const handled = await pauseHook(
-        this,
-        `${sl}超过 ${cfg.staleHours} 小时没动，自动暂停了：接着做还是搁置`,
-        `⏸ 超过 ${cfg.staleHours} 小时没动`,
-        `已暂停：${sl}`,
-        file,
-        stale[0].line,
-      );
-      if (handled) return;
-    }
-
-    this.notify(
-      t("plugin.untouched_for_over_hours_tpl", { v0: cfg.staleHours }),
-      t("plugin.paused_tpl", { v0: stale.map((tk) => tk.label).join(t("modals.list_sep")) }),
-      file,
-      stale[0].line,
-      {
-        [t("plugin.still_working_back_to_doing")]: async () => {
-          for (const k of keys) this.touch(k);
-          const nowStr = OB.moment().format("HH:mm");
-          await this.editTasks(file.path, keys, (line) => toDoing(line, nowStr));
-        },
-      },
-    );
-  }
+  async pause(file, tasks) { return pauseTasks(this, file, tasks); }
+  async checkStale() { return checkStaleDoing(this); }
 
   async toDiscord(text) { return sendDiscordNotification(this, text); }
   notify(title, body, file, line, actions = {}) { return queueNotification(this, title, body, file, line, actions); }
@@ -823,198 +653,17 @@ export default class NautilusSpiral extends OB.Plugin {
   async aiUsage(opts = {}) { return getOrScanAiUsage(this, opts); }
   async scanAi() { return runAiUsageScan(this); }
 
-  // ---- Status Bar ----
+  // ---- Status Bar & Mainline ----
 
-  setupStatusBar() {
-    if (typeof this.addStatusBarItem !== "function") return;
-    const el = (this.statusEl = this.addStatusBarItem());
-    el.addClass("naut-status", "mod-clickable");
-    el.setAttr("aria-label", t("plugin.click_open_nautilus_spiral_click"));
-    el.setAttr("data-tooltip-position", "top");
-    el.addEventListener("click", (ev) => this.statusClick(ev).catch((e) => console.error("[螺旋日程] 状态栏", e)));
-    this.registerInterval(window.setInterval(() => this.tickStatus(), 1000));
-    this.registerInterval(window.setInterval(() => this.refreshCapacity(), 60 * 1000));
-    this.app.workspace.onLayoutReady(() => {
-      this.refreshCapacity({ deferWidget: true });
-      this._widgetBootT = setHostTimeout(() => {
-        this._widgetBootT = null;
-        this.widgetTick().catch((e) => console.error("[螺旋日程] 小组件", e));
-      }, 1500);
-    });
-  }
-
-  tickStatus() {
-    const el = this.statusEl, cfg = this.settings;
-    if (!el) return;
-    el.toggle(cfg.statusBar !== false);
-    if (cfg.statusBar === false) return;
-    const dayKey = this.today().format(cfg.format);
-    const base = OB.moment(dayKey, cfg.format).valueOf();
-    const over = (ms, min) => min > 0 && ms >= min * 60e3;
-    const cut = (s) => ([...s].length > 16 ? [...s].slice(0, 16).join("") + "…" : s);
-    const open = Object.entries((cfg.workLog || {})[dayKey] || {})
-      .map(([k, segs]) => [k, (segs.find((s) => s[1] == null) || [])[0]])
-      .filter(([, a]) => a != null)
-      .sort((x, y) => y[1] - x[1]);
-    let text, overdue = false, forgotten = false, warning = false;
-    this._statusKey = open.length ? open[0][0] : null;
-    if (open.length) {
-      const ms = Date.now() - (base + open[0][1] * 60e3);
-      overdue = over(ms, cfg.pomoMinutes ?? 45);
-      forgotten = over(ms, cfg.forgottenMinutes ?? 120);
-      const name = open[0][0].replace(/\[\[(?:[^\]|]*\|)?([^\]]+)\]\]/g, "$1");
-      text = `${forgotten ? t("plugin.check_the_timer") : "▶ "}${elapsedText(ms)} · ${cut(name)}${open.length > 1 ? t("plugin.tasks_tpl", { v0: open.length }) : ""}`;
-    } else {
-      text = this._capText ? `🌀 ${this._capText}` : "🌀";
-      warning = !!this._capWarn;
-    }
-    const M = cfg.showMain !== false ? this._main : null;
-    if (M && M.total) {
-      const nx = mainNext(M);
-      if (!open.length && nx) {
-        text = `🎯 ${M.done}/${M.total} · ${nx.state === "doing" ? t("modals.doing") : t("spiral.next")} ${cut(nx.label)}`;
-        warning = false;
-      } else {
-        text += ` · 🎯${M.done}/${M.total}`;
-      }
-    }
-    if (this._statusText !== text) { this._statusText = text; el.setText(text); }
-    el.toggleClass("is-overdue", overdue);
-    el.toggleClass("is-forgotten", forgotten);
-    el.toggleClass("is-warning", warning);
-  }
-
-  async refreshCapacity(opts = {}) {
-    try { this.journalDetect(); await this.ensureToday(); } catch (e) { console.error("[螺旋日程] 日记位置", e); }
-    try { await this.mainTick(); } catch (e) { console.error("[螺旋日程] 主线", e); }
-    if (!opts.deferWidget) {
-      try { await this.widgetTick(); } catch (e) { console.error("[螺旋日程] 小组件", e); }
-    }
-    try {
-      const cfg = this.settings;
-      const file = this.todayFile();
-      if (!file || cfg.statusBar === false) { this._capText = ""; this._capWarn = false; return; }
-      const dayKey = this.journalKey(file) || file.basename;
-      const { content } = await this.readEffectiveJournal(file, { live: true });
-      const items = parseJournal(content, cfg);
-      this.withCalendar(items, this.today());
-      const m = OB.moment();
-      const now = normalize(m.hours() * 60 + m.minutes(), cfg);
-      const bounds = (cfg.dayBounds || {})[dayKey] || {};
-      applyWork(items, cfg, dayKey, now, 0, bounds);
-      const C = capacity(items, schedule(items, cfg, now, 0, bounds), cfg, now, 0, bounds);
-      this._capText = capSummary(C);
-      this._capWarn = C.tone === "warning";
-    } catch (e) { console.error("[螺旋日程] 状态栏容量", e); }
-  }
-
-  // ---- Mainline Tracking ----
-
-  async mainTick() {
-    const cfg = this.settings;
-    if (cfg.showMain === false) { this._main = null; return; }
-    const key = this.today().format(cfg.format);
-    const log = (cfg.mainLog ||= {});
-    if (cfg.mainClosed !== key) {
-      cfg.mainClosed = key;
-      try { await this.mainRecord(this.today().subtract(1, "day")); } catch (e) { console.error("[螺旋日程] 主线结算", e); }
-      this.pruneLogs();
-      this.saveSoon();
-    }
-    const file = this.todayFile();
-    const content = file ? await this.readLiveContent(file) : "";
-    const M = (this._main = file ? mainOf(content) : null);
-    if (!M) return;
-    this.goalCheck(file, content, M);
-    const was = log[key];
-    if (M.total && (!was || was.done !== M.done || was.total !== M.total)) { log[key] = { done: M.done, total: M.total }; this.saveSoon(); }
-    else if (!M.total && was) { delete log[key]; this.saveSoon(); }
-    this.mainNudge(file, M, key);
-  }
-
-  async mainRecord(day) {
-    const f = this.app.vault.getAbstractFileByPath(this.journalPath(day));
-    if (!isVaultFile(f)) return;
-    const dayKey = day.format(this.settings.format);
-    const M = mainOf(await this.app.vault.read(f));
-    const log = (this.settings.mainLog ||= {});
-    if (!M.total) { delete log[dayKey]; return; }
-    log[dayKey] = { done: M.done, total: M.total };
-    await this.app.fileManager.processFrontMatter(f, (fm) => {
-      fm.mainline = `${M.done}/${M.total}`;
-      fm["mainline-rate"] = Math.round((M.done / M.total) * 100);
-    });
-  }
-
-  mainNudge(file, M, key) {
-    const cfg = this.settings;
-    const times = String(cfg.mainNudge || "").split(/[,，、\s]+/).map((x) => parseHourClock(x)).filter((h) => h != null).map((h) => normalize(Math.round(h * 60), cfg));
-    if (!times.length) return;
-    const m = OB.moment(), now = normalize(m.hours() * 60 + m.minutes(), cfg);
-    const nudged = (cfg.mainNudged ||= {});
-    for (const k of Object.keys(nudged)) if (k !== key) delete nudged[k];
-    const sent = (nudged[key] ||= []);
-    for (const tm of times) {
-      if (sent.includes(tm) || now < tm) continue;
-      sent.push(tm);
-      this.saveSoon();
-      if (now - tm > 30) continue;
-      const nx = mainNext(M);
-      if (!M.blocks.length) this.say(t("plugin.no_mainline_today_yet"), t("plugin.mark_the_one_to_three"), file, 0);
-      else if (nx && nx.state !== "doing") {
-        this.say(
-          t("plugin.mainline_to_go_tpl", { v0: M.total - M.done }),
-          t("plugin.next_tpl", { v0: mainPips(M), v1: nx.label }),
-          file,
-          nx.line,
-        );
-      }
-    }
-  }
-
-  goalCheck(file, content, M = mainOf(content)) {
-    if (this.settings.showMain === false || this.settings.requireMainGoal === false || !M.tasks.length) return;
-    const lines = splitLines(content), items = parseJournal(content, this.settings), A = new Set(M.tasks.map((x) => x.line));
-    const ai = this.aiWork(lines, items, this.autoKeys(this.journalKey(file)));
-    const activePomoKey = this.settings.pomodoro?.active?.task?.key || "";
-    for (const tk of items) {
-      if (tk.kind === "task" && tk.state === "open" && tk.doing && A.has(tk.line) && !ai(tk) && !(activePomoKey && workKey(tk.label) === activePomoKey) && !goalUnder(lines, tk.line)) {
-        this.askGoal(file, tk.label, tk.line);
-      }
-    }
-  }
-
-  askGoal(file, label, line = null) {
-    const asking = (this._goalAsking ||= new Set()), key = workKey(label);
-    if (asking.has(key)) return;
-    asking.add(key);
-    new GoalModal(this.app, label, async (goal) => {
-      asking.delete(key);
-      if (!goal) {
-        await this.editTasks(file.path, [key], toTodo, { filter: (i) => i.doing, hint: line });
-        new OB.Notice(t("plugin.mainline_task_has_no_goal_tpl", { v0: label.slice(0, 24) }));
-        return;
-      }
-      await this.journalQueue.enqueue(file, async () => {
-        for (let tries = 0; tries < 3; tries++) {
-          const base = await this.readJournal(file), lines = splitLines(base), eol = base.includes("\r\n") ? "\r\n" : "\n";
-          const tk = parseJournal(base, this.settings).find((i) => i.kind === "task" && workKey(i.label) === key);
-          if (!tk || goalUnder(lines, tk.line)) return;
-          lines.splice(tk.line + 1, 0, t("plugin.goal_tpl", { v0: /^\s*/.exec(lines[tk.line])[0], v1: goal }));
-          if (await this._writeJournalUnlocked(file, base, lines.join(eol))) { this.sound("tick"); return; }
-        }
-      }, { tag: "ask-goal" });
-    }).open();
-  }
-
-  mainHistory(date) {
-    const cfg = this.settings, log = cfg.mainLog || {}, out = [];
-    for (let i = 6; i >= 0; i--) {
-      const d = date.clone().subtract(i, "days"), x = log[d.format(cfg.format)];
-      if (x) out.push({ d, ...x });
-    }
-    return out;
-  }
+  setupStatusBar() { return setupStatusBarItem(this); }
+  tickStatus() { return tickStatusBar(this); }
+  async refreshCapacity(opts = {}) { return refreshStatusCapacity(this, opts); }
+  async mainTick() { return tickMainline(this); }
+  async mainRecord(day) { return recordMainlineForDay(this, day); }
+  mainNudge(file, M, key) { return nudgeMainline(this, file, M, key); }
+  goalCheck(file, content, M = mainOf(content)) { return checkMainlineGoals(this, file, content, M); }
+  askGoal(file, label, line = null) { return promptMainlineGoal(this, file, label, line); }
+  mainHistory(date) { return getMainlineHistory(this, date); }
 
   // ---- Widget / Client Bridge ----
 
@@ -1040,64 +689,12 @@ export default class NautilusSpiral extends OB.Plugin {
   }
   async widgetInbox() { return processWidgetInbox(this); }
   async widgetApply(cmd) { return applyWidgetCommand(this, cmd); }
-
-  async statusClick(ev) {
-    if (!ev.altKey && !ev.shiftKey) return this.activate();
-    const file = this.todayFile();
-    if (!file) { new OB.Notice(t("plugin.no_daily_note_for_today")); return; }
-    let line = 0;
-    if (this._statusKey) {
-      const it = parseJournal(await this.app.vault.cachedRead(file), this.settings)
-        .find((i) => i.kind === "task" && i.state === "open" && workKey(i.label) === this._statusKey);
-      if (it) line = it.line;
-    } else {
-      const nx = this._main && mainNext(this._main);
-      if (nx) line = nx.line;
-    }
-    if (ev.shiftKey) await this.app.workspace.getLeaf("split").openFile(file, { eState: { line } });
-    else await this.openLine(file, line);
-  }
+  async statusClick(ev) { return handleStatusBarClick(this, ev); }
 
   // ---- Clock Write-back ----
 
-  queueClock(file, keys, hints = null) {
-    this._clockKeys = new Set([...(this._clockKeys || []), ...keys]);
-    if (hints && typeof hints === "object") {
-      this._clockHints = { ...(this._clockHints || {}), ...hints };
-    }
-    clearHostTimeout(this._clockTimer);
-    this._clockTimer = setHostTimeout(() => this.flushClock(file).catch((e) => console.error("[螺旋日程] 写回实际时段失败", e)), 1500);
-  }
-
-  async flushClock(file, tries = 0) {
-    const keys = [...(this._clockKeys || [])];
-    const hints = this._clockHints || {};
-    if (!keys.length) return;
-    this._clockKeys = new Set();
-    this._clockHints = {};
-    const wrote = await this.journalQueue.enqueue(file, async () => {
-      const dayKey = this.journalKey(file) || file.basename;
-      const work = (this.settings.workLog || {})[dayKey] || {};
-      const auto = this.autoKeys(dayKey);
-      const base = await this.readJournal(file);
-      let text = base;
-      for (const k of keys) {
-        const segs = isAutoKey(k, auto) ? [] : (work[k] || []).filter((s) => s[1] != null);
-        if (segs.length) text = this.autoClock(text, k, segs, hints[k] || {});
-      }
-      return this._writeJournalUnlocked(file, base, text);
-    }, { tag: "flush-clock" });
-
-    if (!wrote) {
-      const pendingKeys = this._clockKeys || (this._clockKeys = new Set());
-      for (const k of keys) pendingKeys.add(k);
-      const pendingHints = this._clockHints || (this._clockHints = {});
-      for (const [k, v] of Object.entries(hints)) {
-        if (!(k in pendingHints)) pendingHints[k] = v;
-      }
-      if (tries < 3) this._clockTimer = setHostTimeout(() => this.flushClock(file, tries + 1).catch(() => {}), 2000);
-    }
-  }
+  queueClock(file, keys, hints = null) { return queueClockWriteback(this, file, keys, hints); }
+  async flushClock(file, tries = 0) { return flushClockWriteback(this, file, tries); }
 
   // ---- Agent Deck Integration ----
 
@@ -1149,6 +746,7 @@ export default class NautilusSpiral extends OB.Plugin {
   async updateJournalPolicy(patch = {}) { return updateSpiralJournalPolicy(this, patch); }
   async promptJournalPolicyIfNeeded(opts = {}) { return promptSpiralJournalPolicyIfNeeded(this, opts); }
   async journalInitialContent(d, path = "") { return buildJournalInitialContent(this, d, path); }
+  async ensureTodayFile(opts = {}) { return ensureOrCreateTodayJournal(this, opts); }
   async ensureToday() { return ensureTodayJournal(this); }
 
   async activate(focus = true, forceLeft = false) {
@@ -1177,257 +775,21 @@ export default class NautilusSpiral extends OB.Plugin {
 
   async openToday(reuse = false) { return openTodayJournal(this, reuse); }
 
-  shouldAutoOpenWelcomeGuide() {
-    if (this.app?.isDesktopHost) return false;
-    return shouldAutoOpenWelcomeGuide(this.manifest?.version || WELCOME_GUIDE_FLOOR, this.settings?.welcomeGuideVersion);
-  }
-
+  shouldAutoOpenWelcomeGuide() { return shouldAutoOpenGuide(this); }
   async maybeOpenWelcomeGuide() {
     if (this._unloaded || !this.shouldAutoOpenWelcomeGuide()) return false;
     return Boolean(await this.openWelcomeGuide({ refresh: true }));
   }
-
-  async openWelcomeGuide({ refresh = false } = {}) {
-    if (this._unloaded || !this.app?.vault?.getAbstractFileByPath) return null;
-    if (this._openingGuide) return this._openingGuide;
-    this._openingGuide = (async () => {
-      const targetPath = WELCOME_GUIDE_PATH;
-      const dir = targetPath.includes("/") ? targetPath.slice(0, targetPath.lastIndexOf("/")) : "";
-      if (dir && !this.app.vault.getAbstractFileByPath(dir)) {
-        try { await this.app.vault.createFolder(dir); } catch { /* created concurrently */ }
-      }
-      const currentVersion = this.manifest?.version || WELCOME_GUIDE_FLOOR;
-      const prevVersion = this.settings?.welcomeGuideVersion || "";
-      const content = buildWelcomeGuideMarkdown({ zh: isZh(), version: currentVersion });
-
-      let file = this.app.vault.getAbstractFileByPath(targetPath);
-      if (!isVaultFile(file)) {
-        file = await this.app.vault.create(targetPath, content);
-      } else if ((refresh || prevVersion !== currentVersion) && typeof this.app.vault.read === "function" && typeof this.app.vault.modify === "function") {
-        const existing = await this.app.vault.read(file).catch(() => "");
-        const fm = /^\s*---\r?\n([\s\S]*?)\r?\n---(?:\r?\n|$)/.exec(existing);
-        if (fm && /^nautilus-spiral-guide\s*:/m.test(fm[1])) {
-          await this.app.vault.modify(file, content);
-        }
-      }
-
-      if (this.settings && this.settings.welcomeGuideVersion !== currentVersion) {
-        this.settings.welcomeGuideVersion = currentVersion;
-        if (typeof this.saveData === "function") await this.saveData(this.settings);
-      }
-
-      let opened = null;
-      this.app.workspace?.iterateAllLeaves?.((leaf) => {
-        if (!opened && leaf?.view?.file?.path === targetPath) opened = leaf;
-      });
-      if (opened) {
-        if (typeof opened.getViewState === "function" && typeof opened.setViewState === "function") {
-          const vs = opened.getViewState();
-          await opened.setViewState({ ...vs, state: { ...(vs?.state || {}), mode: "source", source: false } });
-        }
-        this.app.workspace?.revealLeaf?.(opened);
-        this.app.workspace?.setActiveLeaf?.(opened, { focus: true });
-      } else {
-        const leaf = this.app.workspace?.getLeaf?.("tab") || this.app.workspace?.getLeaf?.(false);
-        if (leaf?.openFile) {
-          await leaf.openFile(file, { active: true, state: { mode: "source", source: false } });
-        }
-        if (leaf) this.app.workspace?.setActiveLeaf?.(leaf, { focus: true });
-      }
-      return targetPath;
-    })();
-    try {
-      return await this._openingGuide;
-    } finally {
-      this._openingGuide = null;
-    }
-  }
-
-  async checkForUpdates({ manual = false } = {}) {
-    if (this._unloaded || hostManagesPluginUpdates(this.app)) return null;
-    if (!manual && !shouldAutoCheckUpdate(this.settings)) return null;
-    if (this._updateCheckPromise) return this._updateCheckPromise;
-
-    const run = (async () => {
-      const fetchJson = async (url) => {
-        if (typeof OB.requestUrl === "function") {
-          const res = await OB.requestUrl({
-            url,
-            headers: { Accept: "application/vnd.github+json", "User-Agent": "nautilus-spiral" },
-          });
-          return res.json ?? JSON.parse(res.text || "{}");
-        }
-        const res = await fetch(url, { headers: { Accept: "application/vnd.github+json" } });
-        if (!res.ok) throw new Error(`HTTP ${res.status}`);
-        return await res.json();
-      };
-
-      try {
-        const info = await checkLatestRelease({
-          currentVersion: this.manifest?.version || "0.0.0",
-          fetchJson,
-        });
-        if (this._unloaded) return null;
-        this._latestReleaseInfo = info;
-        this.settings.updateCheckLastAt = Date.now();
-        this.saveData(this.settings).catch(() => {});
-        if (shouldPromptUpdate(info.latestVersion, info.currentVersion, this.settings, { manual })) {
-          this.promptUpdate(info);
-        } else if (manual) {
-          new OB.Notice(t("plugin.already_latest_version_tpl", { v0: info.currentVersion || this.manifest?.version || "" }), 4000);
-        }
-        return info;
-      } catch (e) {
-        if (manual && !this._unloaded) {
-          new OB.Notice(t("plugin.update_check_failed_tpl", { v0: String(e?.message || e) }), 6000);
-        }
-        return null;
-      }
-    })();
-
-    this._updateCheckPromise = run;
-    try {
-      return await run;
-    } finally {
-      if (this._updateCheckPromise === run) this._updateCheckPromise = null;
-    }
-  }
-
-  promptUpdate(info) {
-    if (typeof document === "undefined") return;
-    const frag = document.createDocumentFragment();
-    const wrap = document.createElement("div");
-    wrap.className = "naut-update-notice";
-    const msg = document.createElement("div");
-    msg.textContent = t("plugin.new_version_available_tpl", {
-      v0: info.latestVersion,
-      v1: info.currentVersion,
-    });
-    wrap.appendChild(msg);
-    const bar = document.createElement("div");
-    bar.className = "naut-update-notice-actions";
-    let noticeEl = null;
-    const mkBtn = (label, primary, onClick) => {
-      const btn = document.createElement("button");
-      btn.type = "button";
-      btn.textContent = label;
-      if (primary) btn.className = "mod-cta";
-      btn.onclick = (e) => {
-        e.preventDefault();
-        e.stopPropagation();
-        onClick();
-        noticeEl?.hide?.();
-      };
-      bar.appendChild(btn);
-    };
-    mkBtn(t("plugin.go_update"), true, () => this.host.openExternalUrl(info.url));
-    if (!this.app?.isDesktopHost && typeof this.app?.setting?.open === "function" && typeof this.app?.setting?.openTabById === "function") {
-      mkBtn(t("plugin.community_plugins"), false, () => {
-        this.app.setting.open();
-        this.app.setting.openTabById("community-plugins");
-      });
-    }
-    mkBtn(t("plugin.skip_this_version"), false, () => {
-      this.settings.updateSkippedVersion = info.latestVersion;
-      this.saveData(this.settings).catch(() => {});
-    });
-    wrap.appendChild(bar);
-    frag.appendChild(wrap);
-    noticeEl = new OB.Notice(frag, 20000);
-  }
-
-  getDebugInfo() {
-    return buildSanitizedDebugInfo({
-      version: this.manifest?.version || "",
-      schemaVersion: SETTINGS_SCHEMA_VERSION,
-      platform: this.host.platform(),
-      locale: getLocale(),
-      obsidianVersion: OB.apiVersion || "",
-      hasAgentDeck: Boolean(this.agentDeck?.()),
-      capabilities: this.host.capabilities,
-      config: this.store.config,
-      stats: {
-        pastDayCacheSize: this.pastDayCache?.size || 0,
-        openViews: this.views?.().length || 0,
-        hasActivePomodoro: Boolean(this.settings?.pomodoro?.active),
-      },
-    });
-  }
-
-  async copyDebugInfo() {
-    const text = JSON.stringify(this.getDebugInfo(), null, 2);
-    const ok = await this.host.writeClipboard(text);
-    new OB.Notice(t(ok ? "settings.debug_info_copied" : "settings.debug_info_copy_failed"));
-    return ok;
-  }
+  async openWelcomeGuide(opts = {}) { return openWelcomeGuideNote(this, opts); }
+  async checkForUpdates(opts = {}) { return checkPluginUpdates(this, opts); }
+  promptUpdate(info) { return showUpdatePrompt(this, info); }
+  getDebugInfo() { return buildPluginDebugInfo(this); }
+  async copyDebugInfo() { return copyPluginDebugInfo(this); }
 
   // ---- File Observation & Editor Extensions ----
 
-  async onFileChange(f) {
-    if (!isVaultFile(f)) return;
-    if (!inJournalDir(f.path, this.settings.folder, this.settings.format)) {
-      if (this._mirrorSources?.has(f.path)) {
-        this.pastDayCache?.clear?.();
-        const tf = this.todayFile();
-        if (tf) {
-          const { content } = await this.readEffectiveJournal(tf, { live: true });
-          const prev = this.states.get(tf.path);
-          this.observe(tf, content, true);
-          this.enforce(tf, content, prev).catch((e) => console.error("[螺旋日程] 规则执行失败", e));
-        }
-        if (this.statusEl) this.refreshCapacity();
-        this.refresh();
-      }
-      return;
-    }
-    const { content } = await this.readEffectiveJournal(f, { live: false });
-    const prev = this.states.get(f.path);
-    this.observe(f, content, true);
-    this.enforce(f, content, prev).catch((e) => console.error("[螺旋日程] 规则执行失败", e));
-    if (this.statusEl && f.path === this.journalPath(this.today())) this.refreshCapacity();
-    if (this.views().some((v) => v.path() === f.path) || [...(this.spiralEmbeds || [])].some((embed) => embed.sourcePath === f.path)) {
-      this.refresh();
-    }
-  }
-
-  observe(file, content, record) {
-    const prev = this.states.get(file.path);
-    const nowM = OB.moment();
-    const now = normalize(nowM.hours() * 60 + nowM.minutes(), this.settings);
-    const dayKey = this.journalKey(file) || file.basename;
-    const isToday = dayKey === this.today().format(this.settings.format);
-    const activePomo = this.settings.pomodoro?.active;
-    const liveView = isToday && activePomo && activePomo.dayKey === dayKey && activePomo.task?.key && typeof this.journalView === "function"
-      ? this.journalView(file)
-      : null;
-    const liveItems = liveView?.editor ? parseJournal(liveView.editor.getValue(), this.settings) : null;
-    const res = reconcileObservedTiming({
-      content,
-      cfg: this.settings,
-      prev,
-      workLog: (this.settings.workLog ||= {}),
-      doneTimes: (this.settings.doneTimes ||= {}),
-      dayKey,
-      isToday,
-      record,
-      now,
-      nowMs: Date.now(),
-      auto: isToday ? this.autoKeys(dayKey) : new Set(),
-      activePomo,
-      liveItems,
-      pomoModalTask: this._pomoModalTask,
-    });
-    this.states.set(file.path, res.cur);
-    if (res.renamedPomo && this.settings.pomodoro?.active?.task) {
-      this.settings.pomodoro.active.task.key = res.renamedPomo[1];
-      this.settings.pomodoro.active.task.label = res.renamedPomo[1];
-    }
-    if (res.clearActivePomo && this.settings.pomodoro) {
-      this.settings.pomodoro.active = null;
-    }
-    if (res.clockKeys.length) this.queueClock(file, res.clockKeys, res.clockHints);
-    if (res.changed) this.saveSoon();
-  }
+  async onFileChange(f) { return handleJournalFileChange(this, f); }
+  observe(file, content, record) { return observeJournalTiming(this, file, content, record); }
 
   watchKeywords(file, content) {
     const cur = kwSnapshot(content), prev = this.kw.get(file.path);
@@ -1516,28 +878,7 @@ export default class NautilusSpiral extends OB.Plugin {
 
   // ---- Housekeeping & Lifecycle ----
 
-  pruneLogs() {
-    const cfg = this.settings;
-    for (const [store, days] of [
-      [cfg.doneTimes, 45],
-      [(cfg.workLog ||= {}), 45],
-      [(cfg.pomodoroHistory ||= {}), 45],
-      [(cfg.pomodoroInterrupted ||= {}), 45],
-      [(cfg.mainLog ||= {}), 90],
-    ]) {
-      const cutoff = OB.moment().subtract(days, "days");
-      for (const k of Object.keys(store)) {
-        const d = OB.moment(k, cfg.format, true);
-        if (!d.isValid() || d.isBefore(cutoff) || !Object.keys(store[k]).length) delete store[k];
-      }
-    }
-    const reasonCutoff = OB.moment().subtract(180, "days");
-    for (const rk of Object.keys((cfg.reviewReasons ||= {}))) {
-      const dayPart = rk.split("|")[0] || "";
-      const d = OB.moment(dayPart, [cfg.format, "YYYY-MM-DD", "YYYY_MM_DD"], true);
-      if (d.isValid() && d.isBefore(reasonCutoff, "day")) delete cfg.reviewReasons[rk];
-    }
-  }
+  pruneLogs() { return pruneStoredLogs(this); }
 
   async openLine(file, line, leaf) {
     const view = leaf?.view;

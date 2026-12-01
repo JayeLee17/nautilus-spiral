@@ -13,9 +13,10 @@
     "types": ["node"]
   },
   "include": [
-    "src/core/constants.js",
-    "src/protocol/contracts.js",
-    "src/protocol/plugin-api.js",
-    "src/host/capabilities.js"
+    "../src/core/constants.js",
+    "../src/protocol/contracts.js",
+    "../src/protocol/plugin-api.js",
+    "../src/protocol/agent-deck.js",
+    "../src/host/capabilities.js"
   ]
 }

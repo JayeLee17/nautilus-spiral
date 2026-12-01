@@ -4,7 +4,7 @@ import { fmtTok } from "../../core/ai-core.js";
 import { REVIEW_VIEW_TYPE } from "../../core/constants.js";
 import { getHooks } from "../../core/hooks.js";
 import { formatReviewAiPrompt, formatReviewMarkdown, resolveReviewReasonLabel, resolveReviewReasons } from "../../core/review.js";
-import { cleanLabel, dur, fmtDate, pad, signed } from "../../core/time.js";
+import { cleanLabel, dur, pad, signed } from "../../core/time.js";
 import { splitLines } from "../../core/tokens.js";
 import { isVaultFile } from "../../host/obsidian-guards.js";
 import { svgEl } from "../dom-helpers.js";
@@ -29,34 +29,13 @@ export class SpiralReviewView extends OB.ItemView {
   async onClose() { this.contentEl.empty(); }
 
   async _ensureTodayNote() {
+    if (typeof this.plugin.ensureTodayFile === "function") {
+      return this.plugin.ensureTodayFile({ manualTrigger: true, missingNoticeKey: "reviewView.today_s_daily_note_does" });
+    }
     const d = this.plugin.today();
     const path = this.plugin.journalPath(d);
-    let file = this.app.vault.getAbstractFileByPath(path);
-    if (!isVaultFile(file)) {
-      let policy = typeof this.plugin.getJournalPolicy === "function"
-        ? this.plugin.getJournalPolicy()
-        : { configured: true, mode: this.plugin.settings.autoCreateJournal === false ? "manual" : "auto" };
-      if (!policy.configured && typeof this.plugin.promptJournalPolicyIfNeeded === "function") {
-        const res = await this.plugin.promptJournalPolicyIfNeeded({
-          day: fmtDate(d, "YYYY-MM-DD"),
-          targetPath: path,
-          manualTrigger: true,
-        });
-        file = this.app.vault.getAbstractFileByPath(path);
-        policy = res?.policy || this.plugin.getJournalPolicy();
-      }
-      if (!isVaultFile(file)) {
-        if (policy.mode !== "auto" || !policy.configured) {
-          new OB.Notice(t("reviewView.today_s_daily_note_does"));
-          return null;
-        }
-        const dir = path.includes("/") ? path.slice(0, path.lastIndexOf("/")) : "";
-        if (dir && !this.app.vault.getAbstractFileByPath(dir)) await this.app.vault.createFolder(dir);
-        file = this.app.vault.getAbstractFileByPath(path);
-        if (!isVaultFile(file)) file = await this.app.vault.create(path, await this.plugin.journalInitialContent(d, path));
-      }
-    }
-    return file;
+    const file = this.app.vault.getAbstractFileByPath(path);
+    return isVaultFile(file) ? file : null;
   }
 
   async _writeToTodayJournal(data) {

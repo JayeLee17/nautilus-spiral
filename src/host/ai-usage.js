@@ -2,12 +2,10 @@ import { t } from "../i18n/index.js";
 import { AI_AGENTS, AI_FRESH_DAYS, AI_IDLE, AI_STORE_V, DSH_TOUCH } from "../core/constants.js";
 import { aiAgent, aiDay, aiIsPrompt, aiJoin, aiOn, aiPick, aiPrimary, aiProject, aiStep, todoOf } from "../core/ai-core.js";
 import { isAbsPath, normPath } from "../core/path-utils.js";
-import { pad, unionSegs } from "../core/time.js";
+import { fmtDate, unionSegs } from "../core/time.js";
 import { splitLines } from "../core/tokens.js";
 import { defaultHost } from "./desktop-adapter.js";
 import { dshUnzstd } from "./unzstd.js";
-
-const fmtKey = (d, cfg) => cfg.format.replace("YYYY", d.getFullYear()).replace("MM", pad(d.getMonth() + 1)).replace("DD", pad(d.getDate()));
 
 export function codexHome(host = defaultHost) {
   const home = host.homedir();
@@ -755,7 +753,7 @@ export class AiUsage {
   merge(store, touched, force = false) {
     const t0 = new Date();
     t0.setDate(t0.getDate() - AI_FRESH_DAYS);
-    const frozen = fmtKey(t0, this.cfg);
+    const frozen = fmtDate(t0, this.cfg.format);
     let changed = false;
     for (const key of touched) {
       if (store.days[key] && key < frozen && !force) continue;

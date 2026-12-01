@@ -8,13 +8,15 @@ export function hostManagesPluginUpdates(app) {
 }
 
 export function setHostTimeout(fn, ms) {
-  const host = typeof window !== "undefined" && typeof window.setTimeout === "function" ? window : globalThis;
-  return host.setTimeout(fn, ms);
+  return typeof window !== "undefined" && typeof window.setTimeout === "function"
+    ? window.setTimeout(fn, ms)
+    : setTimeout(fn, ms);
 }
 
 export function clearHostTimeout(id) {
-  const host = typeof window !== "undefined" && typeof window.clearTimeout === "function" ? window : globalThis;
-  return host.clearTimeout(id);
+  return typeof window !== "undefined" && typeof window.clearTimeout === "function"
+    ? window.clearTimeout(id)
+    : clearTimeout(id);
 }
 
 export function resolvePlatformName(

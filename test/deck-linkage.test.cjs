@@ -504,12 +504,14 @@ console.log('PASS styles.css 状态色板与 Agent Deck 完全一致');
   };
   pNoCreate.saveData = async () => {};
   const nextPol = await pNoCreate.updateJournalPolicy({ mode: 'manual', aiPlacement: 'top', updatedAt: 500 });
-  assert.equal(pNoCreate.settings.autoCreateJournal, false);
+  assert.equal('autoCreateJournal' in pNoCreate.settings, false, 'dual-write autoCreateJournal should be retired');
+  assert.equal(pNoCreate.settings.journalPolicy.mode, 'manual');
   assert.equal(nextPol.mode, 'manual');
   assert.equal(deckUpdates.length, 1);
   assert.equal(deckUpdates[0].meta.from, 'nautilus-spiral');
   await pNoCreate.applySharedJournalPolicy({ configured: true, mode: 'auto', updatedAt: 600 }, { from: 'agent-deck' });
-  assert.equal(pNoCreate.settings.autoCreateJournal, true);
+  assert.equal(pNoCreate.settings.journalPolicy.mode, 'auto');
+  assert.equal('autoCreateJournal' in pNoCreate.settings, false);
 
   console.log('PASS Agent Deck × 螺旋日程（ad-clock / 多 ⏱ / 🤖 上卷 / 直绑 DOING / 事件对比 / 共享日记引导与模板）验证通过');
 })().catch((err) => {

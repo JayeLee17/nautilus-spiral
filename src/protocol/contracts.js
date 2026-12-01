@@ -89,8 +89,80 @@ export const HOST_ADAPTER_METHODS = Object.freeze([
 ]);
 
 /**
+ * @typedef {Object} HostCapabilities
+ * @property {string} platform
+ * @property {boolean} desktop
+ * @property {boolean} macDesktop
+ * @property {boolean} windows
+ * @property {boolean} mobile
+ * @property {boolean} hasNode
+ * @property {boolean} hasFs
+ * @property {boolean} hasChildProcess
+ * @property {boolean} hasHttp
+ * @property {boolean} hasCrypto
+ * @property {boolean} hasZlib
+ * @property {boolean} hasElectronShell
+ * @property {boolean} macCalendar
+ * @property {boolean} gameTracking
+ * @property {boolean} terminalLaunch
+ * @property {boolean} dshPortDiscovery
+ * @property {boolean} widgets
+ * @property {boolean} localAiScan
+ * @property {boolean} localAudioFile
+ * @property {boolean} googleOAuthLoopback
+ * @property {boolean} homedir
+ */
+
+/**
+ * @typedef {Object} HostAdapterValidationResult
+ * @property {boolean} ok
+ * @property {string[]} missingMethods
+ * @property {string[]} missingCapabilities
+ */
+
+/** @typedef {{ start: number, end: number }} WidgetBounds */
+/** @typedef {{ label: string, state: string, goal: string, link: string }} WidgetMainTask */
+/** @typedef {{ label: string, main: boolean, start: number | null, link: string }} WidgetDoingItem */
+/** @typedef {{ label: string, note: string, ref: string, link: string }} WidgetTodoRow */
+
+/**
+ * @typedef {Object} WidgetClientSnapshot
+ * @property {number} schemaVersion
+ * @property {string} vault
+ * @property {string} today
+ * @property {number} dayCutoff
+ * @property {WidgetBounds} bounds
+ * @property {string | null} [journal]
+ * @property {{ done: number, total: number, link: string, tasks: WidgetMainTask[], next: WidgetMainTask | null, history: Array<{ date: string, done: number, total: number }> } | null} [main]
+ * @property {WidgetDoingItem[] | null} [doing]
+ * @property {{ total: number, rows: WidgetTodoRow[] }} todo
+ * @property {string} planPath
+ * @property {{ title: string, link: string, rows: Array<Record<string, any>> } | null} [plan]
+ * @property {number} [generatedAt]
+ * @property {Record<string, any> | null} [capacity]
+ */
+
+/**
+ * @typedef {Object} WidgetSnapshotValidationResult
+ * @property {boolean} ok
+ * @property {string[]} missing
+ */
+
+/**
+ * @typedef {Object} WidgetInboxCommand
+ * @property {"main" | "doing" | "todo" | "plan"} kind
+ * @property {string} text
+ * @property {boolean} done
+ * @property {string} day
+ * @property {string} ref
+ * @property {string} vault
+ */
+
+/**
  * Validate that a custom HostAdapter implementation satisfies all required methods
  * and exposes every capability flag expected by Nautilus Spiral runtime modules.
+ * @param {any} host
+ * @returns {HostAdapterValidationResult}
  */
 export function validateHostAdapter(host) {
   const missingMethods = HOST_ADAPTER_METHODS.filter((m) => typeof host?.[m] !== "function");
@@ -118,12 +190,22 @@ export const TODAY_API_CONTRACT = Object.freeze({
 
 /**
  * Compute canonical logical "today" Date adjusted by `dayCutoff` hours (without Obsidian moment).
+ * @param {number} [nowMs]
+ * @param {number} [dayCutoffHours]
+ * @returns {Date}
  */
 export function computeLogicalTodayDate(nowMs = Date.now(), dayCutoffHours = 0) {
   const cut = Number(dayCutoffHours) || 0;
   return new Date(nowMs - cut * 3600e3);
 }
 
+/**
+ * Format logical "today" adjusted by `dayCutoff` hours.
+ * @param {number} [nowMs]
+ * @param {number} [dayCutoffHours]
+ * @param {string} [format]
+ * @returns {string}
+ */
 export function formatLogicalToday(nowMs = Date.now(), dayCutoffHours = 0, format = "YYYY-MM-DD") {
   return fmtDate(computeLogicalTodayDate(nowMs, dayCutoffHours), format);
 }
@@ -148,6 +230,11 @@ export const JOURNAL_MARKERS = Object.freeze({
   ganttDateRe: GANTT_DATE_RE,
 });
 
+/**
+ * Extract all `<!-- ad-clock:... -->` session/clock identifiers on a line.
+ * @param {string} line
+ * @returns {string[]}
+ */
 export function extractAdClockIds(line) {
   const out = [];
   const re = new RegExp(JOURNAL_MARKERS.adClockCommentRe.source, "ig");
@@ -155,6 +242,11 @@ export function extractAdClockIds(line) {
   return out;
 }
 
+/**
+ * Extract trailing `^blockId` suffix from a Markdown line, or `""` when absent.
+ * @param {string} line
+ * @returns {string}
+ */
 export function extractBlockId(line) {
   const m = JOURNAL_MARKERS.blockIdSuffixRe.exec(String(line || "").trimEnd());
   return m ? m[1] : "";
@@ -174,18 +266,28 @@ export const WIDGETS_JSON_SCHEMA = Object.freeze({
   reloadScheme: "nautilus-widgets://reload",
 });
 
+/**
+ * Validate required fields of a `widgets.json` / `clientBridge.snapshot()` payload.
+ * @param {any} snap
+ * @returns {WidgetSnapshotValidationResult}
+ */
 export function validateWidgetSnapshot(snap) {
   if (!snap || typeof snap !== "object") return { ok: false, missing: [...WIDGETS_JSON_SCHEMA.requiredFields] };
   const missing = WIDGETS_JSON_SCHEMA.requiredFields.filter((k) => snap[k] === undefined);
   return { ok: missing.length === 0, missing };
 }
 
+/**
+ * Normalize an incoming widget inbox command payload, or return `null` if invalid.
+ * @param {any} raw
+ * @returns {WidgetInboxCommand | null}
+ */
 export function normalizeWidgetInboxCommand(raw) {
   if (!raw || typeof raw !== "object") return null;
   const kind = String(raw.kind || "").trim();
   if (!WIDGETS_JSON_SCHEMA.inboxKinds.includes(kind)) return null;
   return {
-    kind,
+    kind: /** @type {WidgetInboxCommand["kind"]} */ (kind),
     text: String(raw.text || ""),
     done: Boolean(raw.done),
     day: String(raw.day || ""),

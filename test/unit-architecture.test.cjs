@@ -155,6 +155,14 @@ const { ROOT_DIR, loadBuiltBundle } = require("./helpers.cjs");
   assert.equal(roundTrip.meta.migratedFromSchema, 2);
   assert.equal(roundTrip.config.dayCutoff, 3);
   assert.deepEqual(roundTrip.state.workLog, legacyV1.workLog);
+
+  const legacyAutoStore = new settingsMod.SettingsStore(defaults);
+  const autoMig = legacyAutoStore.load({ autoCreateJournal: false }, defaults);
+  assert.equal(autoMig.meta.needsSave, true);
+  assert.equal(legacyAutoStore.config.journalPolicy.mode, "manual", "legacy autoCreateJournal: false migrates to journalPolicy.mode=manual");
+  assert.equal("autoCreateJournal" in legacyAutoStore.settings, false, "autoCreateJournal stripped from live settings");
+  const autoDisk = settingsMod.serializeSettingsPayload(legacyAutoStore.settings, defaults);
+  assert.equal("autoCreateJournal" in autoDisk.config, false, "autoCreateJournal stripped from serialized config");
   console.log("PASS SettingsStore v1->v2 lossless migration, config/state separation & disk compat verified");
 
   // 5. Protocol contracts & ReadOnlySnapshotAgentDeckAdapter (standalone non-Obsidian client)
@@ -457,6 +465,81 @@ const { ROOT_DIR, loadBuiltBundle } = require("./helpers.cjs");
     assert.equal(caseF.writes.json.length, 1);
     assert.equal(caseF.writes.journal, 1);
     console.log("PASS active widget gating (installed + mounted/used, kinds-scoped ^nw-* IDs, inbox wakeup) verified");
+  }
+
+  // 7. Widget block ID transaction guard: normal typing redirects around hidden tail, undo/redo/delete pass untouched
+  {
+    const esbuild = require("esbuild");
+    const os = require("node:os");
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "ns-widget-dom-"));
+    try {
+      const built = await esbuild.build({
+        entryPoints: [path.join(ROOT_DIR, "src/editor/widget-id-dom.js")],
+        bundle: true,
+        write: false,
+        platform: "node",
+        format: "cjs",
+        plugins: [
+          {
+            name: "stub-obsidian",
+            setup(b) {
+              b.onResolve({ filter: /^obsidian$/ }, () => ({ path: "obsidian", namespace: "stub" }));
+              b.onLoad({ filter: /.*/, namespace: "stub" }, () => ({ contents: "module.exports = { Plugin: class {}, TFile: class {}, MarkdownView: class {}, Platform: {} };" }));
+            },
+          },
+        ],
+      });
+      const modPath = path.join(tmpDir, "widget-id-dom.cjs");
+      fs.writeFileSync(modPath, built.outputFiles[0].text, "utf8");
+      const { createWidgetIdHideExtension } = require(modPath);
+      let capturedFilter = null;
+      const cmViewStub = {
+        Decoration: { replace: (spec) => ({ range: (from, to) => ({ from, to, spec }) }), set: (ranges) => ranges },
+        EditorView: { decorations: { from: () => ({}) }, atomicRanges: { of: () => ({}) } },
+      };
+      const cmStateStub = {
+        StateField: { define: (cfg) => cfg },
+        EditorState: { transactionFilter: { of: (fn) => { capturedFilter = fn; return fn; } } },
+      };
+      const fakePlugin = {
+        host: {
+          safeNode: (id) => (id === "@codemirror/view" ? cmViewStub : id === "@codemirror/state" ? cmStateStub : null),
+        },
+      };
+      const exts = createWidgetIdHideExtension(fakePlugin);
+      assert.equal(exts.length, 2);
+      assert.equal(typeof capturedFilter, "function");
+
+      const docStr = "- [ ] Demo ^nw-abc123";
+      const idStart = docStr.indexOf(" ^nw-");
+      const makeTr = (insert, userEvent = null) => ({
+        docChanged: true,
+        startState: {
+          doc: {
+            length: docStr.length,
+            lineAt: () => ({ from: 0, to: docStr.length, text: docStr }),
+          },
+          selection: { main: { empty: true, head: idStart + 3 } },
+        },
+        changes: {
+          iterChanges: (cb) => cb(idStart + 3, idStart + 3, 0, 0, { toString: () => insert }),
+        },
+        isUserEvent: (ev) => userEvent === ev,
+      });
+
+      const typedTr = makeTr("x", "input.type");
+      const redirected = capturedFilter(typedTr);
+      assert.ok(Array.isArray(redirected), "typing inside hidden ^nw- tail should redirect before tail");
+      assert.equal(redirected[0].changes.from, idStart);
+
+      for (const ev of ["undo", "redo", "delete"]) {
+        const passthroughTr = makeTr("x", ev);
+        assert.equal(capturedFilter(passthroughTr), passthroughTr, `${ev} transaction should bypass tail redirect`);
+      }
+      console.log("PASS widget-id transaction filter undo/redo/delete bypass verified");
+    } finally {
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
   }
 })().catch((err) => {
   console.error(err);

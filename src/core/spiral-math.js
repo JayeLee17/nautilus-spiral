@@ -2,6 +2,12 @@ import { getHooks } from "./hooks.js";
 import { isCountedDoneTask } from "./journal.js";
 import { clockRange, dur } from "./time.js";
 
+export function truncText(s, maxLen = 20) {
+  const str = String(s || "");
+  const chars = [...str];
+  return chars.length > maxLen ? chars.slice(0, Math.max(1, maxLen - 1)).join("") + "…" : str;
+}
+
 export function displayWidth(s) {
   let w = 0;
   for (const ch of String(s || "")) w += (ch.codePointAt(0) || 0) > 255 ? 2 : 1;

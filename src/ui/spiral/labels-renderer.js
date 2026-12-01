@@ -1,12 +1,7 @@
-import { fallbackSpiralMeasure } from "../../core/spiral-math.js";
+import { fallbackSpiralMeasure, truncText } from "../../core/spiral-math.js";
 import { clockRange, dur } from "../../core/time.js";
 import { svgEl } from "../dom-helpers.js";
 import { bindInteractiveItemEvents } from "./menus.js";
-
-const trunc = (s, n) => {
-  const str = String(s || "");
-  return str.length > n ? str.slice(0, n - 1) + "…" : str;
-};
 
 /**
  * Create a DOM-backed SVG text width measurer for outer spiral labels.
@@ -140,7 +135,7 @@ export function renderSpiralLabels({
       itemSpan?.hoverText || lb.text,
       itemSpan?.hoverSub || "",
     );
-    const lblHeader = `${trunc(itemSpan?.hoverText || lb.text, 24)}${itemSpan ? ` · ${clockRange(itemSpan.start, itemSpan.end)}` : ""}${itemSpan?.parentHint || ""}`;
+    const lblHeader = `${truncText(itemSpan?.hoverText || lb.text, 24)}${itemSpan ? ` · ${clockRange(itemSpan.start, itemSpan.end)}` : ""}${itemSpan?.parentHint || ""}`;
     bindInteractiveItemEvents({
       target: g,
       item: lb.item,

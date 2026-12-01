@@ -84,9 +84,9 @@ export const TODOS_KW_RE = new RegExp(`^(?:${KW_ALT}|TODOFORAI|TODO4AI|TODO2AI|T
 
 export const PRIO_TAG_RE = /\[#([ABC])\](?!\s*[[(])/i;
 export const PRIO_TAG_G_RE = /\[#([ABC])\](?!\s*[[(])/gi;
-// eslint-disable-next-line no-control-regex
+// eslint-disable-next-line no-control-regex -- ASCII range [\x00-\x7f] distinguishes ASCII from non-ASCII/CJK boundaries
 export const ATTACHED_PRIO_RE = /^([abcABC])(?=$|[\s:：]|[^\x00-\x7f])/;
-// eslint-disable-next-line no-control-regex
+// eslint-disable-next-line no-control-regex -- ASCII range [\x00-\x7f] distinguishes ASCII from non-ASCII/CJK boundaries
 export const FUZZY_PRIO_RE = /^(?:([aA])(?=$|[:：]|[^\x00-\x7f]|[ \t]+(?![ \tA-Za-z]))|([bBcC])(?=$|[\s:：]|[^\x00-\x7f]))/;
 export const PRIO_LEAD_PART_RE = /^(?:\d{1,2}[:：]\d{2}(?:\s*[-–~～到至]\s*\d{1,2}[:：]\d{2})?|🤖)[ \t]+/;
 

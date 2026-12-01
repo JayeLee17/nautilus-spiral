@@ -323,7 +323,7 @@ export function stripLinkUrls(s) {
     .replace(/!?\[\[([^\]#]+)(?:#[^\]]+)?\]\]/g, "$1")
     .replace(/!?\[([^\]]*)\]\([^)]*\)/g, "$1")
     .replace(/https?:\/\/\S+/gi, " ")
-    // eslint-disable-next-line no-control-regex
+    // eslint-disable-next-line no-control-regex -- NUL sentinel masks inline code spans while stripping URLs
     .replace(/\u0000(\d+)\u0000/g, (_, n) => spans[Number(n)] ?? "");
 }
 

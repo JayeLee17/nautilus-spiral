@@ -31,6 +31,9 @@ jobs:
       - name: Run ESLint & architecture lint
         run: npm run lint
 
+      - name: Run JSDoc typecheck on protocol and core contracts
+        run: npm run typecheck
+
       - name: Verify release versions & built artifacts freshness
         run: npm run check:release
 

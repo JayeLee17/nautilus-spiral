@@ -81,6 +81,7 @@ export function migrateSettingsPayload(raw, defaults = createDefaults()) {
     mergedFlat.trackNonSteamGames = hasNonSteamPollingConfig(mergedFlat.gameProcs, mergedFlat.gameFrontApps);
   }
 
+  const legacyAutoCreate = mergedFlat.autoCreateJournal !== false;
   const removedKeys = REMOVED_SETTINGS.filter((key) => key in mergedFlat);
   for (const key of removedKeys) delete mergedFlat[key];
 
@@ -97,8 +98,11 @@ export function migrateSettingsPayload(raw, defaults = createDefaults()) {
   mergedFlat.aiAgents = Object.assign({}, defaults.aiAgents, mergedFlat.aiAgents);
   if (!mergedFlat.colors || typeof mergedFlat.colors !== "object") mergedFlat.colors = {};
 
-  const jp = normalizeSpiralJournalPolicy(mergedFlat.journalPolicy, {
-    legacyAutoCreate: mergedFlat.autoCreateJournal !== false,
+  const rawJournalPolicy = rawConfig?.journalPolicy && typeof rawConfig.journalPolicy === "object"
+    ? rawConfig.journalPolicy
+    : (src?.journalPolicy && typeof src.journalPolicy === "object" ? src.journalPolicy : null);
+  const jp = normalizeSpiralJournalPolicy(rawJournalPolicy, {
+    legacyAutoCreate,
   });
   mergedFlat.journalPolicy = isSameJournalPolicy(jp, mergedFlat.journalPolicy) ? jp : { ...jp };
 

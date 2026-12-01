@@ -107,10 +107,34 @@ export function describePlaybackMoment(simNow, { items = [], plan = null, orphan
 }
 
 /**
+ * @typedef {Object} SpiralSceneOptions
+ * @property {string} [dayKey]
+ * @property {string} [dateShortLabel]
+ * @property {string} [weekdayLabel]
+ * @property {import("./journal.js").JournalItem[]} [items]
+ * @property {Array<Record<string, any>>} [orphans]
+ * @property {Record<string, any>} [plan]
+ * @property {Record<string, any>} [cfg]
+ * @property {{ start?: number, end?: number }} [bounds]
+ * @property {number} [now]
+ * @property {number} [nowMs]
+ * @property {number} [dayRel]
+ * @property {boolean} [playing]
+ * @property {Record<string, any> | null} [aiDay]
+ * @property {Record<string, any> | null} [agentCatalog]
+ * @property {Array<[number, number, string]>} [gameDay]
+ * @property {(sid: string) => (string | null)} [deckStateOf]
+ * @property {(label: string) => Array<Record<string, any>>} [aiOf]
+ * @property {number} [containerW]
+ * @property {boolean} [debugSpiralLabels]
+ * @property {((fontScale: number) => ((txt: string, kind: string) => number)) | null} [measureLabels]
+ */
+
+/**
  * Pure declarative scene builder (ViewModel) for the spiral dial, inner agent/game tracks,
  * outer label layout, Pomodoro outer rail, capacity summary, handles, and center badge.
  * Zero DOM / Obsidian / Node dependencies — reusable across desktop, mobile, and standalone clients.
- * @param {any} [opts]
+ * @param {SpiralSceneOptions} [opts]
  */
 export function buildSpiralScene({
   dayKey,

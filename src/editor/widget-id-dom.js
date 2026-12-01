@@ -54,6 +54,9 @@ export function createWidgetIdHideExtension(plugin = null) {
     };
 
     if (tr.docChanged) {
+      if (typeof tr.isUserEvent === "function" && (tr.isUserEvent("undo") || tr.isUserEvent("redo") || tr.isUserEvent("delete"))) {
+        return tr;
+      }
       let count = 0;
       let single = null;
       tr.changes.iterChanges((fromA, toA, _fromB, _toB, inserted) => {

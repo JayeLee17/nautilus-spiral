@@ -4,7 +4,7 @@ import { aiFor, aiPick, projectAiDay } from "../core/ai-core.js";
 import { parseJournal } from "../core/journal.js";
 import { buildPeriodReview, extractCats, summarizeEstimateRows } from "../core/review.js";
 import { applyWork, capacity, dayReview, isAutoTask, resolveTaskActualMinutes, resolveTaskWorkSegments, schedule, useClockTotal } from "../core/schedule.js";
-import { dur, normalize, unionMin, workKey } from "../core/time.js";
+import { dur, normalize, pad, unionMin, workKey } from "../core/time.js";
 import { splitLines } from "../core/tokens.js";
 import { isVaultFile } from "../host/obsidian-guards.js";
 import { AiSessionsModal } from "../ui/modals/ai-sessions-modal.js";
@@ -182,7 +182,7 @@ export async function computePeriodReviewDashboard(plugin, mode = "week", offset
     const w = today.clone().add(offset, "weeks");
     start = w.clone().startOf("isoWeek");
     end = w.clone().endOf("isoWeek");
-    label = `${start.format("M/D")}–${end.format("M/D")} (${w.isoWeekYear()}-W${String(w.isoWeek()).padStart(2, "0")})`;
+    label = `${start.format("M/D")}–${end.format("M/D")} (${w.isoWeekYear()}-W${pad(w.isoWeek())})`;
   }
   if (end.isAfter(today, "day")) end = today.clone();
 
@@ -225,7 +225,7 @@ export async function computePeriodReviewDashboard(plugin, mode = "week", offset
     const f = plugin.app.vault.getAbstractFileByPath(plugin.journalPath(d));
     if (!isVaultFile(f)) continue;
     const key = d.format(cfg.format);
-    const wkLabel = `${d.isoWeekYear()}-W${String(d.isoWeek()).padStart(2, "0")}`;
+    const wkLabel = `${d.isoWeekYear()}-W${pad(d.isoWeek())}`;
     const cached = plugin._revFileCache?.get(f.path);
     if (cached && cached.mtime === f.stat.mtime) {
       for (const r of cached.rows) weeklyRows.push({ ...r, weekLabel: wkLabel });

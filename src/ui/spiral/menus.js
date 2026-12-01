@@ -5,15 +5,11 @@ import { canonKw, cycleUpNextStatus, kwLineChange, parseJournal, stepProgressLin
 import { pomoMinutes } from "../../core/pomodoro.js";
 import { taskPriority, toPriority } from "../../core/priority.js";
 import { isAutoTask } from "../../core/schedule.js";
+import { truncText } from "../../core/spiral-math.js";
 import { allSchedulePresets, clock, clockDay, dur, formatScheduleDesc, matchSchedulePreset, workKey } from "../../core/time.js";
 import { isVaultFile } from "../../host/obsidian-guards.js";
 import { BoundsModal } from "../modals/bounds-modal.js";
 import { SchedulePresetModal } from "../modals/schedule-preset-modal.js";
-
-const trunc = (s, n) => {
-  const str = String(s || "");
-  return str.length > n ? str.slice(0, n - 1) + "…" : str;
-};
 
 export function handleItemActivateClick(e, { item, view, plugin, file, dayKey, autoKeys, pStep, playing = false }) {
   if (!playing && e.shiftKey && item.kind === "task" && item.state === "open" && !item.container && !isAutoTask(item, autoKeys) && item.line != null) {
@@ -216,7 +212,7 @@ export function openUpNextMenu(view, e, file, dayKey, item, curPrio = "", opts =
   const plugin = view.plugin;
   const menu = new OB.Menu();
   const headerText = opts?.header || (item.inheritedFrom != null && item.inheritedLabel
-    ? t("spiral.controlled_by_tpl", { v0: trunc(item.inheritedLabel, 20) })
+    ? t("spiral.controlled_by_tpl", { v0: truncText(item.inheritedLabel, 20) })
     : "");
   if (headerText) {
     menu.addItem((mi) => {

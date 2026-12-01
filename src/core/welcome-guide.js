@@ -1,5 +1,5 @@
 import { isZh } from "../i18n/index.js";
-import { fmtDate } from "./time.js";
+import { fmtDate, pad } from "./time.js";
 import { splitLines } from "./tokens.js";
 import { SPIRAL_AI_ANCHOR_COMMENT } from "./constants.js";
 
@@ -87,8 +87,7 @@ export function expandSpiralTemplateVars(raw, app, d, path = "", keepAiAnchor = 
   const cleanPath = String(path || "");
   const title = cleanPath.slice(cleanPath.lastIndexOf("/") + 1).replace(/\.md$/i, "");
   const now = new Date();
-  const p2 = (n) => String(n).padStart(2, "0");
-  const tMap = { HH: p2(now.getHours()), H: now.getHours(), mm: p2(now.getMinutes()), m: now.getMinutes(), ss: p2(now.getSeconds()), s: now.getSeconds() };
+  const tMap = { HH: pad(now.getHours()), H: now.getHours(), mm: pad(now.getMinutes()), m: now.getMinutes(), ss: pad(now.getSeconds()), s: now.getSeconds() };
   const expanded = String(raw).replace(/\{\{\s*(date|time|title)\s*(?::([^{}]*))?\s*\}\}/g, (_, name, fmt) => {
     if (name === "title") return title;
     const format = String(fmt || "").trim() || (name === "date" ? dateFmt : timeFmt);

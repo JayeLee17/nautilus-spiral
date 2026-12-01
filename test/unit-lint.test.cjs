@@ -221,6 +221,16 @@ async function lintText(eslint, code, relPath) {
   assert.ok(assetErrs.some((e) => e.includes("Asset bloat guard: assets/too-big.png")));
   assert.ok(assetErrs.some((e) => e.includes("Broken asset link: docs reference assets/missing.png")));
 
+  // Undescribed eslint-disable directive guard
+  const dirErrs = arch.checkDirectiveComments({
+    "core/bad.js": "// eslint-disable-next-line no-control-regex\nconst a = 1;\n/* eslint-disable */\nconst b = 2;",
+    "core/good.js": "// eslint-disable-next-line no-control-regex -- NUL sentinel\nconst a = 1;\n/* eslint-disable -- Vendored parser */\nconst b = 2;",
+    "core/string-safe.js": 'const s = "// eslint-disable-next-line foo";',
+  });
+  assert.equal(dirErrs.length, 2, `expected 2 directive errors, got: ${dirErrs.join("; ")}`);
+  assert.ok(dirErrs.some((e) => e.includes("src/core/bad.js:1")));
+  assert.ok(dirErrs.some((e) => e.includes("src/core/bad.js:3")));
+
   // Real repo pass
   const realRes = await arch.runArchLint(ROOT_DIR);
   assert.equal(realRes.ok, true, `real arch lint must pass: ${realRes.errors.join("; ")}`);

@@ -317,7 +317,7 @@ export function getEffectiveJournalPolicy(plugin) {
     || (peer.updatedAt > own.updatedAt && (peer.configured || !own.configured));
   if (peerWins && !isSameJournalPolicy(own, peer)) {
     plugin.settings.journalPolicy = { ...peer };
-    plugin.settings.autoCreateJournal = peer.mode === "auto";
+    delete plugin.settings.autoCreateJournal;
     if (plugin.saveSoon) plugin.saveSoon();
     else plugin.saveData?.(plugin.settings)?.catch?.(() => {});
     return peer;
@@ -332,7 +332,7 @@ export async function applySharedSpiralJournalPolicy(plugin, policy, { from = ""
   if (own.configured && incoming.updatedAt > 0 && own.updatedAt > incoming.updatedAt) return;
   if (isSameJournalPolicy(own, incoming)) return;
   plugin.settings.journalPolicy = { ...incoming };
-  plugin.settings.autoCreateJournal = incoming.mode === "auto";
+  delete plugin.settings.autoCreateJournal;
   await plugin.saveData?.(plugin.settings);
   if (plugin.app.setting?.activeTab === plugin.settingTab && plugin.settingTab?.containerEl?.isConnected) {
     plugin.settingTab.display();
@@ -349,7 +349,7 @@ export async function updateSpiralJournalPolicy(plugin, patch = {}) {
     updatedAt: Number(patch.updatedAt) || Date.now(),
   });
   plugin.settings.journalPolicy = { ...next };
-  plugin.settings.autoCreateJournal = next.mode === "auto";
+  delete plugin.settings.autoCreateJournal;
   await plugin.saveData?.(plugin.settings);
   const deck = typeof plugin.agentDeck === "function" ? plugin.agentDeck() : null;
   try { await deck?.applySharedJournalPolicy?.(next, { from: "nautilus-spiral" }); } catch { /* ignore */ }
@@ -403,56 +403,67 @@ export async function buildJournalInitialContent(plugin, d, path = "") {
   return getJournalSeed(plugin, d);
 }
 
-export async function ensureTodayJournal(plugin) {
-  if (plugin._ensuringToday || !plugin.views().length) return;
+/**
+ * Shared today-note lookup, policy prompt, folder creation, and idempotent creation flow
+ * used by startup (`ensureToday`), manual command/button (`openToday`), and Review View exports.
+ */
+export async function ensureOrCreateTodayJournal(plugin, {
+  manualTrigger = false,
+  missingNoticeKey = "",
+  requireView = false,
+  guardReentry = false,
+} = {}) {
+  if (requireView && !plugin.views().length) return null;
+  if (guardReentry && plugin._ensuringToday) return null;
   const d = plugin.today();
   const path = plugin.journalPath(d);
-  if (plugin.app.vault.getAbstractFileByPath(path)) return;
-  plugin._ensuringToday = true;
+  let file = plugin.app.vault.getAbstractFileByPath(path);
+  if (isVaultFile(file)) return file;
+  if (guardReentry) plugin._ensuringToday = true;
   try {
     let policy = getEffectiveJournalPolicy(plugin);
     if (!policy.configured) {
       const res = await promptSpiralJournalPolicyIfNeeded(plugin, {
         day: fmtDate(d, "YYYY-MM-DD"),
         targetPath: path,
-        manualTrigger: false,
-      });
-      policy = res?.policy || getEffectiveJournalPolicy(plugin);
-    }
-    if (!policy.configured || policy.mode !== "auto") return;
-    if (plugin.app.vault.getAbstractFileByPath(path)) return;
-    const dir = path.includes("/") ? path.slice(0, path.lastIndexOf("/")) : "";
-    if (dir && !plugin.app.vault.getAbstractFileByPath(dir)) await plugin.app.vault.createFolder(dir);
-    await plugin.app.vault.create(path, await buildJournalInitialContent(plugin, d, path));
-  } catch (e) { console.error("[螺旋日程] 新建今天的日记失败", e); } finally { plugin._ensuringToday = false; }
-}
-
-export async function openTodayJournal(plugin, reuse = false) {
-  const d = plugin.today();
-  const path = plugin.journalPath(d);
-  let file = plugin.app.vault.getAbstractFileByPath(path);
-  if (!isVaultFile(file)) {
-    let policy = getEffectiveJournalPolicy(plugin);
-    if (!policy.configured) {
-      const res = await promptSpiralJournalPolicyIfNeeded(plugin, {
-        day: fmtDate(d, "YYYY-MM-DD"),
-        targetPath: path,
-        manualTrigger: !reuse,
+        manualTrigger,
       });
       file = plugin.app.vault.getAbstractFileByPath(path);
       policy = res?.policy || getEffectiveJournalPolicy(plugin);
     }
     if (!isVaultFile(file)) {
       if (!policy.configured || policy.mode !== "auto") {
-        if (!reuse) new OB.Notice(t("plugin.today_s_daily_note_does"));
-        return;
+        if (missingNoticeKey) new OB.Notice(t(missingNoticeKey));
+        return null;
       }
       const dir = path.includes("/") ? path.slice(0, path.lastIndexOf("/")) : "";
       if (dir && !plugin.app.vault.getAbstractFileByPath(dir)) await plugin.app.vault.createFolder(dir);
       file = plugin.app.vault.getAbstractFileByPath(path);
       if (!isVaultFile(file)) file = await plugin.app.vault.create(path, await buildJournalInitialContent(plugin, d, path));
     }
+    return isVaultFile(file) ? file : null;
+  } finally {
+    if (guardReentry) plugin._ensuringToday = false;
   }
+}
+
+export async function ensureTodayJournal(plugin) {
+  try {
+    await ensureOrCreateTodayJournal(plugin, {
+      manualTrigger: false,
+      requireView: true,
+      guardReentry: true,
+    });
+  } catch (e) { console.error("[螺旋日程] 新建今天的日记失败", e); }
+}
+
+export async function openTodayJournal(plugin, reuse = false) {
+  const file = await ensureOrCreateTodayJournal(plugin, {
+    manualTrigger: !reuse,
+    missingNoticeKey: reuse ? "" : "plugin.today_s_daily_note_does",
+  });
+  if (!isVaultFile(file)) return;
+  const path = file.path;
   let open = null;
   if (reuse) plugin.app.workspace.iterateRootLeaves((l) => { if (!open && l.view?.file?.path === path) open = l; });
   const cur = plugin.app.workspace.getMostRecentLeaf(plugin.app.workspace.rootSplit);

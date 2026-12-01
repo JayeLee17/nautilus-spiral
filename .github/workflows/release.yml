@@ -11,6 +11,8 @@ on:
 
 permissions:
   contents: write
+  id-token: write
+  attestations: write
 
 concurrency:
   group: release
@@ -61,6 +63,15 @@ jobs:
             echo "Install: download \`main.js\`, \`manifest.json\` and \`styles.css\` into \`<vault>/.obsidian/plugins/nautilus-spiral/\`, or use BRAT."
           } > notes.md
           cat notes.md
+
+      - name: Attest build provenance
+        if: steps.ver.outputs.skip == 'false'
+        uses: actions/attest-build-provenance@v2
+        with:
+          subject-path: |
+            main.js
+            manifest.json
+            styles.css
 
       - name: Publish
         if: steps.ver.outputs.skip == 'false'

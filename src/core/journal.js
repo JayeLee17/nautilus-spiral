@@ -22,6 +22,7 @@ import {
   SHORT_KW_RE,
   STAMP_RE,
   inJournalDir,
+  indW,
   isGoal,
   isMarkText,
   isSubMark,
@@ -46,10 +47,12 @@ import {
   addDaysYmd,
   cleanLabel,
   currentClockHHMM,
+  FMT_TOKEN_RE,
   fmtDate,
   journalDayCutoff,
   matchSchedulePreset,
   normalize,
+  pad,
   parseDuration,
   parseEnglishRange,
   parseEnglishSingle,
@@ -94,12 +97,11 @@ export function parseLink(line) {
 }
 
 export function childMark(lines, n, pick) {
-  const width = (l) => /^\s*/.exec(l)[0].replace(/\t/g, "    ").length;
-  const base = width(lines[n]);
+  const base = indW(lines[n]);
   let child = -1;
   for (let i = n + 1; i < lines.length && i <= n + 40; i++) {
     if (!lines[i].trim()) continue;
-    const w = width(lines[i]);
+    const w = indW(lines[i]);
     if (w <= base) break;
     if (child < 0) child = w;
     if (w !== child) continue;
@@ -114,9 +116,8 @@ export function linkUnder(lines, n) {
 }
 
 export function markOwner(lines, i) {
-  const width = (l) => /^\s*/.exec(l)[0].replace(/\t/g, "    ").length;
-  const ind = width(lines[i]);
-  for (let j = i - 1; j >= 0; j--) if (lines[j].trim() && LIST_RE.test(lines[j]) && width(lines[j]) < ind) return j;
+  const ind = indW(lines[i]);
+  for (let j = i - 1; j >= 0; j--) if (lines[j].trim() && LIST_RE.test(lines[j]) && indW(lines[j]) < ind) return j;
   return -1;
 }
 
@@ -233,7 +234,6 @@ export function stepAnc(anc, indent, selfOverride) {
 }
 
 const GUESS_FORMATS = ["YYYY-MM-DD", "YYYY_MM_DD", "YYYYMMDD", "YYYY.MM.DD", "YYYY年MM月DD日", "YYYY年M月D日", "YYYY/MM/YYYY-MM-DD", "YYYY/YYYY-MM-DD", "YYYY-MM/YYYY-MM-DD", "YYYY/MM/DD"];
-const FMT_TOKEN_RE = /\[[^\]]*\]|YYYY|YY|MM|M|DD|D/g;
 
 export function formatRegex(fmt) {
   const esc = (x) => x.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -313,6 +313,10 @@ const SLEEP_EVENT_LABEL = /^(?:[😴🛏🛌]\uFE0F?\s*)?(?:睡觉|睡眠|sleep)
 const AD_RECORD_RE = /<!--\s*ad-(?:turn|summary(?:-pending)?):[^>]*-->/i;
 
 export const isScheduledTask = (item) => Boolean(item && item.kind === "task" && !item.container && !item.substep);
+/**
+ * @param {JournalItem | null | undefined} item
+ * @returns {item is JournalTaskItem}
+ */
 export const isCountedDoneTask = (item) => Boolean(item && item.kind === "task" && item.state === "done" && !item.substep);
 
 const isAbsorbableSubstep = (child, strictTopLevel, ownMeta = null) => {
@@ -394,6 +398,60 @@ function annotateTaskHierarchy(items, cfg, ownMeta = null) {
   }
 }
 
+/**
+ * @typedef {Object} JournalClockEntry
+ * @property {Array<[number, number]>} segs
+ * @property {number | null} [total]
+ * @property {boolean} [isAgent]
+ * @property {Record<string, any>} [by]
+ * @property {Array<[number, number]>} [manualSegs]
+ */
+
+/**
+ * @typedef {Object} JournalItemBase
+ * @property {number} line
+ * @property {string} raw
+ * @property {number} indent
+ * @property {string} label
+ * @property {"none" | "open" | "done" | "drop"} state
+ * @property {string | null} [kw]
+ * @property {boolean} doing
+ * @property {boolean} suspended
+ * @property {boolean} paused
+ * @property {string | null} [agentKw]
+ * @property {boolean} auto
+ * @property {boolean} game
+ * @property {number | null} inheritedFrom
+ * @property {string | null} inheritedLabel
+ * @property {number} [priority]
+ * @property {JournalClockEntry} [clock]
+ * @property {boolean} [hasManualClock]
+ * @property {string} [blockId]
+ */
+
+/**
+ * Fixed or scheduled calendar event parsed from a journal line.
+ * `morningSleep` is `true` only on early-morning sleep events before `sleepCutoff`
+ * under the `late` schedule preset, and omitted otherwise.
+ * @typedef {JournalItemBase & { kind: "event", start: number, end: number, pinned?: boolean, morningSleep?: true }} JournalEventItem
+ */
+
+/**
+ * @typedef {JournalItemBase & { kind: "task", dur: number, explicitDur: boolean, est?: number | null, doneAt?: number, actual?: [number, number], startedAt?: number, aiSpan?: [number, number], segments?: Array<[number, number]>, _fullSegments?: Array<[number, number]>, worked?: Array<[number, number]>, substep?: boolean, substepOf?: number }} JournalTaskItem
+ */
+
+/**
+ * @typedef {JournalItemBase & { kind: "log", start: number }} JournalLogItem
+ */
+
+/** @typedef {JournalEventItem | JournalTaskItem | JournalLogItem} JournalItem */
+
+/**
+ * Parse a markdown journal into structured events, tasks, and timestamped logs.
+ * @param {string} content
+ * @param {Record<string, any>} cfg
+ * @returns {JournalItem[]}
+ */
 export function parseJournal(content, cfg) {
   const prioMatchers = compilePriorityMarkers(cfg.priorityMarkers);
   const sleepCutoff = matchSchedulePreset(cfg)?.id === "late" ? journalDayCutoff(cfg) * 60 : 0;
@@ -721,7 +779,7 @@ export function splitTask(raw) {
     } else {
       const tm = /^(\d{1,2})[:：](\d{2})(?![\d:：]|\s*[-–~～到至])\s*/.exec(rest);
       if (tm) {
-        if (kwCanon !== "DONE") since = `${String(+tm[1]).padStart(2, "0")}:${tm[2]}`;
+        if (kwCanon !== "DONE") since = `${pad(+tm[1])}:${tm[2]}`;
         rest = rest.slice(tm[0].length);
       }
     }
@@ -988,10 +1046,9 @@ export function ganttOf(content) {
 }
 
 export function subtree(lines, n) {
-  const ind = (l) => /^\s*/.exec(l)[0].replace(/\t/g, "    ").length;
-  const base = ind(lines[n]), out = [lines[n]];
+  const base = indW(lines[n]), out = [lines[n]];
   for (let i = n + 1; i < lines.length; i++) {
-    if (lines[i].trim() && ind(lines[i]) <= base) break;
+    if (lines[i].trim() && indW(lines[i]) <= base) break;
     out.push(lines[i]);
   }
   return out.join("\n");

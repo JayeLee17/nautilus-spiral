@@ -8,11 +8,14 @@ import {
   spiralExtractHeadings,
 } from "../../core/welcome-guide.js";
 
+const _fallbackJournalPromptState = {};
+
 /**
  * Return cross-plugin shared state tracking dismissed daily-note setup prompts per vault.
  */
 export function getSharedJournalPromptState(app) {
-  const store = (globalThis.__obSharedJournalPromptState ||= {});
+  const host = typeof window !== "undefined" ? window : _fallbackJournalPromptState;
+  const store = (host.__obSharedJournalPromptState ||= {});
   const key = app?.vault?.getName?.() || "__default__";
   return (store[key] ||= { modalPromise: null, dismissedDay: "" });
 }

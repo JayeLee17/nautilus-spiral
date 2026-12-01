@@ -21,6 +21,7 @@ assert.equal(/raycast:\/\//i.test(code), false, 'no raycast:// deeplinks remain'
 assert.equal('breakWords' in DEFAULTS,false);
 assert.equal('showProjects' in DEFAULTS,false);
 const retiredSettings = [
+  'autoCreateJournal',
   'autoLogCli', 'autoLogCodexModel', 'autoLogEvery', 'autoLogIdle', 'autoLogModel', 'autoLogNotify',
   'autoLogSince', 'autoLogState', 'breakApps', 'breakMinAway', 'claudePath', 'codexPath',
   'dirLog', 'focusDirs', 'focusKey', 'lastDir', 'lastDirMinutes', 'lastSnapshot',

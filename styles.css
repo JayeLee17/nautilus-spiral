@@ -333,7 +333,7 @@
 @keyframes naut-fade { from { opacity: 0; } }
 @keyframes naut-rise { from { opacity: 0; transform: translateY(6px) scale(.992); } to { opacity: 1; transform: translateY(0) scale(1); } }
 @keyframes naut-sweep { from { opacity: 0; transform: rotate(-38deg); } to { opacity: 1; transform: rotate(0deg); } }
-@keyframes naut-wipe { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0 0 0 0); } }
+@keyframes naut-wipe { from { transform: scaleX(0); } to { transform: scaleX(1); } }
 @keyframes naut-grow { from { transform: scaleY(0); } }
 
 .naut-enter .naut-track { animation: naut-draw .48s var(--naut-ease) backwards; }
@@ -345,7 +345,7 @@
 .naut-enter .naut-hour, .naut-enter .naut-hour-tick, .naut-enter .naut-log { animation: naut-fade .24s ease-out var(--naut-d, 0ms) backwards; }
 .naut-enter .naut-now-g { transform-origin: 160px 160px; animation: naut-sweep .45s var(--naut-ease) .08s backwards; }
 .naut-enter .naut-handle, .naut-enter .naut-center, .naut-enter .naut-center-rev { animation: naut-fade .25s ease-out .2s backwards; }
-.naut-enter .naut-bar { animation: naut-wipe .36s var(--naut-ease) backwards; }
+.naut-enter .naut-bar { transform-origin: left center; animation: naut-wipe .36s var(--naut-ease) backwards; }
 .naut-enter .naut-cap > :not(.naut-bar) { animation: naut-fade .24s ease-out .06s backwards; }
 .naut-enter .naut-list > * { animation: naut-rise .24s var(--naut-ease) backwards; animation-delay: calc(80ms + var(--naut-i, 0) * 12ms); }
 .naut-enter .naut-ai-bar { animation: naut-grow .32s var(--naut-ease) backwards; }
@@ -367,9 +367,59 @@
 .naut-playing .naut-seg.naut-live { animation: none; }
 
 /* 截成 PNG 发 Telegram 的那份离屏副本：不动。系统设了「减弱动态效果」的也不动 */
-.naut-snap *, .naut-snap *::before { animation: none !important; transition: none !important; }
+.naut-snap *,
+.naut-snap *::before,
+.naut-snap .naut-enter .naut-track,
+.naut-snap .naut-enter .naut-off,
+.naut-snap .naut-enter .naut-gap,
+.naut-snap .naut-enter .naut-seg,
+.naut-snap .naut-enter .naut-seg.naut-live,
+.naut-snap .naut-enter .naut-ai,
+.naut-snap .naut-enter .naut-game,
+.naut-snap .naut-enter .naut-rev,
+.naut-snap .naut-enter .naut-hour,
+.naut-snap .naut-enter .naut-hour-tick,
+.naut-snap .naut-enter .naut-log,
+.naut-snap .naut-enter .naut-now-g,
+.naut-snap .naut-enter .naut-handle,
+.naut-snap .naut-enter .naut-center,
+.naut-snap .naut-enter .naut-center-rev,
+.naut-snap .naut-enter .naut-bar,
+.naut-snap .naut-enter .naut-cap > :not(.naut-bar),
+.naut-snap .naut-enter .naut-list > *,
+.naut-snap .naut-enter .naut-ai-bar,
+.naut-snap .naut-seg.naut-live,
+.naut-snap .naut-now-halo,
+.naut-snap .naut-row.is-doing .naut-time::before,
+.naut-snap .naut-row.is-upnext.is-doing .naut-st-dot,
+.naut-snap .naut-dayrev.is-live .naut-time::before { animation: none; transition: none; }
 @media (prefers-reduced-motion: reduce) {
-  .naut-root *, .naut-root *::before { animation: none !important; transition: none !important; }
+  .naut-root *,
+  .naut-root *::before,
+  .naut-enter .naut-track,
+  .naut-enter .naut-off,
+  .naut-enter .naut-gap,
+  .naut-enter .naut-seg,
+  .naut-enter .naut-seg.naut-live,
+  .naut-enter .naut-ai,
+  .naut-enter .naut-game,
+  .naut-enter .naut-rev,
+  .naut-enter .naut-hour,
+  .naut-enter .naut-hour-tick,
+  .naut-enter .naut-log,
+  .naut-enter .naut-now-g,
+  .naut-enter .naut-handle,
+  .naut-enter .naut-center,
+  .naut-enter .naut-center-rev,
+  .naut-enter .naut-bar,
+  .naut-enter .naut-cap > :not(.naut-bar),
+  .naut-enter .naut-list > *,
+  .naut-enter .naut-ai-bar,
+  .naut-seg.naut-live,
+  .naut-now-halo,
+  .naut-row.is-doing .naut-time::before,
+  .naut-row.is-upnext.is-doing .naut-st-dot,
+  .naut-dayrev.is-live .naut-time::before { animation: none; transition: none; }
 }
 
 /* ---------------- 主线目标弹窗 ---------------- */
@@ -377,7 +427,7 @@
 .naut-fm-title { font-size: 1.25em; font-weight: 700; }
 .naut-fm-sub { color: var(--naut-text-muted); font-size: var(--naut-font-sm); margin: 4px 0 14px; line-height: 1.5; }
 @media (prefers-reduced-motion: reduce) {
-  .naut-focus-modal *, .naut-focus-modal { animation: none !important; transition: none !important; }
+  .modal.naut-focus-modal *, .modal.naut-focus-modal { animation: none; transition: none; }
 }
 
 /* ---------------- 状态栏 ---------------- */
@@ -387,7 +437,7 @@
 .status-bar-item.naut-status.is-overdue { color: var(--naut-error); }
 .status-bar-item.naut-status.is-forgotten { color: var(--naut-error); font-weight: 600; animation: naut-breathe 2.8s ease-in-out infinite; }
 @media (prefers-reduced-motion: reduce) {
-  .status-bar-item.naut-status { animation: none !important; transition: none !important; }
+  .status-bar-item.naut-status.is-forgotten, .status-bar-item.naut-status { animation: none; transition: none; }
 }
 
 /* ---------------- ⌃⌥V 现在怎样 ---------------- */
@@ -452,7 +502,12 @@
 .naut-st-btns button .naut-kbd { opacity: .65; font-size: var(--naut-font-xs); }
 .naut-st-btns button.mod-cta .naut-kbd { color: inherit; }
 @media (prefers-reduced-motion: reduce) {
-  .naut-status-modal *, .naut-status-modal *::before { animation: none !important; transition: none !important; }
+  .modal.naut-status-modal *,
+  .modal.naut-status-modal *::before,
+  .naut-status-modal .modal-content > *,
+  .naut-status-modal .naut-st-day-fill,
+  .naut-status-modal .naut-st-day-now,
+  .naut-status-modal .naut-st-row.is-doing .naut-st-left::before { animation: none; transition: none; }
 }
 
 .naut-sec-ai { display: flex; align-items: center; justify-content: space-between; }
@@ -475,8 +530,10 @@
 /* 先定目标的弹框：沿用专注弹框的标题和说明，输入框和按钮依次升上来 */
 .naut-goal-input { width: 100%; resize: vertical; min-height: 4.5em; font-size: var(--naut-font-md); line-height: 1.5; animation: naut-rise .32s ease-out .05s backwards; }
 .naut-goal-btns { display: flex; justify-content: flex-end; gap: 8px; margin-top: 12px; animation: naut-rise .32s ease-out .12s backwards; }
-@media (prefers-reduced-motion: reduce) { .naut-main-slider, .naut-goal-input, .naut-goal-btns { animation: none !important; } .naut-main-slider input.naut-ms-range::-webkit-slider-thumb { transition: none; } }
-:is(input, textarea, .naut-chips-box).naut-bad-input { border-color: #c8635f !important; box-shadow: 0 0 0 1px rgba(200, 99, 95, .25) !important; }
+@media (prefers-reduced-motion: reduce) { .naut-main-slider, .naut-goal-input, .naut-goal-btns { animation: none; } .naut-main-slider input.naut-ms-range::-webkit-slider-thumb { transition: none; } }
+.vertical-tab-content.naut-settings :is(input, textarea, .naut-chips-box).naut-bad-input,
+.modal :is(input, textarea).naut-bad-input,
+:is(input, textarea, .naut-chips-box).naut-bad-input { border-color: #c8635f; box-shadow: 0 0 0 1px rgba(200, 99, 95, .25); }
 .naut-setting-warn { color: var(--naut-orange); margin: -6px 0 12px; font-size: 12px; line-height: 1.5; }
 .vertical-tab-content.naut-settings { padding-block-start: 0; }
 .naut-settings-header {
@@ -625,21 +682,23 @@
   background: var(--naut-hover-bg);
   color: var(--naut-text);
 }
-input.naut-chips-input {
+.vertical-tab-content.naut-settings .naut-chips-box input.naut-chips-input,
+.naut-chips-box input.naut-chips-input {
   flex: 1 1 130px;
   min-width: 90px;
   height: 22px;
   padding: 0 2px;
   margin: 0;
-  border: none !important;
-  background: transparent !important;
-  box-shadow: none !important;
+  border: none;
+  background: transparent;
+  box-shadow: none;
   color: var(--naut-text);
   font-size: var(--naut-font-sm);
 }
-input.naut-chips-input:focus {
+.vertical-tab-content.naut-settings .naut-chips-box input.naut-chips-input:focus,
+.naut-chips-box input.naut-chips-input:focus {
   outline: none;
-  box-shadow: none !important;
+  box-shadow: none;
 }
 .naut-chips-reset { flex: none; }
 
@@ -764,7 +823,10 @@ body:not(.is-focused) .naut-enter .naut-seg.naut-live { animation-play-state: ru
 .naut-prio-raw.is-prio-c { color: var(--naut-prio-c); background: color-mix(in srgb, var(--naut-prio-c) 12%, transparent); }
 .naut-row .naut-prio-badge, .naut-st-row .naut-prio-badge { margin-right: 5px; border-radius: 3px; min-width: 1.38em; height: 1.38em; }
 .naut-row.is-done .naut-prio-badge { opacity: 0.65; }
-.naut-block-id-hidden { display: none !important; }
+.markdown-reading-view .naut-block-id-hidden,
+.markdown-preview-view .naut-block-id-hidden,
+.cm-line .naut-block-id-hidden,
+span.naut-block-id-hidden { display: none; }
 
 /* 📏 独立螺旋复盘视图（日 / 周 / 月） */
 .naut-rev-linkbtn { margin-top: 6px; padding: 3px 9px; font-size: var(--naut-font-xs); }
@@ -880,7 +942,7 @@ body:not(.is-focused) .naut-enter .naut-seg.naut-live { animation-play-state: ru
 .naut-label-meta { font-size: var(--naut-lbl-meta-fs, 8.6px); fill: var(--naut-text-muted); font-variant-numeric: tabular-nums; opacity: 0.88; transition: fill .15s, opacity .15s; user-select: none; }
 .naut-label-group.is-done .naut-label-body { opacity: 0.62; }
 .naut-label-group.is-done .naut-label-bar { opacity: 0.45; }
-.naut-label-group.is-done .naut-label-text { text-decoration: line-through; text-decoration-thickness: 1px; }
+.naut-label-group.is-done .naut-label-text { text-decoration: line-through; }
 .naut-label-group.is-done .naut-link-line, .naut-label-group.is-done .naut-link-dot { opacity: 0.22; }
 .naut-label-group.is-done:hover .naut-label-text, .naut-label-group.is-done.is-hot .naut-label-text { text-decoration: none; }
 .naut-label-group:hover .naut-link-line, .naut-label-group.is-hot .naut-link-line { stroke-dasharray: none; stroke-width: 1.5; opacity: 0.92; }

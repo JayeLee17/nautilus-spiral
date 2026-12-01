@@ -2,15 +2,13 @@ import { t } from "../i18n/index.js";
 import { AI_AGENTS, AI_AGENT_COLORS } from "./constants.js";
 import { getHooks } from "./hooks.js";
 import { pathBase, normPath } from "./path-utils.js";
-import { journalDayCutoff, normalize, pad, unionMin, unionSegs } from "./time.js";
-
-const fmtKey = (d, cfg) => cfg.format.replace("YYYY", d.getFullYear()).replace("MM", pad(d.getMonth() + 1)).replace("DD", pad(d.getDate()));
+import { fmtDate, journalDayCutoff, normalize, unionMin, unionSegs } from "./time.js";
 
 export function aiDay(ms, cfg) {
   const cutoff = journalDayCutoff(cfg);
   const d = new Date(ms - cutoff * 3600e3);
   const mid = new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
-  return { key: fmtKey(d, cfg), t: (ms - mid) / 60000 };
+  return { key: fmtDate(d, cfg.format), t: (ms - mid) / 60000 };
 }
 
 export const aiAgent = (x) => (x && x.agent ? x.agent : "claude");

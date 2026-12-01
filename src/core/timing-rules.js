@@ -4,7 +4,7 @@ import { pomoTimeRange } from "./pomodoro.js";
 import { compilePriorityMarkers, stripPriorityMarkers } from "./priority.js";
 import { isAutoKey, isAutoTask, resolveTaskActualMinutes, resolveTaskWorkSegments } from "./schedule.js";
 import { cleanLabel, clock, durTag, stripProgress, unionMin, unionSegs, workKey } from "./time.js";
-import { LIST_RE, isGoal, isMarkText, isSubMark, splitLines, stripInlineCode } from "./tokens.js";
+import { LIST_RE, indW, isGoal, isMarkText, isSubMark, splitLines, stripInlineCode } from "./tokens.js";
 
 export { isAutoKey, isAutoTask, resolveTaskActualMinutes, resolveTaskWorkSegments };
 
@@ -404,7 +404,6 @@ export function upsertAutoClockLine(
 
   const eol = String(text || "").includes("\r\n") ? "\r\n" : "\n";
   const lines = splitLines(text);
-  const indentWidth = (raw) => /^\s*/.exec(raw)[0].replace(/\t/g, "    ").length;
 
   const isAgentClockLine = (raw) => {
     if (!/^\s*[-*+]\s+⏱/.test(raw)) return false;
@@ -414,12 +413,12 @@ export function upsertAutoClockLine(
   };
 
   const extractManualClockSegs = (ownerLine) => {
-    const bWidth = indentWidth(lines[ownerLine]);
+    const bWidth = indW(lines[ownerLine]);
     let childW = null;
     const out = [];
     for (let i = ownerLine + 1; i < lines.length; i++) {
       if (!lines[i].trim()) continue;
-      const w = indentWidth(lines[i]);
+      const w = indW(lines[i]);
       if (w <= bWidth) break;
       if (childW == null || w < childW) childW = w;
       if (w === childW && /^\s*[-*+]\s+⏱/.test(lines[i]) && !isAgentClockLine(lines[i])) {
@@ -442,7 +441,7 @@ export function upsertAutoClockLine(
   }
 
   const at = it.line;
-  const base = indentWidth(lines[at]);
+  const base = indW(lines[at]);
   let directChildIndentWidth = null;
   let directChildIndent = null;
   let insertAfter = at;
@@ -464,7 +463,7 @@ export function upsertAutoClockLine(
   let preservedExtraTotal = null;
   for (let i = at + 1; i <= insertAfter; i++) {
     if (!lines[i].trim()) continue;
-    const w = indentWidth(lines[i]);
+    const w = indW(lines[i]);
     if (w !== directChildIndentWidth) continue;
     if (!/^\s*[-*+]\s+⏱/.test(lines[i]) || isAgentClockLine(lines[i])) continue;
     hasManualClock = true;

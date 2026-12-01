@@ -1,4 +1,4 @@
-import { normalize } from "./time.js";
+import { normalize, pad } from "./time.js";
 
 /**
  * Resolve configured Pomodoro duration in minutes (15, 25, or clamped custom 1-240).
@@ -37,5 +37,5 @@ export function pomoSplit(startMin, endMin, nowMin) {
 export function pomoFormatLeft(ms) {
   const sec = Math.max(0, Math.ceil(ms / 1000));
   const m = Math.floor(sec / 60), s = sec % 60;
-  return `${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
+  return `${pad(m)}:${pad(s)}`;
 }

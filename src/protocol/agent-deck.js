@@ -1,6 +1,51 @@
 import { cleanLabel, fmtDate, workKey } from "../core/time.js";
 
 /**
+ * @typedef {Object} AgentDeckUsageDay
+ * @property {number} [wall]
+ * @property {number} [agent]
+ * @property {number} [out]
+ * @property {Array<[number, number]>} [segs]
+ * @property {Record<string, any>} [by]
+ * @property {Array<Record<string, any>>} [list]
+ * @property {string} [imported]
+ * @property {boolean} [_fromDeck]
+ */
+
+/**
+ * @typedef {Object} AgentDeckUsageSnapshot
+ * @property {Record<string, AgentDeckUsageDay>} days
+ * @property {boolean} _fromDeck
+ * @property {Record<string, any>} agents
+ * @property {string[]} enabledAgents
+ */
+
+/**
+ * @typedef {Object} AgentDeckTaskBinding
+ * @property {string} [sid]
+ * @property {string} [agent]
+ * @property {string} [path]
+ * @property {string} [blockId]
+ * @property {string} [key]
+ * @property {boolean} [skip]
+ * @property {boolean} [gone]
+ */
+
+/**
+ * @typedef {Object} AgentDeckReadOnlySnapshot
+ * @property {number} schemaVersion
+ * @property {number} generatedAt
+ * @property {string} todayKey
+ * @property {Record<string, AgentDeckUsageDay>} days
+ * @property {Record<string, any>} agents
+ * @property {string[]} enabledAgents
+ * @property {Record<string, Record<string, AgentDeckTaskBinding>>} autoLogState
+ * @property {Record<string, AgentDeckTaskBinding>} taskBindings
+ * @property {Record<string, Record<string, any>>} sessionMeta
+ * @property {Record<string, any> | null} journalPolicy
+ */
+
+/**
  * Explicit Agent Deck integration contract (`AgentDeckAdapter`), with both:
  * 1) `ObsidianAgentDeckBridge`: wraps the live in-Obsidian `agent-deck` plugin
  * 2) `ReadOnlySnapshotAgentDeckAdapter`: consumes an exported JSON snapshot so
@@ -12,9 +57,13 @@ export class AgentDeckAdapter {
   getMode() { return "none"; }
   getRawPlugin() { return null; }
   getCatalog() { return {}; }
+  /** @returns {AgentDeckUsageSnapshot | null} */
   getAiUsageSnapshot(_format) { return null; }
+  /** @returns {Record<string, AgentDeckTaskBinding>} */
   getDayState(_dayKey, _format) { return {}; }
+  /** @returns {Record<string, AgentDeckTaskBinding>} */
   getTaskBindings() { return {}; }
+  /** @returns {Map<string, AgentDeckTaskBinding>} */
   getJournalBindings(_dayKey, _filePath, _format) { return new Map(); }
   getSessionMeta(_sid) { return null; }
   getSessionState(_sid) { return null; }
@@ -153,8 +202,10 @@ export class ObsidianAgentDeckBridge extends AgentDeckAdapter {
  * Consumes a plain JSON snapshot `{ schemaVersion: 1, days, agents, enabledAgents, autoLogState, taskBindings, sessionMeta, journalPolicy }`.
  */
 export class ReadOnlySnapshotAgentDeckAdapter extends AgentDeckAdapter {
+  /** @param {Partial<AgentDeckReadOnlySnapshot>} [snapshot] */
   constructor(snapshot = {}) {
     super();
+    /** @type {Partial<AgentDeckReadOnlySnapshot>} */
     this._snap = snapshot && typeof snapshot === "object" ? snapshot : {};
     this._meta = new Map(Object.entries(this._snap.sessionMeta || {}));
   }
@@ -239,6 +290,17 @@ export function extractAutoKeysFromState(dayStateObj = {}) {
   return out;
 }
 
+/**
+ * Build a portable read-only snapshot of Agent Deck usage and journal bindings.
+ * @param {Object} [opts]
+ * @param {Record<string, any>} [opts.usageStore]
+ * @param {Record<string, Record<string, AgentDeckTaskBinding>>} [opts.autoLogState]
+ * @param {Record<string, AgentDeckTaskBinding>} [opts.taskBindings]
+ * @param {Map<string, Record<string, any>> | Record<string, Record<string, any>>} [opts.sessionMeta]
+ * @param {Record<string, any> | null} [opts.journalPolicy]
+ * @param {Date} [opts.dateNow]
+ * @returns {AgentDeckReadOnlySnapshot}
+ */
 export function buildAgentDeckReadOnlySnapshot({ usageStore, autoLogState, taskBindings, sessionMeta, journalPolicy, dateNow = new Date() } = {}) {
   return {
     schemaVersion: 1,

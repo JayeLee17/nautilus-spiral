@@ -1,4 +1,4 @@
-/* eslint-disable */
+/* eslint-disable -- Vendored pure-JS Zstd decompressor */
 // Bundled pure-JS Zstandard decompressor (fzstd)
 export const dshUnzstd = (() => {
 // node_modules/fzstd/esm/index.mjs
