@@ -18,7 +18,6 @@ export function createHookRegistry() {
     extraReviewBudgetRows: null,
     interactiveNotifyPrompter: null,
     discordFallbackSender: null,
-    actionTodoRecorder: null,
     autoPauseInterceptor: null,
     commandNameFormatter: null,
     journalSeedProvider: null,

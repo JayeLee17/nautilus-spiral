@@ -14,7 +14,7 @@ export class GoalModal extends OB.Modal {
 
   onOpen() {
     const { contentEl } = this;
-    this.modalEl.addClass("naut-focus-modal", "naut-goal-modal");
+    this.modalEl.addClass("naut-goal-modal");
     contentEl.createDiv({ cls: "naut-fm-title", text: t("modals.set_a_goal_first") });
     contentEl.createDiv({ cls: "naut-fm-sub", text: t("modals.when_is_the_mainline_task_tpl", { v0: this.label }) });
     const input = contentEl.createEl("textarea", { cls: "naut-goal-input", attr: { rows: "3", placeholder: t("modals.e_g_finish_the_first") } });

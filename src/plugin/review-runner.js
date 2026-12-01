@@ -137,6 +137,7 @@ export async function computeEstimatedVsActualReview(plugin, days) {
     const lines = splitLines(text);
     const items = parseJournal(text, cfg);
     applyWork(items, cfg, key, 0, -1, {});
+    const auto = typeof plugin.autoKeys === "function" ? plugin.autoKeys(key) : new Set();
     const fileRows = [];
     for (const tk of items) {
       if (tk.kind === "event") {
@@ -147,7 +148,7 @@ export async function computeEstimatedVsActualReview(plugin, days) {
         fileRows.push({ day: key, path: f.path, line: tk.line, label: tk.label, est, actual, cats: extractCats(lines[tk.line] || "") });
         continue;
       }
-      if (tk.kind !== "task" || tk.state !== "done" || !(tk.est > 0)) continue;
+      if (tk.kind !== "task" || tk.state !== "done" || !(tk.est > 0) || isAutoTask(tk, auto)) continue;
       const clockTot = useClockTotal(tk);
       const segs = resolveTaskWorkSegments(tk);
       if (!segs.length && !clockTot) continue;
@@ -234,8 +235,9 @@ export async function computePeriodReviewDashboard(plugin, mode = "week", offset
     const text = await plugin.app.vault.cachedRead(f);
     const items = parseJournal(text, cfg);
     applyWork(items, cfg, key, 0, -1, {});
+    const auto = autoKeysByDay[key] || (typeof plugin.autoKeys === "function" ? plugin.autoKeys(key) : new Set());
     for (const tk of items) {
-      if (tk.kind === "task" && tk.state === "done" && tk.est > 0) {
+      if (tk.kind === "task" && tk.state === "done" && tk.est > 0 && !isAutoTask(tk, auto)) {
         const clockTot = useClockTotal(tk);
         const segs = resolveTaskWorkSegments(tk);
         if (!segs.length && !clockTot) continue;

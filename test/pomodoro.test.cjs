@@ -547,13 +547,37 @@ assert.equal(pomoFormatLeft(-5000), '00:00');
     const titles3 = builtMenus.at(-1).items.filter((x) => !x.sep).map((x) => x.title);
     assert.ok(!titles3.some((t) => t.includes('番茄钟') || t.includes('按预估') || t.includes('快速')));
 
-    // openDoneMenu shows disabled header + 定位到日记
+    // openDoneMenu shows disabled header + record/edit actual time + 定位到日记
     builtMenus.length = 0;
-    view.openDoneMenu(ev, f, { kind: 'task', state: 'done', line: 3, label: '已做完的事' }, { header: '已做完的事 · 10:00–10:30' });
+    view.openDoneMenu(ev, f, { kind: 'task', state: 'done', line: 3, label: '已做完的事' }, { header: '已做完的事 · 10:00–10:30', dayKey: '2026_11_21' });
     const doneItems = builtMenus.at(-1).items.filter((x) => !x.sep);
     assert.equal(doneItems[0].title, '已做完的事 · 10:00–10:30');
     assert.equal(doneItems[0].disabled, true);
-    assert.equal(doneItems[1].title, '定位到日记');
+    assert.equal(doneItems[1].title, '⏱ 填入实际用时…');
+    assert.equal(doneItems[2].title, '定位到日记');
+
+    builtMenus.length = 0;
+    view.openDoneMenu(ev, f, { kind: 'task', state: 'done', line: 3, label: '已计时任务', actual: [600, 630] }, { header: '已计时任务 · 10:00–10:30', dayKey: '2026_11_21' });
+    const timedDoneItems = builtMenus.at(-1).items.filter((x) => !x.sep);
+    assert.equal(timedDoneItems[1].title, '⏱ 修改实际用时…');
+
+    let manualNote = ['- DONE 已做完的事 30m'];
+    const manualFile = new OB.TFile('日记/2026_11_21.md');
+    const donePlugin = Object.create(Plugin.prototype);
+    donePlugin.settings = JSON.parse(JSON.stringify(DEFAULTS));
+    donePlugin.sound = () => {};
+    donePlugin.app = { vault: { getAbstractFileByPath: (fp) => (fp === manualFile.path ? manualFile : null) } };
+    donePlugin.editFile = async (_fl, fn) => (fn(manualNote) ? 1 : 0);
+    const doneView = Object.create(SpiralView.prototype);
+    doneView.plugin = donePlugin;
+    doneView.app = donePlugin.app;
+    doneView.render = async () => {};
+    const okDur = await doneView.recordDoneActualTime(manualFile, '2026_11_21', { kind: 'task', state: 'done', line: 0, label: '已做完的事' }, { kind: 'duration', minutes: 25 });
+    assert.equal(okDur, true);
+    assert.deepEqual(manualNote, ['- DONE 已做完的事 30m', '\t- ⏱ 共 25m']);
+    const okRange = await doneView.recordDoneActualTime(manualFile, '2026_11_21', { kind: 'task', state: 'done', line: 0, label: '已做完的事' }, { kind: 'range', start: 840, end: 865, minutes: 25 });
+    assert.equal(okRange, true);
+    assert.deepEqual(manualNote, ['- DONE 已做完的事 30m', '\t- ⏱ 14:00–14:25 · 共 25m']);
   }
 
   // openEventMenu: standalone labeled Pomodoro (no auto-bind to DOING, no note edit, toggle to stop, history label, Another round keeps standalone)

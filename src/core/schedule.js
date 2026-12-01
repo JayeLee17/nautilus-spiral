@@ -34,7 +34,7 @@ export function applyWork(items, cfg, dayKey, now, dayRel, bounds = {}) {
     let segs = wlSegs;
     if (!segs.length && tk.startedAt != null && tk.state === "open") segs = close([[tk.startedAt, null]], tk.dur);
     const noted = tk.clock && (!(tk.doing && tk.state === "open") || (!tk.aiSpan && !wlSegs.length)) && !(tk.clock.partial && wlSegs.length) && !/←\s*\S+\s*$/.test(tk.label) ? tk.clock : null;
-    if (noted) segs = noted.segs.map(([a, b]) => [a, b]);
+    if (noted && noted.segs.length) segs = noted.segs.map(([a, b]) => [a, b]);
     if (tk.aiSpan) segs = [tk.aiSpan];
     tk.worked = segs;
     tk.spentToday = tk.aiSpan ? sum(segs) : noted && noted.total != null ? noted.total : sum(segs);
@@ -294,8 +294,8 @@ export function resolveTaskWorkSegments(tk) {
 export function formatTaskDur(tk, autoKeys = null) {
   if (!tk) return "";
   const spent = (tk.spentToday || 0) + (tk.spentBefore || 0);
-  if (isAutoTask(tk, autoKeys) && tk.state === "open" && !tk.explicitDur && tk.progress == null && (spent >= 1 || (autoKeys && autoKeys.has(workKey(tk.label))))) {
-    return t("review.done_tpl", { v0: dur(Math.max(1, Math.round(spent))) });
+  if (isAutoTask(tk, autoKeys) && tk.state === "open" && !tk.explicitDur && tk.progress == null) {
+    return spent >= 1 ? t("review.done_tpl", { v0: dur(Math.max(1, Math.round(spent))) }) : "";
   }
   const pct = tk.progress != null ? Math.round(tk.progress * 100) : spent >= 1 ? Math.min(99, Math.round(spent / (spent + tk.remaining) * 100)) : null;
   return pct == null ? dur(tk.dur) : t("review.left_tpl", { v0: pct, v1: dur(tk.remaining) });
@@ -333,6 +333,28 @@ export function resolveTaskActualMinutes(tk, { includeBefore = true, floor = fal
   return roundFn(base + before);
 }
 
+/**
+ * Resolve actual minutes for a completed task, honoring direct-duration notes
+ * (e.g. `DONE 18:02 写稿 2h`) while never mistaking AI titles for actual duration.
+ */
+export function resolveDoneTaskActualMinutes(tk, autoKeys = null, { includeBefore = true, floor = false } = {}) {
+  if (!tk || tk.kind !== "task" || tk.state !== "done") return 0;
+  let actual = resolveTaskActualMinutes(tk, { includeBefore, floor });
+  if (!actual && tk.explicitDur === true && !tk.actual && !(tk.est > 0) && !isAutoTask(tk, autoKeys)) {
+    actual = Math.round(tk.dur || 0);
+  }
+  return actual;
+}
+
+/**
+ * True when a completed task has no recorded actual time and should appear as untimed.
+ */
+export function isUntimedDoneTask(tk, autoKeys = null) {
+  if (!tk || tk.kind !== "task" || tk.state !== "done") return false;
+  if (getHooks().extraReviewParser?.(tk)) return false;
+  return resolveDoneTaskActualMinutes(tk, autoKeys, { includeBefore: true, floor: false }) <= 0;
+}
+
 export function dayReview(items, cfg, { live = false, auto = new Set() } = {}) {
   const isRev = (item) => getHooks().extraReviewParser?.(item) || false;
   const rows = [];
@@ -349,11 +371,13 @@ export function dayReview(items, cfg, { live = false, auto = new Set() } = {}) {
     }
     if (!isScheduledTask(tk) || isRev(tk)) continue;
     if (tk.game && !(tk.est > 0)) continue;
+    if (isAutoTask(tk, auto)) continue;
     const done = tk.state === "done";
-    const noPlan = isAutoTask(tk, auto) || (done && !(tk.est > 0) && tk.explicitDur === true && !tk.actual);
+    const noPlan = done && !(tk.est > 0) && tk.explicitDur === true && !tk.actual;
     const planned = noPlan ? null : done ? (tk.est > 0 ? tk.est : cfg.defaultDur) : tk.dur;
-    let actual = resolveTaskActualMinutes(tk, { includeBefore: false, floor: true });
-    if (!actual && noPlan && done && tk.explicitDur === true && !tk.actual && !isAutoTask(tk, auto)) actual = Math.round(tk.dur);
+    const actual = done
+      ? resolveDoneTaskActualMinutes(tk, auto, { includeBefore: false, floor: true })
+      : resolveTaskActualMinutes(tk, { includeBefore: false, floor: true });
     const state = done ? (actual > 0 ? (planned == null ? "no-estimate" : "compared") : "not-tracked")
       : live && (tk.doing || tk._childAiDoing) && actual > 0 ? "live" : actual > 0 ? "paused" : "not-started";
     rows.push({ item: tk, label: tk.label, done, state, plannedMinutes: planned, actualMinutes: actual, varianceMinutes: state === "compared" ? actual - planned : null });

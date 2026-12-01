@@ -1,7 +1,7 @@
 /* 颜色：按浅色底配的一套低饱和纸面墨水色。主带上挨着的黄 / 蓝 / 红 / 青 / 绿彼此区分、不刺眼；
    内圈细线一个 Agent 一种颜色（Claude 橙、Codex 灰黑、WorkBuddy 青绿、DeepSeek 蓝、Antigravity 柔彩渐变），游戏是紫的，靠位置和粗细再区分一层。
    Agent 以外的几种设置里能改：改过的由插件挂在 body 上（--naut-c-xxx），没改过用这里的默认值，和 main.js 的 COLORS 一致 */
-:where(.naut-root, .naut-embed, .naut-rev-root, .naut-ai-modal, .naut-status-modal, .naut-bounds-modal, .naut-pomo-modal, .naut-focus-modal, .naut-jsetup, .naut-dot-tip, .naut-quick-item, .status-bar-item.naut-status, .naut-settings-header, .naut-settings-body, .naut-settings-advanced, .naut-prio-raw, .naut-main-slider, .naut-ico, .naut-update-notice) {
+:where(.naut-root, .naut-embed, .naut-rev-root, .naut-ai-modal, .naut-status-modal, .naut-bounds-modal, .naut-pomo-modal, .naut-goal-modal, .naut-jsetup, .naut-dot-tip, .naut-quick-item, .status-bar-item.naut-status, .naut-settings-header, .naut-settings-body, .naut-settings-advanced, .naut-prio-raw, .naut-main-slider, .naut-ico, .naut-update-notice) {
   --naut-bg: var(--background-primary, #ffffff);
   --naut-bg-2: var(--background-secondary, #f5f6f8);
   --naut-border: var(--background-modifier-border, #e0e2e6);
@@ -24,7 +24,7 @@
   --naut-font-mono: var(--font-monospace, ui-monospace, SFMono-Regular, Menlo, monospace);
 }
 @media (prefers-color-scheme: dark) {
-  :where(.naut-root, .naut-embed, .naut-rev-root, .naut-ai-modal, .naut-status-modal, .naut-bounds-modal, .naut-pomo-modal, .naut-focus-modal, .naut-jsetup, .naut-dot-tip, .naut-quick-item, .status-bar-item.naut-status, .naut-settings-header, .naut-settings-body, .naut-settings-advanced, .naut-prio-raw, .naut-main-slider, .naut-ico, .naut-update-notice) {
+  :where(.naut-root, .naut-embed, .naut-rev-root, .naut-ai-modal, .naut-status-modal, .naut-bounds-modal, .naut-pomo-modal, .naut-goal-modal, .naut-jsetup, .naut-dot-tip, .naut-quick-item, .status-bar-item.naut-status, .naut-settings-header, .naut-settings-body, .naut-settings-advanced, .naut-prio-raw, .naut-main-slider, .naut-ico, .naut-update-notice) {
     --naut-bg: var(--background-primary, #1e1e1e);
     --naut-bg-2: var(--background-secondary, #262626);
     --naut-border: var(--background-modifier-border, #363636);
@@ -82,6 +82,8 @@
 .naut-bounds-name { width: 5em; }
 .naut-bounds-row input { width: 7em; font-variant-numeric: tabular-nums; }
 .naut-bounds-row input.naut-preset-name-inp { flex: 1; min-width: 10em; font-variant-numeric: normal; }
+.naut-actual-presets { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0 8px 5.5em; }
+.naut-actual-presets button { font-size: var(--naut-font-sm); padding: 2px 10px; }
 .naut-bounds-err { color: var(--naut-error); font-size: var(--naut-font-sm); min-height: 1.2em; margin: 4px 0; line-height: 1.4; }
 .naut-bounds-err.is-warn { color: var(--naut-orange); }
 .naut-preset-list { display: flex; flex-direction: column; gap: 6px; margin-top: 6px; }
@@ -245,6 +247,7 @@
 .naut-row.is-main { border-left-color: var(--naut-main); }
 .naut-row.is-over { border-left-color: var(--naut-prio); color: var(--naut-prio); }
 .naut-row.is-done { border-left-color: var(--naut-done); color: var(--naut-text-muted); }
+.naut-row.is-untimed .naut-dur { color: var(--naut-text-faint); font-style: italic; }
 .naut-row.is-susp { border-left-color: var(--naut-text-faint); color: var(--naut-text-muted); }
 .naut-row.is-kw-todo { border-left-color: var(--naut-kw-todo); }
 .naut-row.is-kw-doing { border-left-color: var(--naut-kw-doing); }
@@ -423,11 +426,11 @@
 }
 
 /* ---------------- 主线目标弹窗 ---------------- */
-.naut-focus-modal { --naut-ease: cubic-bezier(.2, .7, .2, 1); width: min(460px, 92vw); }
+.naut-goal-modal { --naut-ease: cubic-bezier(.2, .7, .2, 1); width: min(460px, 92vw); }
 .naut-fm-title { font-size: 1.25em; font-weight: 700; }
 .naut-fm-sub { color: var(--naut-text-muted); font-size: var(--naut-font-sm); margin: 4px 0 14px; line-height: 1.5; }
 @media (prefers-reduced-motion: reduce) {
-  .modal.naut-focus-modal *, .modal.naut-focus-modal { animation: none; transition: none; }
+  .modal.naut-goal-modal *, .modal.naut-goal-modal { animation: none; transition: none; }
 }
 
 /* ---------------- 状态栏 ---------------- */

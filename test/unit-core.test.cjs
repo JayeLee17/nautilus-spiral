@@ -43,6 +43,7 @@ function walkJsFiles(dir) {
     pathUtils,
     timingRules,
     cacheSig,
+    time,
   ] = await Promise.all([
     import(pathToFileURL(path.join(ROOT_DIR, "src/i18n/index.js")).href),
     import(pathToFileURL(path.join(ROOT_DIR, "src/core/constants.js")).href),
@@ -57,6 +58,7 @@ function walkJsFiles(dir) {
     import(pathToFileURL(path.join(ROOT_DIR, "src/core/path-utils.js")).href),
     import(pathToFileURL(path.join(ROOT_DIR, "src/core/timing-rules.js")).href),
     import(pathToFileURL(path.join(ROOT_DIR, "src/core/cache-sig.js")).href),
+    import(pathToFileURL(path.join(ROOT_DIR, "src/core/time.js")).href),
   ]);
 
   setLocale("zh");
@@ -635,6 +637,7 @@ function walkJsFiles(dir) {
     assert.equal(dbg.config.reviewShowTrend, false);
     assert.equal("reviewCustomReasons" in dbg.config, false);
     assert.equal("reviewAiPrompt" in dbg.config, false);
+    assert.equal(updateCheck.GITHUB_WIKI_URL, "https://github.com/MatsuriMW/nautilus-spiral/wiki");
   }
 
   // Agent Deck cross-day continuation reference line (<!-- ad-cont:... -->) must never be parsed as a fixed event
@@ -644,6 +647,81 @@ function walkJsFiles(dir) {
       "- 📎 Continued today 10:20–10:27: [[2026_11_30#^ad-cross]] (Claude · Rounds 34–36) <!-- ad-cont:0123456789:abcdef02 -->",
     ].join("\n");
     assert.deepEqual(journal.parseJournal(contLines, cfg), [], "ignores Agent Deck cross-day continuation refs");
+  }
+
+  // AI auto-logged estimate exemption + duration-only clock + untimed done predicates
+  {
+    assert.deepEqual(time.parseActualTimeInput("", cfg), { empty: true });
+    assert.deepEqual(time.parseActualTimeInput("25m", cfg), { kind: "duration", minutes: 25 });
+    assert.deepEqual(time.parseActualTimeInput("1h10m", cfg), { kind: "duration", minutes: 70 });
+    assert.deepEqual(time.parseActualTimeInput("25", cfg), { kind: "duration", minutes: 25 });
+    assert.deepEqual(time.parseActualTimeInput("14:00-14:25", cfg), { kind: "range", start: 14 * 60, end: 14 * 60 + 25, minutes: 25 });
+    assert.ok(time.parseActualTimeInput("10:75-11:00", cfg).bad);
+    assert.ok(time.parseActualTimeInput("14:00-14:00", cfg).bad);
+    assert.ok(time.parseActualTimeInput("1-2h", cfg).bad);
+    assert.ok(time.parseActualTimeInput("25m abc", cfg).bad);
+
+    const durClock = journal.parseClock("⏱ 共 25m", cfg);
+    assert.deepEqual(durClock?.segs, []);
+    assert.equal(durClock?.total, 25);
+    assert.equal(durClock?.isAgent, false);
+    assert.equal(journal.parseClock("⏱ total 1h15m", cfg)?.total, 75);
+    assert.equal(journal.parseClock("⏱ 10:75–11:00", cfg), null);
+
+    const aiDoneMd = [
+      "- DONE 🤖 14:00-14:20 自动修复 30m 漏洞",
+      "- DONE 🤖 15:00 自动记录 45m 清理",
+      "- DONE 🤖 16:00 带计时子项 20m",
+      "  - ⏱ 15:40–16:00 · 共 20m · Claude <!-- ad-clock:abcd1234 -->",
+      "- DONE 🤖 无时间戳总结 15m",
+      "- DONE 未计时人工任务 30m",
+      "- DONE 人工补填时长 30m",
+      "  - ⏱ 共 25m",
+      "- DONE 重构模块 1h",
+      "  - DONE 🤖 子项协助",
+      "    - ⏱ 17:00–17:40 · 共 40m · Codex <!-- ad-clock:efgh5678 -->",
+    ].join("\n");
+    const aiDoneItems = journal.parseJournal(aiDoneMd, cfg);
+    assert.equal(aiDoneItems[0].est, null);
+    assert.equal(aiDoneItems[1].est, null);
+    assert.equal(aiDoneItems[1].explicitDur, false);
+    assert.equal(aiDoneItems[2].est, null);
+    assert.equal(aiDoneItems[2].explicitDur, false);
+    assert.equal(aiDoneItems[3].est, null);
+    assert.equal(aiDoneItems[3].explicitDur, false);
+
+    schedule.applyWork(aiDoneItems, cfg, "2026-12-01", 18 * 60, 0, {});
+    assert.equal(schedule.isUntimedDoneTask(aiDoneItems[4]), true);
+    assert.equal(schedule.isUntimedDoneTask(aiDoneItems[5]), false);
+    assert.equal(schedule.resolveDoneTaskActualMinutes(aiDoneItems[5]), 25);
+
+    const dr = schedule.dayReview(aiDoneItems, cfg, { live: false });
+    assert.deepEqual(
+      dr.rows.map((r) => [r.label, r.state, r.plannedMinutes, r.actualMinutes]),
+      [
+        ["未计时人工任务", "not-tracked", 30, 0],
+        ["人工补填时长", "compared", 30, 25],
+        ["重构模块", "compared", 60, 40],
+      ],
+    );
+
+    const pr = review.buildPeriodReview([
+      {
+        dayKey: "2026-12-01",
+        dateStr: "2026-12-01",
+        path: "日记/2026-12-01.md",
+        content: "- DONE 🤖 14:00-14:30 自动修 bug 1h\n- DONE 15:00-15:40 人工任务 30m\n",
+        bounds: { start: 8 * 60, end: 24 * 60 },
+        aiDay: null,
+        gameSegs: [],
+        pomoDone: [],
+        pomoInterrupted: [],
+      },
+    ], cfg, { mode: "day", label: "2026-12-01" });
+    assert.equal(pr.estimate.n, 1);
+    assert.equal(pr.estimate.sumE, 30);
+    assert.equal(pr.estimate.sumA, 40);
+    assert.equal(pr.humanAi.aiTaskMin, 30);
   }
 
   console.log("PASS unit-core: pure core isolation, buildSpiralScene ViewModel, label policy/scale, pomodoro, journal, CRLF, update-check, chip-list, and review passed");

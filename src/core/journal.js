@@ -152,9 +152,14 @@ export function parseClock(s, cfg) {
     if (b < a) b += 1440;
     if (b > a) segs.push([a, b]);
   }
-  if (!segs.length) return null;
-  const tm = /(?:共|\btotal)\s*(?:(\d+)\s*(?:h|小时))?\s*(?:(\d+)\s*(?:m|min|分钟?))?/.exec(clean);
-  const total = tm && (tm[1] || tm[2]) ? (+tm[1] || 0) * 60 + (+tm[2] || 0) : null;
+  const tm = /(?:共|\btotal)\s*(?:(\d+)\s*(?:h|小时))?\s*(?:(\d+)\s*(?:m|min|分钟?))?/i.exec(clean);
+  let total = tm && (tm[1] || tm[2]) ? (+tm[1] || 0) * 60 + (+tm[2] || 0) : null;
+  if (!segs.length && total == null && !/\d{1,2}[:：]\d{2}/.test(clean)) {
+    const dm = /^⏱\uFE0F?\s*(?:共|\btotal)?\s*(.+)$/i.exec(clean);
+    const parsedDur = dm ? parseDuration(dm[1]) : null;
+    if (parsedDur > 0) total = parsedDur;
+  }
+  if (!segs.length && !(total > 0)) return null;
   const sm = /\]\([^)]*?([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})[^)]*\)/.exec(clean);
   const tail = clean.replace(/\[([^\]]+)\]\([^)]*\)/g, "$1").split(/\s[·•]\s/).pop().trim();
   const who = /\d/.test(tail) || tail.startsWith("⏱") ? "" : tail;
@@ -485,7 +490,7 @@ export function parseJournal(content, cfg) {
         if (owner.kind === "task" || owner.kind === "event") {
           owner.clock = owner.clock ? mergeClockEntries(owner.clock, c) : c;
           if (!c.isAgent) owner.hasManualClock = true;
-          if (owner.kind === "task" && owner.state === "done" && owner.est == null && owner.explicitDur && !owner.actual) owner.est = owner.dur;
+          if (owner.kind === "task" && owner.state === "done" && !owner.auto && owner.est == null && owner.explicitDur && !owner.actual) owner.est = owner.dur;
           if (owner.kind === "task" && owner.clock?.segs?.length && (owner.auto || !/←\s*\S+\s*$/.test(owner.label))) {
             const clockMin = Math.max(1, owner.clock.total != null ? owner.clock.total : Math.round(unionMin(owner.clock.segs)));
             if (owner.actual || owner._clockOverrodeActual) {
@@ -562,7 +567,7 @@ export function parseJournal(content, cfg) {
           end = normalize(range.end, cfg);
           if (end <= start) end += 1440;
         }
-        const est = game ? null : parseDuration(ts.slice((ler?.raw ?? lrRaw[0]).length));
+        const est = (game || auto) ? null : parseDuration(ts.slice((ler?.raw ?? lrRaw[0]).length));
         items.push({ ...base, kind: "task", dur: end - start, explicitDur: true, doneAt: end, actual: [start, end], est });
         nodeAnc.push({ indent, kind: "task" });
         return;
@@ -572,14 +577,15 @@ export function parseJournal(content, cfg) {
         const start = normalize(+br[1] * 60, cfg);
         let end = normalize(+br[2] * 60, cfg);
         if (end <= start) end += 1440;
-        items.push({ ...base, kind: "task", dur: end - start, explicitDur: true, doneAt: end, actual: [start, end], est: game ? null : parseDuration(ts.slice(br[0].length)) });
+        items.push({ ...base, kind: "task", dur: end - start, explicitDur: true, doneAt: end, actual: [start, end], est: (game || auto) ? null : parseDuration(ts.slice(br[0].length)) });
         nodeAnc.push({ indent, kind: "task" });
         return;
       }
       if (state === "done" && (les || ls != null)) {
         const at = normalize(les ? les.at : ls, cfg);
         const tail = ts.slice(les ? les.raw.length : lsRaw[0].length);
-        items.push({ ...base, kind: "task", dur: parseDuration(tail) ?? cfg.defaultDur, explicitDur: parseDuration(tail) != null, doneAt: at });
+        const parsedDur = auto ? null : parseDuration(tail);
+        items.push({ ...base, kind: "task", dur: parsedDur ?? cfg.defaultDur, explicitDur: parsedDur != null, doneAt: at, ...(auto ? { est: null } : {}) });
         nodeAnc.push({ indent, kind: "task" });
         return;
       }
@@ -620,7 +626,8 @@ export function parseJournal(content, cfg) {
       nodeAnc.push({ indent, kind: "plain" });
       return;
     }
-    const durVal = parseDuration(ps) ?? cfg.defaultDur;
+    const parsedFallbackDur = state === "done" && auto ? null : parseDuration(ps);
+    const durVal = parsedFallbackDur ?? cfg.defaultDur;
     const es = parseEnglishSingle(ps);
     if (es) {
       const start = normalize(es.at, cfg);
@@ -636,7 +643,7 @@ export function parseJournal(content, cfg) {
       nodeAnc.push({ indent, kind: "event" });
       return;
     }
-    items.push({ ...base, kind: "task", dur: durVal, explicitDur: parseDuration(ps) != null, est: state === "done" ? parseDuration(ps) : null });
+    items.push({ ...base, kind: "task", dur: durVal, explicitDur: parsedFallbackDur != null, est: state === "done" ? parsedFallbackDur : null });
     nodeAnc.push({ indent, kind: "task" });
   });
   annotateTaskHierarchy(items, cfg, ownMeta);

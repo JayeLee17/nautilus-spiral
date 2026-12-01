@@ -177,7 +177,7 @@ There is no separate "Start" button: making a task `DOING` in the note is starti
 
 On today's view, the compact bar under capacity offers `15m` / `25m` / `Custom` presets and a play button:
 
-- **Independent or task-bound**: click play to reserve an upcoming block independently (or auto-bind your active manual `DOING` task), right-click any open manual task in "Mainline", "Up next", "Won't fit", "Parked", or directly on **open task segments on the spiral** (the menu shows the segment title, time, and parent block if inherited, places Pomodoro actions first, and switches to "⏹ Stop current Pomodoro" when that task is already running; otherwise shows "🍅 Start Pomodoro", "🍅 Start with estimate", and quick `25m` / `15m` options), or run the command "Start Pomodoro on task at cursor" in today's daily note. Right-clicking a **fixed event row or segment** offers "🍅 Standalone Pomodoro (won't edit note)" plus opening the journal/calendar, and right-clicking a completed segment jumps to its journal line.
+- **Independent or task-bound**: click play to reserve an upcoming block independently (or auto-bind your active manual `DOING` task), right-click any open manual task in "Mainline", "Up next", "Won't fit", "Parked", or directly on **open task segments on the spiral** (the menu shows the segment title, time, and parent block if inherited, places Pomodoro actions first, and switches to "⏹ Stop current Pomodoro" when that task is already running; otherwise shows "🍅 Start Pomodoro", "🍅 Start with estimate", and quick `25m` / `15m` options), or run the command "Start Pomodoro on task at cursor" in today's daily note. Right-clicking a **fixed event row or segment** offers "🍅 Standalone Pomodoro (won't edit note)" plus opening the journal/calendar. Right-clicking a completed task in "Done", "Mainline", "Today's review", or on the spiral lets you **Record / Edit actual time** (`25m` / `1h10m` writes `- ⏱ total Xm` without fabricating timestamps, while `14:00-14:25` logs the span and draws it on the spiral) or jump to its journal line; untimed completed tasks stay in "Done" labeled "Not timed".
 - **Automatic `⏱` time logging**: when a task-bound Pomodoro finishes or stops early after ≥1 minute, it automatically writes and accumulates `- ⏱ HH:MM–HH:MM · total Xm` under the task block (even if "Write actual time into the note" is off) and prompts "Pause / Another round (or Keep DOING) / Mark DONE". Switching to another task settles and pauses the previous task; marking the task `DONE` or `PAUSED` manually automatically ends the active Pomodoro and writes its `⏱` span.
 - **On the spiral's outer rail**: an active Pomodoro splits into a solid arc for elapsed time and a dashed arc with a hollow end dot for the unrealized reservation, without pushing scheduled tasks back; clicking jumps to the bound task and right-clicking stops the active Pomodoro; completed rounds stay as subtle arcs on the outer rail (cancelling early leaves no trace).
 
@@ -351,19 +351,19 @@ The data comes from the same local session logs the agent collaboration section 
 | State | What it means |
 |---|---|
 | Compared | done, with actual time recorded. The row shows the difference: actual − estimate, `+12m` is over |
-| Not timed | done, but no actual time recorded. It says "Not timed", not 0 |
+| Not timed | done, but no actual time recorded. It says "Not timed", not 0 (right-click here or in "Done" to fill in actual time) |
 | Doing | not finished, in progress |
 | Paused | not finished, not running, worked on earlier |
 | Not started | no time spent yet |
-| No estimate | the line was never planned: an automatic 🤖 line, or `DONE 18:02 write script 2h` which records how long it took. Only actual is listed; it doesn't enter the comparison |
+| No estimate | the line only records how long it took (such as `DONE 18:02 write script 2h`) with no estimate to compare against. Only actual is listed; it doesn't enter the comparison |
 
 - The summary counts only the "Compared" ones: estimated total, actual total, how far off. Both sides are the same set of tasks; running and paused ones don't move the difference.
 - Estimates come from the duration on the line, or the default task length, because that's what scheduling used too.
-- Fixed events don't count (a time span is an agreement, not an estimate), nor do big items with children.
+- Fixed events don't count (a time span is an agreement, not an estimate), nor do big items with children. Pure AI-logged `🤖` entries carry actual time directly without estimates and are excluded from Day review's estimate comparison (while `🤖` child lines under a human task still roll up into the parent's actual time).
 - Being over is highlighted in orange; being under isn't marked: saved time isn't a credit, and extra time isn't a fault.
 - The Telegram "slept" receipt and the "Status now" panel carry this summary line too.
 
-The first five states and the summary follow Nautilus Log's daily review; "No estimate" is added here, because machine-written lines have no estimate and comparing them to the default 15 minutes would mean nothing.
+The first five states and the summary follow Nautilus Log's daily review; "No estimate" handles completed lines that only record actual duration without a prior estimate.
 
 ## 📏 Estimate vs actual
 

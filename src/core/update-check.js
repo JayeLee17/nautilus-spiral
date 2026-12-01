@@ -2,6 +2,7 @@
 // Zero-host pure module: no Obsidian, DOM, Node, or network globals.
 
 export const GITHUB_REPO_URL = "https://github.com/MatsuriMW/nautilus-spiral";
+export const GITHUB_WIKI_URL = "https://github.com/MatsuriMW/nautilus-spiral/wiki";
 export const GITHUB_ISSUES_URL = "https://github.com/MatsuriMW/nautilus-spiral/issues";
 export const ROADMAP_URL = "https://matsuri.site/portfolio/journal-workflow/#wishlist";
 export const RELEASES_API_URL = "https://api.github.com/repos/MatsuriMW/nautilus-spiral/releases/latest";

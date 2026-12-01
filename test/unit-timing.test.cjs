@@ -9,11 +9,13 @@ const { ROOT_DIR } = require("./helpers.cjs");
     constants,
     journal,
     timing,
+    schedule,
   ] = await Promise.all([
     import(pathToFileURL(path.join(ROOT_DIR, "src/i18n/index.js")).href),
     import(pathToFileURL(path.join(ROOT_DIR, "src/core/constants.js")).href),
     import(pathToFileURL(path.join(ROOT_DIR, "src/core/journal.js")).href),
     import(pathToFileURL(path.join(ROOT_DIR, "src/core/timing-rules.js")).href),
+    import(pathToFileURL(path.join(ROOT_DIR, "src/core/schedule.js")).href),
   ]);
 
   setLocale("zh-CN");
@@ -567,6 +569,40 @@ const { ROOT_DIR } = require("./helpers.cjs");
       "- PAUSED 写报告\n\t- ⏱ 09:00–09:30、10:00–10:25 · 共 45m",
       "explicit manual clock total (20m) is preserved + 25m = 45m instead of 55m",
     );
+  }
+
+  // 12. upsertManualActualTimeLine + duration-only settleDoneTasks guard
+  {
+    const durWritten = timing.upsertManualActualTimeLine(
+      "- DONE 15:00 复盘收尾 30m\n\t- 补充说明",
+      0,
+      { kind: "duration", minutes: 25 },
+      cfg,
+    );
+    assert.equal(durWritten, "- DONE 15:00 复盘收尾 30m\n\t- 补充说明\n\t- ⏱ 共 25m");
+
+    const rangeWritten = timing.upsertManualActualTimeLine(
+      "- DONE 复盘收尾 30m\r\n\t- ⏱ 共 25m\r\n\t- ⏱ 10:00–10:15 · 共 15m · Claude <!-- ad-clock:deadbeef -->",
+      0,
+      { kind: "range", start: 14 * 60, end: 14 * 60 + 25, minutes: 25 },
+      cfg,
+    );
+    assert.equal(
+      rangeWritten,
+      "- DONE 复盘收尾 30m\r\n\t- ⏱ 14:00–14:25 · 共 25m\r\n\t- ⏱ 10:00–10:15 · 共 15m · Claude <!-- ad-clock:deadbeef -->",
+      "replaces manual ⏱ in-place, preserves CRLF and ad-clock sibling",
+    );
+
+    const settleMd = "- DONE 15:00 复盘收尾 30m\n\t- ⏱ 共 25m\n- DONE 16:00 无预估复盘\n\t- ⏱ 共 25m";
+    const settleItems = journal.parseJournal(settleMd, cfg);
+    schedule.applyWork(settleItems, cfg, "2026-12-01", 17 * 60, 0, {});
+    timing.settleDoneTasks(settleItems, {});
+    assert.deepEqual(settleItems[0].segments, [], "duration-only ⏱ must not fabricate a spiral arc");
+    assert.equal(settleItems[0].est, 30);
+    assert.equal(settleItems[0].spentToday, 25);
+    assert.equal(schedule.resolveDoneTaskActualMinutes(settleItems[0]), 25);
+    assert.deepEqual(settleItems[1].segments, [], "duration-only ⏱ without estimate also avoids fabricating a spiral arc");
+    assert.equal(settleItems[1].dur, 25);
   }
 
   console.log("PASS timing-rules: status triggers, dropped-task clock writeback, redundancy guard & done settlement verified");

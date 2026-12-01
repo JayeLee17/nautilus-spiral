@@ -8,7 +8,7 @@
 
 [English](README.md) · **简体中文**
 
-[![License: MIT](https://img.shields.io/badge/license-MIT-3b82f6.svg)](LICENSE)
+[![License: AGPL-3.0-or-later](https://img.shields.io/badge/license-AGPL--3.0--or--later-3b82f6.svg)](LICENSE)
 [![Release](https://img.shields.io/github/v/release/MatsuriMW/nautilus-spiral?color=ef5b5b&label=release)](https://github.com/MatsuriMW/nautilus-spiral/releases)
 
 [**安装插件**](#快速开始安装与使用) · [What's New](#whats-new) · [使用指南](./docs/guide.zh-CN.md) · [与 Agent Deck 联动](#与-agent-deck-联动) · [Roadmap](https://matsuri.site/portfolio/journal-workflow/#wishlist) · [用户群](#用户群) · [X (@Matsurimywaifu)](https://x.com/Matsurimywaifu)
@@ -40,7 +40,7 @@ https://github.com/user-attachments/assets/1e0967bc-d498-456a-9d82-46750d761c08
 
 ## What's New
 
-近期版本（v2.6.8–v2.6.19）新增了**螺旋外圈引导标签**、**悬停联动高亮与未记录时段查看**、**紧凑顶栏作息与标签开关**、**日记内嵌只读螺旋图**（`nautilus-spiral` 代码块）、**四页重组设置**、**中英双语示例与使用指南**，以及全新的**六维螺旋复盘面板**（支持日 / 周 / 月视角）。
+近期版本新增了**螺旋外圈引导标签**、**悬停联动高亮与未记录时段查看**、**紧凑顶栏作息与标签开关**、**日记内嵌只读螺旋图**（`nautilus-spiral` 代码块）、**六页设置导航**（含预估优先轻量预设与独立「复盘与计时」页）、**中英双语示例与使用指南**，以及全新的**六维螺旋复盘面板**（支持日 / 周 / 月视角）。
 
 - **外圈引导标签与自适应避让**：支持双行详情卡片与沿轮廓排布的紧凑单行标签，密集日程下自动错开防遮挡；底部时段自动向下引出标注，避免拥挤。
 - **悬停联动与顶部详情条**：鼠标移到任意任务弧段或未记录斜纹区时，同步高亮弧段与实线引导线，并在顶部直接展示完整时段、用时与项目标题。
@@ -177,4 +177,4 @@ https://github.com/user-attachments/assets/5d0b1f2a-335b-49c9-8504-fa37d5e4a60c
 
 后续规划与功能需求整理在 [Roadmap](https://matsuri.site/portfolio/journal-workflow/#wishlist)，欢迎提出建议或为你想要的功能投票。也可以在 Twitter 上关注进展与反馈问题：[@Matsurimywaifu](https://x.com/Matsurimywaifu)。
 
-MIT License.
+采用 [GNU AGPL v3.0 或更高版本](LICENSE)（`AGPL-3.0-or-later`）开源许可。

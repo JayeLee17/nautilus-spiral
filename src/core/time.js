@@ -463,3 +463,59 @@ export function resolveBoundInput(kind, rawValue, s1, cfg) {
   if (tVal > 36 * 60) return { bad: t("modals.end_cannot_exceed_1_12_tpl", { v0: s }) };
   return { t: tVal };
 }
+
+/**
+ * Parse a user-entered actual time string as either a clock range (e.g. "14:00-14:25")
+ * or a duration-only value (e.g. "25m", "1h10m", "25").
+ */
+export function parseActualTimeInput(rawValue, cfg = {}) {
+  const trimmed = String(rawValue ?? "").trim();
+  if (!trimmed) return { empty: true };
+
+  let start = null, end = null;
+  const er = parseEnglishRange(trimmed);
+  if (er && er.raw.trim() === trimmed) {
+    start = normalize(er.start, cfg);
+    end = er.end >= 1440 ? er.end : normalize(er.end, cfg);
+    if (end <= start) end += 1440;
+  } else {
+    const rmRaw = new RegExp(`^${RANGE_RE.source}$`).exec(trimmed);
+    const rm = rmRaw ? parseRangeMatch(rmRaw) : null;
+    if (rm) {
+      start = normalize(rm.start, cfg);
+      end = normalize(rm.end, cfg);
+      if (end <= start) end += 1440;
+    } else {
+      const br = /^(\d{1,2})\s*(?:-|–|—|~|～|到|至)\s*(\d{1,2})$/.exec(trimmed);
+      if (br && +br[1] <= 24 && +br[2] <= 24 && +br[1] !== +br[2]) {
+        start = normalize(+br[1] * 60, cfg);
+        end = normalize(+br[2] * 60, cfg);
+        if (end <= start) end += 1440;
+      }
+    }
+  }
+
+  if (start != null && end != null) {
+    const minutes = Math.round(end - start);
+    if (minutes >= 1 && minutes <= 1440) {
+      return { kind: "range", start, end, minutes };
+    }
+    return { bad: t("modals.actual_time_invalid_tpl", { v0: trimmed }) };
+  }
+
+  if (/[:：\-–—~～到至]/.test(trimmed)) {
+    return { bad: t("modals.actual_time_invalid_tpl", { v0: trimmed }) };
+  }
+
+  let minutes = null;
+  if (/^\d+(?:\.\d+)?$/.test(trimmed)) {
+    minutes = Math.round(Number(trimmed));
+  } else {
+    const d = parseDuration(trimmed);
+    if (d != null && stripDuration(trimmed) === "") minutes = d;
+  }
+  if (minutes != null && minutes >= 1 && minutes <= 1440) {
+    return { kind: "duration", minutes };
+  }
+  return { bad: t("modals.actual_time_invalid_tpl", { v0: trimmed }) };
+}

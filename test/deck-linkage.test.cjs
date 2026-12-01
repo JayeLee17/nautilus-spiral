@@ -331,7 +331,7 @@ console.log('PASS styles.css 状态色板与 Agent Deck 完全一致');
     [['🤖 历史主线调研', 'done'], ['🤖 进行中主线', 'open'], ['🤖 未完主线子块', 'done']]
   );
 
-  // showTimeRange=false（母块无时段、子块带 - ⏱）的 DOING 🤖 在 applyWork 与 dayReview 中正确读取实际耗时
+  // showTimeRange=false（母块无时段、子块带 - ⏱）的 DOING 🤖 在 applyWork 中正确读取实际耗时，并在 dayReview 中排除纯 AI 行
   const noRangeItems = parseJournal([
     '- DOING 🤖 **纯子块时段任务**',
     '  - ⏱ 10:00–10:25 · 共 25m · Codex',
@@ -340,8 +340,7 @@ console.log('PASS styles.css 状态色板与 Agent Deck 完全一致');
   assert.deepEqual(Array.from(noRangeItems[0].worked[0]), [10 * 60, 10 * 60 + 25]);
   assert.equal(noRangeItems[0].spentToday, 25);
   const rev = dayReview(noRangeItems, DEFAULTS, { live: true, auto: new Set(['🤖 纯子块时段任务']) });
-  assert.equal(rev.rows[0].actualMinutes, 25);
-  assert.equal(rev.rows[0].state, 'live');
+  assert.equal(rev.rows.length, 0, '纯 AI 自动记录条目不进入今日复盘预估对比');
 
   // 8. 母块展示与排程优先级高于缩进 🤖 子块：不抢 main、顶格 DOING 拿 lane 0、非进行中母块排在子块前、paintSegs 浅层压深层
   const prioMd = [

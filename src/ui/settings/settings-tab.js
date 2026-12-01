@@ -18,6 +18,7 @@ import { isValidDiscordWebhook } from "../../core/validation.js";
 import {
   GITHUB_ISSUES_URL,
   GITHUB_REPO_URL,
+  GITHUB_WIKI_URL,
   ROADMAP_URL,
   isNewerVersion,
 } from "../../core/update-check.js";
@@ -1074,17 +1075,10 @@ export class SpiralSettings extends OB.PluginSettingTab {
     const version = this.plugin.manifest?.version || "0.0.0";
     const stack = containerEl.createDiv({ cls: "naut-about-stack" });
 
-    const intro = stack.createDiv({ cls: "naut-about-card naut-about-intro" });
-    const introHead = intro.createDiv({ cls: "naut-about-card-head" });
-    introHead.createDiv({ cls: "naut-about-card-title", text: "Nautilus Spiral" });
-    introHead.createSpan({ cls: "naut-about-version-pill", text: `v${version}` });
-    intro.createDiv({ cls: "naut-about-sub", text: t("settings.about_tagline") });
-    const introBtns = intro.createDiv({ cls: "naut-about-actions" });
-    const guideBtn = introBtns.createEl("button", { text: t("settings.open_guide_example"), attr: { type: "button" } });
-    guideBtn.onclick = () => this.plugin.openWelcomeGuide?.();
-
     const support = stack.createDiv({ cls: "naut-about-card" });
-    support.createDiv({ cls: "naut-about-card-title", text: t("settings.version_and_support") });
+    const supportHead = support.createDiv({ cls: "naut-about-card-head" });
+    supportHead.createDiv({ cls: "naut-about-card-title", text: t("settings.version_and_support") });
+    supportHead.createSpan({ cls: "naut-about-version-pill", text: `v${version}` });
     const meta = support.createDiv({ cls: "naut-about-meta" });
     meta.createDiv({ text: t("settings.version_license_tpl", { v0: version }) });
     meta.createDiv({ text: t("settings.about_support_desc") });
@@ -1125,6 +1119,8 @@ export class SpiralSettings extends OB.PluginSettingTab {
         }
       };
     }
+    const wikiBtn = btns.createEl("button", { cls: "mod-cta", text: t("settings.open_wiki"), attr: { type: "button" } });
+    wikiBtn.onclick = () => host.openExternalUrl(GITHUB_WIKI_URL);
     const repoBtn = btns.createEl("button", { text: t("settings.open_github_repo"), attr: { type: "button" } });
     repoBtn.onclick = () => host.openExternalUrl(GITHUB_REPO_URL);
     const issueBtn = btns.createEl("button", { text: t("settings.report_issue"), attr: { type: "button" } });
@@ -1133,5 +1129,12 @@ export class SpiralSettings extends OB.PluginSettingTab {
     roadmapBtn.onclick = () => host.openExternalUrl(ROADMAP_URL);
     const copyBtn = btns.createEl("button", { text: t("settings.copy_debug_info"), attr: { type: "button" } });
     copyBtn.onclick = () => this.plugin.copyDebugInfo?.();
+
+    const intro = stack.createDiv({ cls: "naut-about-card naut-about-intro" });
+    intro.createDiv({ cls: "naut-about-card-title", text: "Nautilus Spiral" });
+    intro.createDiv({ cls: "naut-about-sub", text: t("settings.about_tagline") });
+    const introBtns = intro.createDiv({ cls: "naut-about-actions" });
+    const guideBtn = introBtns.createEl("button", { text: t("settings.open_guide_example"), attr: { type: "button" } });
+    guideBtn.onclick = () => this.plugin.openWelcomeGuide?.();
   }
 }

@@ -373,8 +373,8 @@ export function buildPeriodReview(daySnapshots = [], cfg = DEFAULTS, opts = {}) 
         gameSegs.push(...gSegs);
         continue;
       }
+      const isAuto = isAutoTask(tk, autoSet);
       if (!tk.container && !isReviewItem(tk)) {
-        const isAuto = isAutoTask(tk, autoSet);
         const isPlanned = !isAuto && (tk.explicitDur || tk.est > 0 || tk.main || tk.mainA || tk.prio);
         if (tk.state === "done") {
           totalDoneTasks++;
@@ -429,7 +429,7 @@ export function buildPeriodReview(daySnapshots = [], cfg = DEFAULTS, opts = {}) 
       }
       const aiAssisted = Boolean(ta.aiAssisted || aMin > 0 || aTok > 0);
       const rk = `${dayKey}|${tk.label}`;
-      if (tk.state === "done" && tk.est > 0 && (segs.length || clockTot) && spentAny >= 1) {
+      if (!isAuto && tk.state === "done" && tk.est > 0 && (segs.length || clockTot) && spentAny >= 1) {
         const row = {
           day: dayKey, dateStr, path: snap.path || "", line: tk.line ?? 0, label: tk.label, key: workKey(tk.label), kind: "task",
           est: tk.est, actual: spentAny, humanMin: hMin, aiMin: aMin, aiTok: aTok,
@@ -441,7 +441,7 @@ export function buildPeriodReview(daySnapshots = [], cfg = DEFAULTS, opts = {}) 
       } else if (spentAny >= 1 || ta.sessions > 0) {
         taskWorkRows.push({
           day: dayKey, dateStr, path: snap.path || "", line: tk.line ?? 0, label: tk.label, key: workKey(tk.label), kind: "task",
-          est: tk.est || null, actual: spentAny, humanMin: hMin, aiMin: aMin, aiTok: aTok,
+          est: isAuto ? null : (tk.est || null), actual: spentAny, humanMin: hMin, aiMin: aMin, aiTok: aTok,
           aiAssisted, aiSessions: ta.sessions, aiTurns: ta.turns, aiAgents: ta.agents,
           variance: null, ratio: null, cats, reasonKey: rk, reason: reasons[rk] || "", weekLabel: isoWeekOf(snap),
         });

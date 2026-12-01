@@ -586,9 +586,11 @@ function makeFakeApp({ TFile, initialFiles = {} } = {}) {
     mobTab.renderActivity(mobRoot);
     assert.ok(mobRoot.children.some((c) => c.tagName === 'P' && c.textContent.includes('仅支持桌面端')), 'mobile shows desktop-only log note safely');
 
-    // About page renders cards, buttons, and hides empty TOC
+    // About page renders 版本与支持 first (with Wiki button), intro card second, and hides empty TOC
+    const aboutOpenedUrls = [];
     const aboutTab = new SpiralSettings({}, {
       ...fakePlugin,
+      host: { openExternalUrl: (u) => aboutOpenedUrls.push(u) },
       manifest: { version: '2.7.0' },
       _latestReleaseInfo: { latestVersion: '2.8.0', currentVersion: '2.7.0', url: 'https://github.com/MatsuriMW/nautilus-spiral/releases/tag/v2.8.0' },
       checkForUpdates: async () => null,
@@ -597,18 +599,25 @@ function makeFakeApp({ TFile, initialFiles = {} } = {}) {
     });
     const aboutRoot = makeEl('div');
     aboutTab.renderAbout(aboutRoot);
-    const aboutButtons = [];
+    const aboutStack = aboutRoot.children[0];
+    assert.ok(aboutStack.children[0].children.some((c) => c.children?.some((n) => n.textContent === '版本与支持')), 'Version & support is the first card in About');
+    assert.ok(aboutStack.children[1].children.some((c) => c.textContent === 'Nautilus Spiral'), 'Nautilus Spiral intro is the second card in About');
+    const aboutBtnNodes = [];
     const walkBtns = (node) => {
-      if (node.tagName === 'BUTTON') aboutButtons.push(node.textContent);
+      if (node.tagName === 'BUTTON') aboutBtnNodes.push(node);
       for (const ch of node.children || []) walkBtns(ch);
     };
     walkBtns(aboutRoot);
+    const aboutButtons = aboutBtnNodes.map((b) => b.textContent);
     assert.ok(aboutButtons.includes('检查更新'));
+    assert.ok(aboutButtons.includes('学习手册（Wiki）'));
     assert.ok(aboutButtons.includes('打开 GitHub 仓库'));
     assert.ok(aboutButtons.includes('反馈 Issue'));
     assert.ok(aboutButtons.includes('查看 Roadmap'));
     assert.ok(aboutButtons.includes('复制调试信息'));
     assert.ok(aboutButtons.includes('去更新'));
+    aboutBtnNodes.find((b) => b.textContent === '学习手册（Wiki）').onclick();
+    assert.deepEqual(aboutOpenedUrls, ['https://github.com/MatsuriMW/nautilus-spiral/wiki']);
     const tocMock = makeEl('nav');
     aboutTab.containerEl = makeEl('div');
     aboutTab.containerEl.scrollTop = 0;

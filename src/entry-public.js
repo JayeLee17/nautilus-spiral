@@ -68,6 +68,8 @@ import {
   settleDoneTasks,
   shouldWriteClockOnKeyword,
   upsertAutoClockLine,
+  upsertManualActualTimeLine,
+  upsertManualActualTimeLines,
 } from "./core/timing-rules.js";
 import {
   isPastDate,
@@ -180,7 +182,9 @@ import {
   formatTaskDur,
   formatTaskTip,
   isAutoTask,
+  isUntimedDoneTask,
   pastGaps,
+  resolveDoneTaskActualMinutes,
   schedule,
 } from "./core/schedule.js";
 import {
@@ -207,6 +211,7 @@ import {
   formatScheduleDesc,
   matchSchedulePreset,
   normalize,
+  parseActualTimeInput,
   parseClockInput,
   parseDuration,
   parseEnglishRange,
@@ -232,6 +237,7 @@ import { isValidDiscordWebhook } from "./core/validation.js";
 import {
   GITHUB_ISSUES_URL,
   GITHUB_REPO_URL,
+  GITHUB_WIKI_URL,
   RELEASES_API_URL,
   RELEASES_PAGE_URL,
   ROADMAP_URL,
@@ -327,6 +333,7 @@ import {
   readGameLogStore,
   stopSteamLogWatcher,
 } from "./plugin/game-cache.js";
+import { ActualTimeModal } from "./ui/modals/actual-time-modal.js";
 import { AiSessionsModal } from "./ui/modals/ai-sessions-modal.js";
 import { BoundsModal } from "./ui/modals/bounds-modal.js";
 import { GoalModal } from "./ui/modals/goal-modal.js";
@@ -380,6 +387,8 @@ export const core = {
   settleDoneTasks,
   shouldWriteClockOnKeyword,
   upsertAutoClockLine,
+  upsertManualActualTimeLine,
+  upsertManualActualTimeLines,
   ganttOf,
   goalUnder,
   WIDGET_BLOCK_ID_RE,
@@ -411,6 +420,7 @@ export const core = {
   allSchedulePresets,
   matchSchedulePreset,
   computeSpiralBounds,
+  parseActualTimeInput,
   parseClockInput,
   resolveBoundInput,
   clock,
@@ -466,6 +476,8 @@ export const core = {
   capSummary,
   pastGaps,
   isAutoTask,
+  isUntimedDoneTask,
+  resolveDoneTaskActualMinutes,
   formatTaskDur,
   formatTaskTip,
   dayReview,
@@ -534,6 +546,7 @@ export const core = {
   buildWelcomeGuideMarkdown,
   isValidDiscordWebhook,
   GITHUB_REPO_URL,
+  GITHUB_WIKI_URL,
   GITHUB_ISSUES_URL,
   ROADMAP_URL,
   RELEASES_API_URL,
@@ -625,6 +638,7 @@ export const core = {
   getColors,
   getReviewReasons,
   StatusModal,
+  ActualTimeModal,
   AiSessionsModal,
   BoundsModal,
   SchedulePresetModal,

@@ -22,6 +22,7 @@ import {
   openEventMenu,
   openScheduleMenu,
   openUpNextMenu,
+  recordDoneActualTime,
   setUpNextKeyword,
   setUpNextPriority,
 } from "./menus.js";
@@ -515,6 +516,7 @@ export class SpiralView extends OB.ItemView {
   openUpNextMenu(e, file, dayKey, item, curPrio = "", opts = {}) { return openUpNextMenu(this, e, file, dayKey, item, curPrio, opts); }
   openEventMenu(e, file, dayKey, item, opts = {}) { return openEventMenu(this, e, file, dayKey, item, opts); }
   openDoneMenu(e, file, item, opts = {}) { return openDoneMenu(this, e, file, item, opts); }
+  recordDoneActualTime(file, dayKey, item, parsed) { return recordDoneActualTime(this, file, dayKey, item, parsed); }
   openActivePomoMenu(e, activePomo = this.plugin?.settings?.pomodoro?.active) { return openActivePomoMenu(this, e, activePomo); }
   openScheduleMenu(e, date, dayKey, anchorEl = null) { return openScheduleMenu(this, e, date, dayKey, anchorEl); }
 

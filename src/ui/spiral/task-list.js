@@ -3,7 +3,7 @@ import { AI_AGENTS } from "../../core/constants.js";
 import { aiAgentColor, aiAgentName, aiPick, dayAgentKeys, fmtTok } from "../../core/ai-core.js";
 import { canonKw, isCountedDoneTask, isReviewItem } from "../../core/journal.js";
 import { calibratedEstimate } from "../../core/review.js";
-import { dayReview, formatTaskDur, formatTaskTip, isAutoTask } from "../../core/schedule.js";
+import { dayReview, formatTaskDur, formatTaskTip, isAutoTask, isUntimedDoneTask, resolveDoneTaskActualMinutes } from "../../core/schedule.js";
 import { clockDay, clockRange, dur, signed, workKey } from "../../core/time.js";
 import { appendPriorityBadge } from "../../editor/priority-dom.js";
 import { isVaultFile } from "../../host/obsidian-guards.js";
@@ -124,6 +124,8 @@ export function renderTaskSectionsInto({
         row.oncontextmenu = (e) => view.openUpNextMenu(e, file, dayKey, r.item, curPrio);
       } else if (r.canEventMenu) {
         row.oncontextmenu = (e) => view.openEventMenu(e, file, dayKey, r.item);
+      } else if (r.canDoneMenu) {
+        row.oncontextmenu = (e) => view.openDoneMenu(e, file, r.item, { dayKey, autoKeys });
       }
     }
   };
@@ -177,14 +179,24 @@ export function renderTaskSectionsInto({
                   : dayRel < 0
                     ? t("spiral.unfinished")
                     : t("spiral.won_t_fit");
+      const isDoneTask = tk.state === "done" && it.kind === "task";
+      const untimedDone = isDoneTask && isUntimedDoneTask(it, autoKeys);
+      const doneActual = isDoneTask ? resolveDoneTaskActualMinutes(it, autoKeys, { includeBefore: true, floor: false }) : 0;
       rows.push({
         item: it,
         inMain: true,
         canMenu: !playing && it.kind === "task" && it.state === "open" && !it.container && it.line != null,
-        cls: "is-main" + (tk.state === "done" ? " is-done" : "") + (live ? " is-doing" : "") + (time === t("spiral.won_t_fit") || time === t("spiral.unfinished") ? " is-over" : ""),
+        canDoneMenu: !playing && isDoneTask && it.line != null,
+        cls: "is-main" + (tk.state === "done" ? " is-done" : "") + (untimedDone ? " is-untimed" : "") + (live ? " is-doing" : "") + (time === t("spiral.won_t_fit") || time === t("spiral.unfinished") ? " is-over" : ""),
         time,
-        dur: tk.state === "done" ? dur(it.dur) : q ? durText(q) : dur(it.end - it.start),
-        tip: q ? tipOf(q) : "",
+        dur: isDoneTask
+          ? (untimedDone ? t("spiral.not_timed") : doneActual > 0 ? dur(doneActual) : dur(it.dur))
+          : tk.state === "done"
+            ? dur(it.dur)
+            : q
+              ? durText(q)
+              : dur(it.end - it.start),
+        tip: isDoneTask && untimedDone ? t("spiral.right_click_to_record_actual") : (q ? tipOf(q) : ""),
         taskPriority: view._taskPriority,
       });
     }
@@ -275,12 +287,19 @@ export function renderTaskSectionsInto({
     dur: dur(o.segs.reduce((n, [a, b]) => n + b - a, 0)),
   })));
   const doneTasks = items.filter((i) => isCountedDoneTask(i)).sort((a, b) => (a.doneAt ?? 1e9) - (b.doneAt ?? 1e9));
-  section(t("spiral.done_tpl", { v0: doneTasks.length }), doneTasks.map((tk) => ({
-    item: tk,
-    cls: isReviewItem(tk) ? "is-done is-review" : "is-done",
-    time: tk.actual ? clockRange(tk.actual[0], tk.actual[1]) : tk.doneAt != null ? clockDay(tk.doneAt) : "—",
-    dur: !tk.actual && !isReviewItem(tk) && tk.spentToday > 0 ? dur(tk.spentToday) : dur(tk.dur),
-  })));
+  section(t("spiral.done_tpl", { v0: doneTasks.length }), doneTasks.map((tk) => {
+    const rev = isReviewItem(tk);
+    const untimed = isUntimedDoneTask(tk, autoKeys);
+    const actualMin = resolveDoneTaskActualMinutes(tk, autoKeys, { includeBefore: true, floor: false });
+    return {
+      item: tk,
+      canDoneMenu: !playing && tk.line != null,
+      cls: (rev ? "is-done is-review" : "is-done") + (untimed ? " is-untimed" : ""),
+      time: tk.actual ? clockRange(tk.actual[0], tk.actual[1]) : tk.doneAt != null ? clockDay(tk.doneAt) : "—",
+      dur: untimed ? t("spiral.not_timed") : (!rev && actualMin > 0 ? dur(actualMin) : dur(tk.dur)),
+      tip: untimed ? t("spiral.right_click_to_record_actual") : "",
+    };
+  }));
 }
 
 export function renderAiSummary({ list, plugin, store, date, ai }) {
@@ -355,7 +374,8 @@ export function renderAiSummary({ list, plugin, store, date, ai }) {
 
 export function renderDayReviewSection({ list, view, plugin, items, file, dayKey, live }) {
   const cfg = plugin.settings;
-  const r = dayReview(items, cfg, { live, auto: plugin.autoKeys(dayKey) });
+  const autoKeys = plugin.autoKeys(dayKey);
+  const r = dayReview(items, cfg, { live, auto: autoKeys });
   if (!r.rows.length) return;
   const s = r.summary;
   const open = cfg.dayReviewFolded === false;
@@ -402,8 +422,12 @@ export function renderDayReviewSection({ list, view, plugin, items, file, dayKey
         x.plannedMinutes != null ? t("spiral.est_tpl", { v0: dur(x.plannedMinutes) }) : "",
         x.actualMinutes > 0 ? t("spiral.actual_tpl", { v0: dur(x.actualMinutes) }) : x.state === "not-tracked" ? t("spiral.not_timed") : "",
       ].filter(Boolean).join(" · "),
+      attr: x.state === "not-tracked" ? { title: t("spiral.right_click_to_record_actual") } : {},
     });
     row.onclick = () => plugin.openItem(file, x.item);
+    if (x.done && x.item?.kind === "task" && x.item.line != null) {
+      row.oncontextmenu = (e) => view.openDoneMenu(e, file, x.item, { dayKey, autoKeys });
+    }
   }
 }
 

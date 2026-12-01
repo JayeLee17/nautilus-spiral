@@ -8,7 +8,7 @@
 
 **English** · [简体中文](README.zh-CN.md)
 
-[![License: MIT](https://img.shields.io/badge/license-MIT-3b82f6.svg)](LICENSE)
+[![License: AGPL-3.0-or-later](https://img.shields.io/badge/license-AGPL--3.0--or--later-3b82f6.svg)](LICENSE)
 [![Release](https://img.shields.io/github/v/release/MatsuriMW/nautilus-spiral?color=ef5b5b&label=release)](https://github.com/MatsuriMW/nautilus-spiral/releases)
 
 [**Install**](#quick-start-install--use) · [What's New](#whats-new) · [User Guide](./docs/guide.md) · [Works with Agent Deck](#works-with-agent-deck) · [Roadmap](https://matsuri.site/portfolio/journal-workflow/#wishlist) · [Community](#community) · [X (@Matsurimywaifu)](https://x.com/Matsurimywaifu)
@@ -40,7 +40,7 @@ The interface switches automatically between English and Chinese based on Obsidi
 
 ## What's New
 
-Recent updates (v2.6.8–v2.6.19) introduce **outer spiral callout labels**, **interactive segment & unrecorded-gap inspection**, a **compact schedule & label toolbar**, **embedded daily spirals** (`nautilus-spiral` code blocks), a **reorganized 4-tab settings panel**, a **bilingual interactive example & guide note**, and a **6-dimensional Spiral Review dashboard** (Day / Week / Month).
+Recent updates introduce **outer spiral callout labels**, **interactive segment & unrecorded-gap inspection**, a **compact schedule & label toolbar**, **embedded daily spirals** (`nautilus-spiral` code blocks), a **6-tab settings panel** (with an estimate-first lightweight preset and a dedicated **Review & timing** tab), a **bilingual interactive example & guide note**, and a **6-dimensional Spiral Review dashboard** (Day / Week / Month).
 
 - **Outer spiral callout labels**: Two-line detail cards and compact contour-aligned labels automatically stack along the spiral rim—or drop below the dial for lower-arc blocks—to stay collision-free even on dense multi-agent days.
 - **Hover-linked inspection**: Hovering any task arc or hatched unrecorded gap highlights its leader line and reveals the exact time span, duration, and project summary in the top bar.
@@ -177,4 +177,4 @@ You can also ask in [GitHub Issues](https://github.com/MatsuriMW/nautilus-spiral
 
 Planned features and requests live on the [Roadmap](https://matsuri.site/portfolio/journal-workflow/#wishlist)—feel free to suggest ideas or vote. You can also follow updates and share feedback on Twitter: [@Matsurimywaifu](https://x.com/Matsurimywaifu).
 
-MIT License.
+Licensed under [GNU AGPL v3.0 or later](LICENSE) (`AGPL-3.0-or-later`).

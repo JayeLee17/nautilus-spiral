@@ -405,13 +405,6 @@ export function upsertAutoClockLine(
   const eol = String(text || "").includes("\r\n") ? "\r\n" : "\n";
   const lines = splitLines(text);
 
-  const isAgentClockLine = (raw) => {
-    if (!/^\s*[-*+]\s+⏱/.test(raw)) return false;
-    if (/<!--\s*ad-clock:[a-f0-9]+\s*-->/.test(raw)) return true;
-    const parsed = parseClock(raw.replace(/^\s*[-*+]\s+/, ""), cfg);
-    return Boolean(parsed?.isAgent);
-  };
-
   const extractManualClockSegs = (ownerLine) => {
     const bWidth = indW(lines[ownerLine]);
     let childW = null;
@@ -421,7 +414,7 @@ export function upsertAutoClockLine(
       const w = indW(lines[i]);
       if (w <= bWidth) break;
       if (childW == null || w < childW) childW = w;
-      if (w === childW && /^\s*[-*+]\s+⏱/.test(lines[i]) && !isAgentClockLine(lines[i])) {
+      if (w === childW && /^\s*[-*+]\s+⏱/.test(lines[i]) && !isAgentClockLine(lines[i], cfg)) {
         const parsed = parseClock(lines[i].replace(/^\s*[-*+]\s+/, ""), cfg);
         if (parsed?.segs?.length) out.push(...parsed.segs);
       }
@@ -441,44 +434,26 @@ export function upsertAutoClockLine(
   }
 
   const at = it.line;
-  const base = indW(lines[at]);
-  let directChildIndentWidth = null;
-  let directChildIndent = null;
-  let insertAfter = at;
-  for (let i = at + 1; i < lines.length; i++) {
-    if (!lines[i].trim()) continue;
-    const rawWs = /^\s*/.exec(lines[i])[0];
-    const w = rawWs.replace(/\t/g, "    ").length;
-    if (w <= base) break;
-    if (directChildIndentWidth == null || w < directChildIndentWidth) {
-      directChildIndentWidth = w;
-      directChildIndent = rawWs;
-    }
-    insertAfter = i;
-  }
-
+  const { insertAfter, directChildIndent, existingClockIdx } = findManualClockSlot(lines, at, cfg);
   let hasManualClock = false;
-  let existingClockIdx = -1;
   const incomingDur = merged.reduce((n, [a, b]) => n + b - a, 0);
   let preservedExtraTotal = null;
-  for (let i = at + 1; i <= insertAfter; i++) {
-    if (!lines[i].trim()) continue;
-    const w = indW(lines[i]);
-    if (w !== directChildIndentWidth) continue;
-    if (!/^\s*[-*+]\s+⏱/.test(lines[i]) || isAgentClockLine(lines[i])) continue;
+  if (existingClockIdx >= 0) {
     hasManualClock = true;
-    existingClockIdx = i;
-    const mc = parseClock(lines[i].replace(/^\s*[-*+]\s+/, ""), cfg);
+    const mc = parseClock(lines[existingClockIdx].replace(/^\s*[-*+]\s+/, ""), cfg);
     if (mc && !mc.partial && !/←\s*\S+\s*$/.test(it.label)) {
-      const extra = (mc.segs || []).filter(([ea, eb]) => merged.every(([a, b]) => eb <= a || ea >= b));
-      if (extra.length) {
-        if (mc.total != null && extra.length === (mc.segs || []).length) {
-          preservedExtraTotal = mc.total;
+      if (!(mc.segs || []).length && mc.total > 0) {
+        preservedExtraTotal = mc.total;
+      } else {
+        const extra = (mc.segs || []).filter(([ea, eb]) => merged.every(([a, b]) => eb <= a || ea >= b));
+        if (extra.length) {
+          if (mc.total != null && extra.length === (mc.segs || []).length) {
+            preservedExtraTotal = mc.total;
+          }
+          merged = unionSegs([...merged, ...extra]);
         }
-        merged = unionSegs([...merged, ...extra]);
       }
     }
-    break;
   }
 
   if (
@@ -517,6 +492,78 @@ export function upsertAutoClockLine(
   return lines.join(eol);
 }
 
+function isAgentClockLine(raw, cfg = {}) {
+  if (!/^\s*[-*+]\s+⏱/.test(raw)) return false;
+  if (/<!--\s*ad-clock:[a-f0-9]+\s*-->/.test(raw)) return true;
+  const parsed = parseClock(raw.replace(/^\s*[-*+]\s+/, ""), cfg);
+  return Boolean(parsed?.isAgent);
+}
+
+function findManualClockSlot(lines, ownerLine, cfg = {}) {
+  const base = indW(lines[ownerLine]);
+  let directChildIndentWidth = null;
+  let directChildIndent = null;
+  let insertAfter = ownerLine;
+  for (let i = ownerLine + 1; i < lines.length; i++) {
+    if (!lines[i].trim()) continue;
+    const rawWs = /^\s*/.exec(lines[i])[0];
+    const w = rawWs.replace(/\t/g, "    ").length;
+    if (w <= base) break;
+    if (directChildIndentWidth == null || w < directChildIndentWidth) {
+      directChildIndentWidth = w;
+      directChildIndent = rawWs;
+    }
+    insertAfter = i;
+  }
+  let existingClockIdx = -1;
+  for (let i = ownerLine + 1; i <= insertAfter; i++) {
+    if (!lines[i].trim()) continue;
+    if (indW(lines[i]) !== directChildIndentWidth) continue;
+    if (!/^\s*[-*+]\s+⏱/.test(lines[i]) || isAgentClockLine(lines[i], cfg)) continue;
+    existingClockIdx = i;
+    break;
+  }
+  return { insertAfter, directChildIndent, existingClockIdx };
+}
+
+/**
+ * Insert or update the manual `- ⏱` child line under `targetLine` from `parseActualTimeInput()`,
+ * preserving any Agent Deck `<!-- ad-clock:... -->` sibling lines.
+ */
+export function upsertManualActualTimeLines(lines, targetLine, parsed, cfg = {}) {
+  if (!Array.isArray(lines) || targetLine == null || targetLine < 0 || targetLine >= lines.length || !parsed) return 0;
+  const { insertAfter, directChildIndent, existingClockIdx } = findManualClockSlot(lines, targetLine, cfg);
+  const indent = directChildIndent ?? (/^\s*/.exec(lines[targetLine])[0] + "\t");
+  const line = parsed.kind === "range"
+    ? t("plugin.total_tpl", {
+      v0: indent,
+      v1: "",
+      v2: `${clock(parsed.start)}–${clock(parsed.end)}`,
+      v3: durTag(parsed.minutes),
+    })
+    : t("plugin.clock_duration_only_tpl", {
+      v0: indent,
+      v1: durTag(parsed.minutes),
+    });
+  if (existingClockIdx >= 0) {
+    if (lines[existingClockIdx] === line) return 0;
+    lines[existingClockIdx] = line;
+    return 1;
+  }
+  lines.splice(insertAfter + 1, 0, line);
+  return 1;
+}
+
+/**
+ * String wrapper over `upsertManualActualTimeLines` preserving `\r\n` / `\n` line endings.
+ */
+export function upsertManualActualTimeLine(text, targetLine, parsed, cfg = {}) {
+  const raw = String(text || "");
+  const eol = raw.includes("\r\n") ? "\r\n" : "\n";
+  const lines = splitLines(raw);
+  return upsertManualActualTimeLines(lines, targetLine, parsed, cfg) ? lines.join(eol) : raw;
+}
+
 /**
  * Resolve final `dur`, `doneAt`, and `segments` for completed tasks in `prepareSpiralDay()`.
  */
@@ -529,6 +576,7 @@ export function settleDoneTasks(items, doneTimesForDay = {}, { playing = false }
       const workedEnd = tk.worked.length ? tk.worked.at(-1)[1] : null;
       const staleDoneAt = Boolean(!tk.actual && tk.worked.length && at != null && at <= tk.worked[0][0]);
       tk.doneAt = (!staleDoneAt ? at : null) ?? workedEnd ?? at ?? null;
+      const hasDurationOnlyClock = Boolean(!tk.actual && !tk.worked.length && tk.clock && !tk.clock.segs?.length && tk.clock.total > 0);
       if (tk.actual && tk.worked.length) {
         const all = [...tk.worked, tk.actual].sort((a, b) => a[0] - b[0]);
         tk.segments = [];
@@ -539,7 +587,7 @@ export function settleDoneTasks(items, doneTimesForDay = {}, { playing = false }
         }
         tk.dur = Math.round(unionMin(tk.segments) + tk.spentBefore);
       } else {
-        tk.segments = tk.actual ? [tk.actual] : tk.worked.length ? tk.worked : at != null ? [[Math.max(0, at - tk.dur), at]] : [];
+        tk.segments = tk.actual ? [tk.actual] : tk.worked.length ? tk.worked : (!hasDurationOnlyClock && at != null) ? [[Math.max(0, at - tk.dur), at]] : [];
       }
       if (playing) tk._fullSegments = (tk.segments || []).map(([a, b]) => [a, b]);
     } else if (playing && tk.worked) {

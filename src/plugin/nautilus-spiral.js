@@ -705,7 +705,7 @@ export default class NautilusSpiral extends OB.Plugin {
   agentDeck() { return this.app?.plugins?.plugins?.["agent-deck"] || null; }
 
   deckState(dayKey) {
-    return this.agentDeckBridge.getDayState(dayKey, this.settings.format);
+    return this.agentDeckBridge?.getDayState(dayKey, this.settings.format) || {};
   }
 
   deckJournalBindings(dayKey, filePath) {

@@ -2,6 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import * as espree from "espree";
+import { runDesignLint } from "./lint-design.mjs";
 
 const DEFAULT_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -619,6 +620,7 @@ export async function runArchLint(root = DEFAULT_ROOT) {
   errors.push(...checkFileSizes(filesByRel));
   errors.push(...checkHostSubprocessWindowsHide(filesByRel));
   errors.push(...checkDirectiveComments(filesByRel));
+  errors.push(...runDesignLint(root).errors);
 
   const [zhMod, enMod, constMod, storeMod, apiMod, contractsMod, capsMod] = await Promise.all([
     import(pathToFileURL(path.join(srcDir, "i18n/zh.js")).href),
@@ -709,7 +711,7 @@ if (isCli) {
         console.error(`✗ arch lint failed (${res.errors.length} issue(s)):\n- ${res.errors.join("\n- ")}`);
         process.exit(1);
       }
-      console.log(`PASS lint-arch: ${res.fileCount} src/ files · 0 cycles · strict layer/Windows/protocol/i18n contracts${res.specChecked ? " · specs/SPEC.md bidirectional sync" : ""}`);
+      console.log(`PASS lint-arch: ${res.fileCount} src/ files · 0 cycles · strict layer/Windows/protocol/i18n/design contracts${res.specChecked ? " · specs/SPEC.md bidirectional sync" : ""}`);
     })
     .catch((err) => {
       console.error(err);

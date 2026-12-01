@@ -1,13 +1,15 @@
 import * as OB from "obsidian";
 import { t } from "../../i18n/index.js";
 import { KW_SOUND, UP_NEXT_MENU_GROUPS, UP_NEXT_PRIORITY_ITEMS } from "../../core/constants.js";
-import { canonKw, cycleUpNextStatus, kwLineChange, parseJournal, stepProgressLine, toKeyword } from "../../core/journal.js";
+import { canonKw, cycleUpNextStatus, isReviewItem, kwLineChange, parseJournal, stepProgressLine, toKeyword } from "../../core/journal.js";
 import { pomoMinutes } from "../../core/pomodoro.js";
 import { taskPriority, toPriority } from "../../core/priority.js";
-import { isAutoTask } from "../../core/schedule.js";
+import { isAutoTask, isUntimedDoneTask } from "../../core/schedule.js";
 import { truncText } from "../../core/spiral-math.js";
 import { allSchedulePresets, clock, clockDay, dur, formatScheduleDesc, matchSchedulePreset, workKey } from "../../core/time.js";
+import { upsertManualActualTimeLines } from "../../core/timing-rules.js";
 import { isVaultFile } from "../../host/obsidian-guards.js";
+import { ActualTimeModal } from "../modals/actual-time-modal.js";
 import { BoundsModal } from "../modals/bounds-modal.js";
 import { SchedulePresetModal } from "../modals/schedule-preset-modal.js";
 
@@ -37,7 +39,7 @@ export function bindInteractiveItemEvents({ target, item, header, view, plugin, 
   } else if (item.kind === "event") {
     target.addEventListener("contextmenu", (e) => view.openEventMenu(e, file, dayKey, item, { header }));
   } else if (item.kind === "task" && item.state === "done" && item.line != null) {
-    target.addEventListener("contextmenu", (e) => view.openDoneMenu(e, file, item, { header }));
+    target.addEventListener("contextmenu", (e) => view.openDoneMenu(e, file, item, { header, dayKey, autoKeys }));
   }
 }
 
@@ -349,6 +351,59 @@ export function openEventMenu(view, e, file, dayKey, item, opts = {}) {
   menu.showAtMouseEvent(e);
 }
 
+/**
+ * Write a user-entered actual duration or time range under a completed task
+ * (supporting both daily notes and mirrored source notes), then refresh review & spiral state.
+ */
+export async function recordDoneActualTime(view, file, dayKey, item, parsed) {
+  const plugin = view.plugin;
+  const mirror = item?.mirror?.path && item?.mirror?.blockId && item?.inheritedFrom == null ? item.mirror : null;
+  const targetLine = item?.line;
+  if ((!file && !mirror) || targetLine == null || !parsed || view._upNextBusy) return false;
+  view._upNextBusy = true;
+  try {
+    let targetFile = file;
+    if (mirror) {
+      const srcFile = view.app.vault.getAbstractFileByPath(mirror.path);
+      if (!isVaultFile(srcFile)) return false;
+      targetFile = srcFile;
+    }
+    if (!isVaultFile(targetFile)) return false;
+    const targetKey = workKey(item?.label);
+    const changed = await plugin.editFile(targetFile, (lines) => {
+      let at = targetLine;
+      if (mirror) {
+        const escId = mirror.blockId.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+        const idRe = new RegExp(`\\^${escId}\\s*$`);
+        let inCode = false;
+        at = -1;
+        for (let i = 0; i < lines.length; i++) {
+          if (/^\s*```/.test(lines[i])) { inCode = !inCode; continue; }
+          if (!inCode && idRe.test(lines[i].trimEnd())) { at = i; break; }
+        }
+      } else if (targetKey) {
+        const curItems = parseJournal(lines.join("\n"), plugin.settings);
+        const hits = curItems.filter((tk) => tk.kind === "task" && tk.state === "done" && workKey(tk.label) === targetKey);
+        if (hits.length) {
+          const hit = hits.find((tk) => tk.line === at) || hits[0];
+          at = hit.line;
+        }
+      }
+      if (at < 0 || at >= lines.length) return 0;
+      return upsertManualActualTimeLines(lines, at, parsed, plugin.settings);
+    });
+    if (!changed) return false;
+    plugin._review = null;
+    plugin._revFileCache?.delete(targetFile.path);
+    if (dayKey) plugin.pastDayCache?.delete(dayKey);
+    plugin.sound("tick");
+    await view.render({ force: true });
+    return true;
+  } finally {
+    view._upNextBusy = false;
+  }
+}
+
 export function openDoneMenu(view, e, file, item, opts = {}) {
   e.preventDefault();
   e.stopPropagation();
@@ -361,8 +416,22 @@ export function openDoneMenu(view, e, file, item, opts = {}) {
     });
     menu.addSeparator();
   }
+  if (item?.kind === "task" && item.state === "done" && item.line != null && !isReviewItem(item) && !item.game) {
+    const autoKeys = opts?.autoKeys || (opts?.dayKey ? view.plugin.autoKeys?.(opts.dayKey) : null);
+    const untimed = isUntimedDoneTask(item, autoKeys);
+    menu.addItem((mi) => {
+      mi.setTitle(untimed ? t("spiral.record_actual_time") : t("spiral.edit_actual_time"));
+      mi.onClick(() => {
+        new ActualTimeModal(view.app, view.plugin, {
+          item,
+          onSaved: (parsed) => recordDoneActualTime(view, file, opts?.dayKey, item, parsed),
+        }).open();
+      });
+    });
+    menu.addSeparator();
+  }
   menu.addItem((mi) => {
-    mi.setTitle(t("spiral.show_in_journal_1"));
+    mi.setTitle(item.mirror?.path ? t("spiral.show_in_source_note") : t("spiral.show_in_journal_1"));
     mi.onClick(() => view.plugin.openItem(file, item));
   });
   menu.showAtMouseEvent(e);

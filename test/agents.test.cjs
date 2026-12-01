@@ -212,7 +212,7 @@ assert.equal(isAutoTask(autoDurItems[0]), true);
 assert.equal(formatTaskDur(autoDurItems[0]), '已做 2h7m', '带 aiSpan 的历史 🤖 行应显示已做时长而非 96% · 剩 5m');
 assert.equal(formatTaskTip(autoDurItems[0]), '', '无手写预估的 🤖 行不提示假预估');
 assert.equal(formatTaskDur(autoDurItems[1]), '已做 7m', '只记了 ⏱ 的 🤖 行应显示已做 7m 而非 47% · 剩 8m');
-assert.equal(formatTaskDur(autoDurItems[2]), '15m', '无用时的任务保留默认时长显示');
+assert.equal(formatTaskDur(autoDurItems[2]), '', '无用时的 🤖 任务不显示假默认 15m 时长');
 assert.equal(formatTaskDur(autoDurItems[3]), '33% · 剩 20m', '手写了 30m 预估的 🤖 行仍按预估展示进度');
 assert.equal(formatTaskDur(autoDurItems[4]), '20m', '普通手写未开始任务照常显示预估时长');
 console.log('PASS 自动记的 🤖 未完成任务时长展示（不弹假 99% · 剩 5m）');
