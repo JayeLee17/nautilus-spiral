@@ -1,4 +1,4 @@
-/* Nautilus Spiral 2.7.7 (public) — built from src/ by `npm run build` */
+/* Nautilus Spiral 2.7.8 (public) — built from src/ by `npm run build` */
 var __create = Object.create;
 var __defProp = Object.defineProperty;
 var __getOwnPropDesc = Object.getOwnPropertyDescriptor;
@@ -3794,7 +3794,7 @@ function detectJournal(app, cfg) {
   return _jdet;
 }
 var SLEEP_EVENT_LABEL = /^(?:[😴🛏🛌]\uFE0F?\s*)?(?:睡觉|睡眠|sleep)(?:$|\s*[（(：:])/iu;
-var AD_RECORD_RE = /<!--\s*ad-(?:turn|summary(?:-pending)?):[^>]*-->/i;
+var AD_RECORD_RE = /<!--\s*ad-(?:turn|summary(?:-pending)?|cont):[^>]*-->/i;
 var isScheduledTask = (item) => Boolean(item && item.kind === "task" && !item.container && !item.substep);
 var isCountedDoneTask = (item) => Boolean(item && item.kind === "task" && item.state === "done" && !item.substep);
 var isAbsorbableSubstep = (child, strictTopLevel, ownMeta = null) => {

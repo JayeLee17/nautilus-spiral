@@ -637,6 +637,15 @@ function walkJsFiles(dir) {
     assert.equal("reviewAiPrompt" in dbg.config, false);
   }
 
+  // Agent Deck cross-day continuation reference line (<!-- ad-cont:... -->) must never be parsed as a fixed event
+  {
+    const contLines = [
+      "- 📎 今天 10:20–10:27 续聊：[[2026_11_30#^ad-cross]]（Claude · 第 34–36 轮） <!-- ad-cont:0123456789:abcdef01 -->",
+      "- 📎 Continued today 10:20–10:27: [[2026_11_30#^ad-cross]] (Claude · Rounds 34–36) <!-- ad-cont:0123456789:abcdef02 -->",
+    ].join("\n");
+    assert.deepEqual(journal.parseJournal(contLines, cfg), [], "ignores Agent Deck cross-day continuation refs");
+  }
+
   console.log("PASS unit-core: pure core isolation, buildSpiralScene ViewModel, label policy/scale, pomodoro, journal, CRLF, update-check, chip-list, and review passed");
 })().catch((err) => {
   console.error(err);

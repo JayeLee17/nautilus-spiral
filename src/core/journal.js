@@ -310,7 +310,7 @@ export function detectJournal(app, cfg) {
 export { inJournalDir };
 
 const SLEEP_EVENT_LABEL = /^(?:[😴🛏🛌]\uFE0F?\s*)?(?:睡觉|睡眠|sleep)(?:$|\s*[（(：:])/iu;
-const AD_RECORD_RE = /<!--\s*ad-(?:turn|summary(?:-pending)?):[^>]*-->/i;
+const AD_RECORD_RE = /<!--\s*ad-(?:turn|summary(?:-pending)?|cont):[^>]*-->/i;
 
 export const isScheduledTask = (item) => Boolean(item && item.kind === "task" && !item.container && !item.substep);
 /**
