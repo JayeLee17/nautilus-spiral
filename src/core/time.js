@@ -147,6 +147,13 @@ export function matchSchedulePreset(cfg) {
   return allSchedulePresets(cfg).find((p) => eq(p.dayStart, ds) && eq(p.dayEnd, de) && eq(p.dayCutoff, cut)) || null;
 }
 
+export function resolveDayBounds(cfg = {}, dayKey = "") {
+  const bounds = (cfg?.dayBounds && dayKey && cfg.dayBounds[dayKey]) || {};
+  const start = bounds.start ?? (cfg?.dayStart ?? 7) * 60;
+  const end = bounds.end ?? (cfg?.dayEnd ?? 24) * 60;
+  return { bounds, start, end };
+}
+
 export function computeSpiralBounds(cfg, bounds = {}, spans = []) {
   const S0 = Math.max(0, Math.round((Number(cfg?.dayStart) || 0) * 60));
   const E0 = Math.min(36 * 60, Math.max(S0 + 60, Math.round((Number(cfg?.dayEnd) || 28) * 60)));
@@ -307,7 +314,9 @@ export const stripProgress = (s) => (parseProgress(s) == null
   ? s
   : s.replace(PROG_PCT_RE, " ").replace(PROG_FRAC_RE, " ").replace(PROG_CN_RE, "").replace(PROG_HALF_RE, " "));
 
-export const workKey = (label) => String(label || "").replace(/\s*←\s*\S+\s*$/, "").trim();
+export const CARRY_TAIL_RE = /\s*←\s*\S+\s*$/;
+export const isCarriedOverLabel = (label) => CARRY_TAIL_RE.test(String(label || ""));
+export const workKey = (label) => String(label || "").replace(CARRY_TAIL_RE, "").trim();
 
 export const stripDuration = (s) => s
   .replace(/(?:\bfor\s+|做了|用了|花了)?\d+(?:\.\d+)?\s*(?:h|小时)\s*\d+\s*(?:m|min|分钟)(?![a-zA-Z])/g, "")

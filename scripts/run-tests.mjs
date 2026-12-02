@@ -18,6 +18,7 @@ const unitTests = [
 const bundleSuites = [
   "agents.test.cjs",
   "deck-linkage.test.cjs",
+  "e2e-user-bugs.test.cjs",
   "enhanced.test.cjs",
   "past-day-cache.test.cjs",
   "pomodoro.test.cjs",

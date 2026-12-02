@@ -761,6 +761,49 @@ function makeFakeApp({ TFile, initialFiles = {} } = {}) {
     assert.equal(revPlugin.settings.reviewAiPrompt, '');
     assert.equal(promptTa.inputEl.value, '');
 
+    // Extracted Schedule (Tab 0) and Calendars (Tab 1) sections & addValidatedTextSetting
+    revPlugin.host = { isMacDesktop: () => false, capabilities: { localAudioFile: false } };
+    revPlugin.gcal = { connected: () => false };
+    revPlugin.cal = { cache: { clear() {} } };
+    revPlugin.secret = () => '';
+    revTab.app.workspace = { trigger() {} };
+    revPlugin.app = revTab.app;
+    createdSettings.length = 0;
+    revTab.page = 0;
+    revTab.display();
+    const startRow = createdSettings.find((x) => x.name === '一天从几点开始');
+    assert.ok(startRow && startRow.texts.length === 1, 'Schedule section renders dayStart validated input');
+    await startRow.texts[0].cb('not-a-time');
+    assert.equal(startRow.texts[0].inputEl.hasClass('naut-bad-input'), true, 'addValidatedTextSetting flags invalid input');
+    startRow.texts[0].inputEl.dispatch('blur');
+    assert.equal(startRow.texts[0].inputEl.hasClass('naut-bad-input'), false, 'blur clears error class');
+    assert.equal(startRow.texts[0].inputEl.value, String(revPlugin.settings.dayStart), 'blur restores formatted setting value');
+
+    // Additional schedule boundary checks: dayStart=0 valid, dayStart>=dayEnd invalid, dayEnd=36 valid, dayCutoff 24:00 invalid / 23:59 valid
+    await startRow.texts[0].cb('0');
+    assert.equal(startRow.texts[0].inputEl.hasClass('naut-bad-input'), false);
+    assert.equal(revPlugin.settings.dayStart, 0, 'dayStart=0 accepted');
+    await startRow.texts[0].cb('25');
+    assert.equal(startRow.texts[0].inputEl.hasClass('naut-bad-input'), true, 'dayStart >= dayEnd rejected');
+
+    const endRow = createdSettings.find((x) => x.name === '一天到几点结束');
+    await endRow.texts[0].cb('36');
+    assert.equal(endRow.texts[0].inputEl.hasClass('naut-bad-input'), false);
+    assert.equal(revPlugin.settings.dayEnd, 36, 'dayEnd=36 accepted');
+
+    const cutoffRow = createdSettings.find((x) => x.name === '日记日期分界');
+    await cutoffRow.texts[0].cb('24:00');
+    assert.equal(cutoffRow.texts[0].inputEl.hasClass('naut-bad-input'), true, 'dayCutoff 24:00 rejected');
+    await cutoffRow.texts[0].cb('23:59');
+    assert.equal(cutoffRow.texts[0].inputEl.hasClass('naut-bad-input'), false);
+    assert.equal(Math.round(revPlugin.settings.dayCutoff * 60), 23 * 60 + 59, 'dayCutoff 23:59 accepted');
+
+    createdSettings.length = 0;
+    revTab.page = 1;
+    revTab.display();
+    assert.ok(createdSettings.some((x) => x.name === '读 Google 日历'), 'Calendars section renders extracted controls');
+    assert.ok(createdSettings.some((x) => x.name === 'Discord Webhook 提醒'), 'Calendars section renders advanced Discord webhook option');
+
     // Update checker runtime lifecycle (throttle, manual check, prompt, unloaded guard, command)
     const notices = [];
     const openedUrls = [];

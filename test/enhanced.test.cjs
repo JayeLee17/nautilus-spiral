@@ -889,6 +889,32 @@ const { DEFAULTS } = C;
       contents.set(dailyPath, '- TODO 任务A 1h');
       await p.refreshCapacity();
       assert.ok(p._capText.includes('1h'), 'slash date format refreshCapacity calculates capacity via journalKey');
+
+      // Inherited DOING child [#A] task must NOT trigger GoalModal repeatedly; duplicate mainline titles write under exact DOING line
+      openedModals.length = 0;
+      contents.set(dailyPath, [
+        '- DONE [#A] 今日备研 25% 30m',
+        '  - 🎯 目标：背单词x10',
+        '- DOING [#A] 今日备研 110m',
+        '  - DOING [#A] 学习刑法 50m',
+      ].join('\n'));
+      p.settings.requireMainGoal = true;
+      p.settings.pomodoro = { preset: '25', customMinutes: 45, active: null };
+      p.goalCheck(tf, contents.get(dailyPath));
+      assert.equal(openedModals.length, 1, 'only parent DOING mainline asks for goal (inherited DOING child skipped)');
+      assert.equal(openedModals[0].label, '今日备研');
+      await openedModals[0].done('学完刑法一章');
+      const afterNestedGoal = contents.get(dailyPath).split('\n');
+      assert.deepEqual(afterNestedGoal, [
+        '- DONE [#A] 今日备研 25% 30m',
+        '  - 🎯 目标：背单词x10',
+        '- DOING [#A] 今日备研 110m',
+        '  - 🎯 目标：学完刑法一章',
+        '  - DOING [#A] 学习刑法 50m',
+      ], 'writes goal under the exact DOING mainline line with matching 2-space indent');
+      openedModals.length = 0;
+      p.goalCheck(tf, contents.get(dailyPath));
+      assert.equal(openedModals.length, 0, 'subsequent goalCheck does not re-prompt after goal is written');
     }
 
     // 6b. Mirror-block task enters observe()/workLog, keeps Pomodoro alive, and mirror source change re-observes today
@@ -992,6 +1018,82 @@ const { DEFAULTS } = C;
       p.settings.pomodoro.active = { id: 9, dayKey: '2026-11-27', start: Date.now() - 30e3, end: Date.now() + 20 * 60e3, minutes: 20, label: '专注', task: null };
       await view.render({ force: true });
       assert.equal(findByCls(root, 'naut-pomo').length, 1, 'showPomodoro=false still shows bar while Pomodoro is active');
+    }
+
+    // 6d. Done section shows clockRange for single-segment ⏱ and clockDay(doneAt) for multi-segment/untimed, while hiding CANCELED children
+    {
+      const dailyPath = '日记/2026-11-27.md';
+      const { p } = makeTestPlugin(
+        {
+          [dailyPath]: [
+            '- DONE [#A] 今日备研 110m',
+            '  - ⏱ 09:34–09:45、13:35–13:52、00:03–01:05 · 共 1h33m',
+            '  - DONE 背单词x10',
+            '    - ⏱ 09:34–09:45',
+            '  - CANCELED 英语长难句x1 30m',
+            '- DONE 吃午饭',
+          ].join('\n'),
+        },
+        {
+          folder: '日记',
+          format: 'YYYY-MM-DD',
+          dayStart: 8,
+          dayEnd: 28,
+          dayCutoff: 4,
+          spiralCollapsed: true,
+          showPomodoro: false,
+          showDayReview: false,
+          showReview: false,
+          showAi: false,
+          trackGames: false,
+          doneTimes: {
+            '2026-11-27': {
+              '今日备研': 25 * 60 + 6,
+              '背单词x10': 18 * 60 + 27,
+              '吃午饭': 13 * 60 + 12,
+              '英语长难句x1': 25 * 60 + 6,
+            },
+          },
+        },
+      );
+      p.reviewData = () => null;
+      p.mainHistory = () => [];
+      p.aiDayData = async () => null;
+      p.gameDayData = async () => [];
+      p.ensurePomodoro = () => (p.settings.pomodoro ||= { preset: '25', customMinutes: 45, active: null });
+
+      const root = makeDomEl('div');
+      root.clientWidth = 300;
+      const view = Object.create(C6.SpiralView.prototype);
+      view.app = p.app;
+      view.plugin = p;
+      view.offset = 0;
+      view.containerEl = { children: [null, root] };
+      view._clearPomoTimer = () => {};
+      view._hideDotTip = () => {};
+      view._taskPriority = C6.taskPriority;
+
+      const findByCls = (node, cls) => {
+        const hits = [];
+        if (String(node.cls || '').split(/\s+/).includes(cls)) hits.push(node);
+        for (const c of node.children || []) hits.push(...findByCls(c, cls));
+        return hits;
+      };
+      const collectText = (node) => {
+        const parts = [];
+        if (node.text) parts.push(node.text);
+        if (node.textContent && node.textContent !== node.text) parts.push(node.textContent);
+        for (const c of node.children || []) parts.push(collectText(c));
+        return parts.join(' ');
+      };
+
+      await view.render({ force: true });
+      const rows = findByCls(root, 'naut-row').filter((r) => String(r.cls || '').includes('is-done'));
+      const rowTexts = rows.map((r) => collectText(r));
+      assert.equal(rowTexts.some((t) => t.includes('英语长难句x1')), false, 'CANCELED child omitted from done rows');
+      assert.ok(rowTexts.some((t) => t.includes('背单词x10') && t.includes('09:34–09:45')), `single-segment done row shows range: ${rowTexts}`);
+      assert.ok(rowTexts.some((t) => t.includes('今日备研') && t.includes('次日 01:05')), `multi-segment done row shows final clockDay: ${rowTexts}`);
+      assert.ok(rowTexts.some((t) => t.includes('吃午饭') && t.includes('13:12')), `untimed done row keeps doneTimes clockDay: ${rowTexts}`);
     }
   }
 

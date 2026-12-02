@@ -1,6 +1,6 @@
 import * as OB from "obsidian";
 import { t } from "../../i18n/index.js";
-import { clockDay, resolveBoundInput } from "../../core/time.js";
+import { clockDay, resolveBoundInput, resolveDayBounds } from "../../core/time.js";
 
 export class BoundsModal extends OB.Modal {
   constructor(app, plugin, date) {
@@ -13,8 +13,7 @@ export class BoundsModal extends OB.Modal {
     const { contentEl } = this;
     const cfg = this.plugin.settings;
     const dayKey = this.date.format(cfg.format);
-    const b = (cfg.dayBounds || {})[dayKey] || {};
-    const S = cfg.dayStart * 60, E = cfg.dayEnd * 60;
+    const { bounds: b, start: S, end: E } = resolveDayBounds(cfg, dayKey);
     const isToday = this.date.isSame(this.plugin.today(), "day");
     contentEl.addClass("naut-bounds-modal");
     contentEl.createEl("h3", { text: t("modals.start_and_end_of_day_tpl", { v0: this.date.format(t("spiral.ddd_mmm_d")) }) });

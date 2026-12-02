@@ -3,31 +3,23 @@ import { t } from "../i18n/index.js";
 import { aiDay, aiPick, fmtTok } from "../core/ai-core.js";
 import { getHooks } from "../core/hooks.js";
 import { mainOf, parseJournal } from "../core/journal.js";
-import { applyWork, capacity, capSummary, dayReview, schedule } from "../core/schedule.js";
-import { clock, clockDay, clockRange, dur, fmtDate, normalize, signed, unionMin } from "../core/time.js";
+import { applyWork, capSummary, dayReview } from "../core/schedule.js";
+import { isCountedDoneTask, isScheduledTask, resolveTaskSpentMinutes } from "../core/task-semantics.js";
+import { clock, clockDay, clockRange, dur, fmtDate, normalize, resolveDayBounds, signed, unionMin } from "../core/time.js";
 import { joinFolder } from "../core/tokens.js";
 import { isValidDiscordWebhook } from "../core/validation.js";
 import { clearHostTimeout, setHostTimeout } from "../host/capabilities.js";
 import { isVaultFile } from "../host/obsidian-guards.js";
 import { SpiralView } from "../ui/spiral/view.js";
+import { evaluateJournalDay } from "./journal-service.js";
 
 /**
  * Companion text summary of today's spiral capacity and up-next queue.
  */
 export async function buildCapacityText(plugin) {
-  const cfg = plugin.settings;
-  const date = plugin.today();
-  const dayKey = date.format(cfg.format);
-  const file = plugin.app.vault.getAbstractFileByPath(plugin.journalPath(date));
-  if (!isVaultFile(file)) return t("modals.no_daily_note_for_today_tpl", { v0: dayKey });
-  const items = parseJournal(await plugin.app.vault.read(file), cfg);
-  plugin.withCalendar(items, date);
-  const nowM = OB.moment();
-  const now = normalize(nowM.hours() * 60 + nowM.minutes(), cfg);
-  const bounds = (cfg.dayBounds || {})[dayKey] || {};
-  applyWork(items, cfg, dayKey, now, 0, bounds);
-  const plan = schedule(items, cfg, now, 0, bounds);
-  const C = capacity(items, plan, cfg, now, 0, bounds);
+  const day = await evaluateJournalDay(plugin, { live: true, includeMirrors: true, includeCapacity: true });
+  if (!day.file || !day.C) return t("modals.no_daily_note_for_today_tpl", { v0: day.dayKey });
+  const { dayKey, items, plan, C, M } = day;
   const lines = [
     `${C.tone === "warning" ? "⚠️ " : ""}${capSummary(C)}`,
     t("plugin.schedulable_events_tpl", {
@@ -52,7 +44,7 @@ export async function buildCapacityText(plugin) {
   const over = plan.queue.filter((tk) => tk.overflow);
   if (over.length) lines.push("", t("plugin.won_t_fit"), ...over.map((tk) => `· ${tk.label}`));
   if (plan.suspended.length) lines.push("", t("plugin.on_hold") + plan.suspended.map((tk) => tk.label).join(t("modals.list_sep")));
-  const tail = await buildDayTail(plugin, dayKey, items);
+  const tail = await buildDayTail(plugin, dayKey, items, M);
   if (tail.length) lines.push("", ...tail);
   return lines.join("\n");
 }
@@ -61,9 +53,7 @@ export async function buildCapacityText(plugin) {
  * Build HTML report payload for Telegram / Companion integration.
  */
 export async function buildTelegramReport(plugin, title = t("ai.nautilus_spiral")) {
-  const cfg = plugin.settings;
   const date = plugin.today();
-  const dayKey = date.format(cfg.format);
   const H = (s) => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
   const nowM = OB.moment();
   const weekdayNames = "日一二三四五六";
@@ -73,16 +63,9 @@ export async function buildTelegramReport(plugin, title = t("ai.nautilus_spiral"
     v2: weekdayNames[date.day()],
     v3: nowM.format("HH:mm"),
   });
-  const file = plugin.app.vault.getAbstractFileByPath(plugin.journalPath(date));
-  if (!isVaultFile(file)) return t("plugin.no_daily_note_for_today_tpl", { v0: head });
-  const items = parseJournal(await plugin.app.vault.read(file), cfg);
-  plugin.withCalendar(items, date);
-  const now = normalize(nowM.hours() * 60 + nowM.minutes(), cfg);
-  const bounds = (cfg.dayBounds || {})[dayKey] || {};
-  applyWork(items, cfg, dayKey, now, 0, bounds);
-  const plan = schedule(items, cfg, now, 0, bounds);
-  const S = bounds.start ?? cfg.dayStart * 60;
-  const E = bounds.end ?? cfg.dayEnd * 60;
+  const day = await evaluateJournalDay(plugin, { date, live: true, includeMirrors: true, includeCapacity: true });
+  if (!day.file || !day.C) return t("plugin.no_daily_note_for_today_tpl", { v0: head });
+  const { dayKey, now, S, E, items, plan, C, M } = day;
 
   const bar = (p, n = 10) => { const k = Math.round(Math.max(0, Math.min(1, p)) * n); return "▓".repeat(k) + "░".repeat(n - k); };
   const pct = (p) => `${Math.round(Math.max(0, Math.min(1, p)) * 100)}%`;
@@ -97,7 +80,7 @@ export async function buildTelegramReport(plugin, title = t("ai.nautilus_spiral"
     if ([...s].length > n) s = [...s].slice(0, n).join("") + "…";
     return (tk.prio ? "‼️ " : "") + H(s);
   };
-  const spent = (tk) => (tk.spentToday || 0) + (tk.spentBefore || 0);
+  const spent = resolveTaskSpentMinutes;
 
   const lines = [head, "━━━━━━━━━━━━━━━"];
   const goneFrac = (now - S) / (E - S);
@@ -108,7 +91,6 @@ export async function buildTelegramReport(plugin, title = t("ai.nautilus_spiral"
     v3: bar(goneFrac),
     v4: pct(goneFrac),
   }));
-  const C = capacity(items, plan, cfg, now, 0, bounds);
   lines.push(
     t("plugin.schedulable_b_b_planned_b_tpl", { v0: dur(C.available), v1: dur(C.demand) })
     + t("plugin.b_b_free_tpl", {
@@ -118,9 +100,9 @@ export async function buildTelegramReport(plugin, title = t("ai.nautilus_spiral"
       v3: C.left,
     }),
   );
-  const tasks = items.filter((i) => i.kind === "task" && !i.container);
-  const done = tasks.filter((i) => i.state === "done");
-  const openN = tasks.filter((i) => i.state === "open").length;
+  const done = items.filter(isCountedDoneTask);
+  const openTasksList = items.filter((i) => isScheduledTask(i) && i.state === "open");
+  const openN = openTasksList.length;
   const doneFrac = done.length / (done.length + openN || 1);
   lines.push(t("plugin.done_b_b_open_b_tpl", {
     v0: done.length,
@@ -144,7 +126,7 @@ export async function buildTelegramReport(plugin, title = t("ai.nautilus_spiral"
       );
     }
   }
-  const paused = tasks.filter((tk) => tk.state === "open" && tk.paused);
+  const paused = openTasksList.filter((tk) => tk.paused);
   if (paused.length) {
     lines.push(t("plugin.paused_tpl", { v0: paused.map((tk) => L(tk, 16)).join(t("modals.list_sep")) }));
   }
@@ -182,7 +164,7 @@ export async function buildTelegramReport(plugin, title = t("ai.nautilus_spiral"
   if (recent.length) {
     lines.push("", t("plugin.just_finished_tpl", { v0: recent.map((tk) => L(tk, 16)).join(t("modals.list_sep")) }));
   }
-  const tail = (await buildDayTail(plugin, dayKey, items)).slice(1);
+  const tail = (await buildDayTail(plugin, dayKey, items, M)).slice(1);
   if (tail.length) lines.push("", ...tail.map(H));
   lines.push("", t("plugin.i_send_now_anytime_to"));
   return lines.join("\n");
@@ -286,33 +268,33 @@ export async function sendTelegramWithSpiral(plugin, token, chatId, text, { html
 /**
  * Append mainline, day-review, AI, and game footer bullets for Companion summaries.
  */
-export async function buildDayTail(plugin, dayKey, items) {
+export async function buildDayTail(plugin, dayKey, items, precomputedMain = null) {
   const out = [];
-  const done = items.filter((i) => i.kind === "task" && i.state === "done").length;
-  const open = items.filter((i) => i.kind === "task" && i.state === "open" && !i.container).length;
+  const done = items.filter(isCountedDoneTask).length;
+  const open = items.filter((i) => isScheduledTask(i) && i.state === "open").length;
   out.push(t("plugin.done_unfinished_tpl", { v0: done, v1: open }));
-  const mf = plugin.settings.showMain !== false
-    && plugin.app.vault.getAbstractFileByPath(plugin.journalPath(OB.moment(dayKey, plugin.settings.format)));
-  if (isVaultFile(mf)) {
-    const M = mainOf(await plugin.app.vault.cachedRead(mf));
+  let M = precomputedMain;
+  if (!M && plugin.settings.showMain !== false) {
+    const mf = plugin.app.vault.getAbstractFileByPath(plugin.journalPath(OB.moment(dayKey, plugin.settings.format)));
+    if (isVaultFile(mf)) M = mainOf(await plugin.app.vault.cachedRead(mf));
+  }
+  if (M && M.total) {
     const left = M.tasks.filter((tk) => tk.state !== "done");
-    if (M.total) {
-      const suffix = left.length
-        ? t("plugin.tg_unfinished_part_tpl", { v0: left.map((tk) => tk.label).join(t("modals.list_sep")) })
-        : t("plugin.tg_all_done_part");
-      out.push(t("plugin.mainline_tpl", {
-        v0: M.done,
-        v1: M.total,
-        v2: Math.round((M.done / M.total) * 100),
-        v3: suffix,
-      }));
-    }
+    const suffix = left.length
+      ? t("plugin.tg_unfinished_part_tpl", { v0: left.map((tk) => tk.label).join(t("modals.list_sep")) })
+      : t("plugin.tg_all_done_part");
+    out.push(t("plugin.mainline_tpl", {
+      v0: M.done,
+      v1: M.total,
+      v2: Math.round((M.done / M.total) * 100),
+      v3: suffix,
+    }));
   }
   if (plugin.settings.showDayReview !== false) {
     const isToday = dayKey === plugin.today().format(plugin.settings.format);
     if (items.some((i) => i.kind === "task" && i.worked === undefined)) {
       const m = OB.moment();
-      applyWork(items, plugin.settings, dayKey, normalize(m.hours() * 60 + m.minutes(), plugin.settings), isToday ? 0 : -1, (plugin.settings.dayBounds || {})[dayKey] || {});
+      applyWork(items, plugin.settings, dayKey, normalize(m.hours() * 60 + m.minutes(), plugin.settings), isToday ? 0 : -1, resolveDayBounds(plugin.settings, dayKey).bounds);
     }
     const s = dayReview(items, plugin.settings, { live: isToday, auto: plugin.autoKeys(dayKey) }).summary;
     if (s.comparedCount) {
@@ -342,13 +324,12 @@ export async function buildDayTail(plugin, dayKey, items) {
  */
 export async function markDayBoundary(plugin, kind, ms = Date.now()) {
   const cfg = plugin.settings;
-  const S = cfg.dayStart * 60;
   const d = new Date(ms);
   if (kind === "wake") {
     const dayKey = fmtDate(d, cfg.format);
     const wakeMin = Math.max(0, Math.round((d.getHours() * 60 + d.getMinutes()) / 5) * 5);
     await plugin.setBounds(dayKey, "start", wakeMin);
-    const pe = ((cfg.dayBounds || {})[fmtDate(new Date(ms - 864e5), cfg.format)] || {}).end;
+    const pe = resolveDayBounds(cfg, fmtDate(new Date(ms - 864e5), cfg.format)).bounds.end;
     const slept = pe != null ? d.getHours() * 60 + d.getMinutes() + 1440 - pe : null;
     const sleepLine = slept != null && slept >= 60 && slept <= 20 * 60
       ? t("plugin.slept_up_of_sleep_tpl", {
@@ -363,14 +344,14 @@ export async function markDayBoundary(plugin, kind, ms = Date.now()) {
   const { key: dayKey, t: raw } = aiDay(ms, cfg);
   const work = (cfg.workLog || {})[dayKey] || {};
   for (const segs of Object.values(work)) for (const seg of segs) if (seg[1] == null) seg[1] = Math.max(seg[0], Math.round(raw));
-  const startBound = ((cfg.dayBounds || {})[dayKey] || {}).start ?? S;
+  const startBound = resolveDayBounds(cfg, dayKey).start;
   const endMin = Math.min(36 * 60, Math.max(startBound + 30, Math.round(raw / 5) * 5));
   await plugin.setBounds(dayKey, "end", endMin);
   const file = plugin.app.vault.getAbstractFileByPath(joinFolder(cfg.folder, `${dayKey}.md`));
   const items = isVaultFile(file) ? parseJournal(await plugin.app.vault.read(file), cfg) : [];
-  const b = cfg.dayBounds[dayKey] || {};
+  const { start: resolvedStart } = resolveDayBounds(cfg, dayKey);
   return [
-    t("plugin.done_for_the_day_at_tpl", { v0: clockDay(endMin), v1: clockDay(b.start ?? S), v2: clockDay(endMin) }),
+    t("plugin.done_for_the_day_at_tpl", { v0: clockDay(endMin), v1: clockDay(resolvedStart), v2: clockDay(endMin) }),
     ...(await buildDayTail(plugin, dayKey, items)),
   ].join("\n");
 }

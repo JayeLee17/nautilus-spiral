@@ -2,14 +2,61 @@ import { getHooks } from "./hooks.js";
 import { resolveGameRange } from "./game-core.js";
 import { t } from "../i18n/index.js";
 import {
-  AGENT_KW_RE,
-  DECK_STATE_STATUS,
   GAME_MARK,
-  KW_ALT,
-  KW_RANK,
-  KW_SOUND,
   KW_STATUS,
 } from "./constants.js";
+import {
+  canonKw,
+  checkboxToKw,
+  classifyTaskKw,
+  findDirectChildIndent,
+  isCarriedOverLabel,
+  shouldInheritAncestorState,
+  stepAnc,
+} from "./task-semantics.js";
+import { OPEN_TASK_RE } from "./journal-edits.js";
+
+export {
+  CANON_KW,
+  isCountedDoneTask,
+  isReviewItem,
+  isScheduledTask,
+  statusCls,
+  taskStatus,
+} from "./task-semantics.js";
+export {
+  KW_LINE_RE,
+  OPEN_TASK_RE,
+  advanceProgressLine,
+  cycleUpNextStatus,
+  kwChanges,
+  kwCue,
+  kwLine,
+  kwLineChange,
+  kwSnapshot,
+  markDone,
+  markUndone,
+  planDone,
+  splitTask,
+  stepProgressLine,
+  stripProgressClean,
+  toDoing,
+  toDone,
+  toKeyword,
+  toPaused,
+  toTodo,
+  todoDone,
+  withProgress,
+} from "./journal-edits.js";
+export {
+  canonKw,
+  checkboxToKw,
+  classifyTaskKw,
+  findDirectChildIndent,
+  isCarriedOverLabel,
+  shouldInheritAncestorState,
+  stepAnc,
+};
 import {
   BLOCK_ID_RE,
   CHECKBOX_RE,
@@ -24,14 +71,12 @@ import {
   inJournalDir,
   indW,
   isGoal,
-  isMarkText,
   isSubMark,
   joinFolder,
   splitLines,
   stripCr,
   stripInlineCode,
   trimSlash,
-  withLineCr,
 } from "./tokens.js";
 import {
   compilePriorityMarkers,
@@ -46,20 +91,17 @@ import {
   RANGE_RE,
   addDaysYmd,
   cleanLabel,
-  currentClockHHMM,
   FMT_TOKEN_RE,
   fmtDate,
   journalDayCutoff,
   matchSchedulePreset,
   normalize,
-  pad,
   parseDuration,
   parseEnglishRange,
   parseEnglishSingle,
   parseProgress,
   parseRangeMatch,
   parseSingleMatch,
-  progMatch,
   stripLinkUrls,
   stripProgress,
   tokenMinutes,
@@ -119,25 +161,6 @@ export function markOwner(lines, i) {
   const ind = indW(lines[i]);
   for (let j = i - 1; j >= 0; j--) if (lines[j].trim() && LIST_RE.test(lines[j]) && indW(lines[j]) < ind) return j;
   return -1;
-}
-
-export const isReviewItem = (item) => getHooks().extraReviewParser?.(item) || false;
-
-export function taskStatus(item, deckState = null) {
-  if (!item) return null;
-  if (item.cal && item.cal.color) return null;
-  if (item.kind === "task" && item.state === "done" && (isReviewItem(item) || item.game)) return null;
-  const kw = item.kw ? KW_STATUS[String(item.kw).toUpperCase()] || null : null;
-  const live = deckState ? DECK_STATE_STATUS[deckState] || null : null;
-  if (live && item.state === "open" && (!kw || kw === "doing" || kw === "delegated" || kw === "todo")) return live;
-  return kw;
-}
-
-export function statusCls(item, prefix, deckState = null) {
-  const st = taskStatus(item, deckState);
-  if (!st) return "";
-  if (st === "todo" && (item.main || item.mainA || item.prio || item.kind === "event")) return "";
-  return ` ${prefix}${st}`;
 }
 
 export function parseClock(s, cfg) {
@@ -219,7 +242,7 @@ export function parseStatusPrefix(s, kwRe = KEYWORD_RE, shortRe = SHORT_KW_RE) {
     if (!kw && (m = kwRe.exec(s))) { kw = m; s = s.slice(m[0].length); continue; }
     break;
   }
-  const kwName = kw ? kw[1].toUpperCase() : (cb ? (cb[1] === "/" ? "DOING" : cb[1] === " " ? "TODO" : cb[1] === "-" ? "CANCELLED" : "DONE") : null);
+  const kwName = kw ? kw[1].toUpperCase() : (cb ? checkboxToKw(cb[1]) : null);
   if (kwName && !prio) {
     const tm = PRIO_TAG_RE.exec(stripInlineCode(s));
     if (tm) prio = tm[1].toUpperCase();
@@ -229,13 +252,6 @@ export function parseStatusPrefix(s, kwRe = KEYWORD_RE, shortRe = SHORT_KW_RE) {
     }
   }
   return { rest: s, stamp, cb, kw, kwName, prio };
-}
-
-export function stepAnc(anc, indent, selfOverride) {
-  while (anc.length && anc[anc.length - 1].indent >= indent) anc.pop();
-  const inherited = anc.length ? anc[anc.length - 1].override : null;
-  anc.push({ indent, override: inherited || selfOverride });
-  return inherited;
 }
 
 const GUESS_FORMATS = ["YYYY-MM-DD", "YYYY_MM_DD", "YYYYMMDD", "YYYY.MM.DD", "YYYY年MM月DD日", "YYYY年M月D日", "YYYY/MM/YYYY-MM-DD", "YYYY/YYYY-MM-DD", "YYYY-MM/YYYY-MM-DD", "YYYY/MM/DD"];
@@ -316,13 +332,6 @@ export { inJournalDir };
 
 const SLEEP_EVENT_LABEL = /^(?:[😴🛏🛌]\uFE0F?\s*)?(?:睡觉|睡眠|sleep)(?:$|\s*[（(：:])/iu;
 const AD_RECORD_RE = /<!--\s*ad-(?:turn|summary(?:-pending)?|cont):[^>]*-->/i;
-
-export const isScheduledTask = (item) => Boolean(item && item.kind === "task" && !item.container && !item.substep);
-/**
- * @param {JournalItem | null | undefined} item
- * @returns {item is JournalTaskItem}
- */
-export const isCountedDoneTask = (item) => Boolean(item && item.kind === "task" && item.state === "done" && !item.substep);
 
 const isAbsorbableSubstep = (child, strictTopLevel, ownMeta = null) => {
   if (!child || child.kind !== "task" || child.auto) return false;
@@ -491,7 +500,7 @@ export function parseJournal(content, cfg) {
           owner.clock = owner.clock ? mergeClockEntries(owner.clock, c) : c;
           if (!c.isAgent) owner.hasManualClock = true;
           if (owner.kind === "task" && owner.state === "done" && !owner.auto && owner.est == null && owner.explicitDur && !owner.actual) owner.est = owner.dur;
-          if (owner.kind === "task" && owner.clock?.segs?.length && (owner.auto || !/←\s*\S+\s*$/.test(owner.label))) {
+          if (owner.kind === "task" && owner.clock?.segs?.length && (owner.auto || !isCarriedOverLabel(owner.label))) {
             const clockMin = Math.max(1, owner.clock.total != null ? owner.clock.total : Math.round(unionMin(owner.clock.segs)));
             if (owner.actual || owner._clockOverrodeActual) {
               delete owner.actual;
@@ -515,11 +524,7 @@ export function parseJournal(content, cfg) {
     s = p.rest;
     const stamp = p.stamp && validToken(p.stamp[1], p.stamp[2]) ? normalize(tokenMinutes(p.stamp[1], p.stamp[2]), cfg) : null;
     let kwName = p.kwName;
-    let state = !kwName ? "none" : /DONE|^YES$/.test(kwName) ? "done" : /CANCEL|FAILED|^NO$/.test(kwName) ? "drop" : "open";
-    let doing = !!(kwName && /DOING|NOW|IN-PROGRESS/.test(kwName));
-    let suspended = !!(kwName && /^(WAIT|SUSPENDED|MAYBE)/.test(kwName));
-    let paused = !!(kwName && (kwName === "PAUSED" || AGENT_KW_RE.test(kwName)));
-    let agentKw = kwName && AGENT_KW_RE.test(kwName) ? kwName : null;
+    let { state, doing, suspended, paused, agentKw } = classifyTaskKw(kwName);
     if (p.kwName) s = s.replace(/^\[#[ABC]\]\s*/i, "");
     const ps = stripLinkUrls(s);
     let labelPreview = state === "none" ? s : stripProgress(s);
@@ -533,7 +538,7 @@ export function parseJournal(content, cfg) {
     if (state !== "none") ownMeta.set(line, { state, doing: !!doing });
     const inherited = stepAnc(anc, indent, selfOverride);
     let inheritedFrom = null, inheritedLabel = null;
-    if (inherited && state !== "none" && (!auto || (inherited.state === "done" && state !== "done"))) {
+    if (shouldInheritAncestorState({ inherited, state, auto })) {
       state = inherited.state;
       kwName = inherited.kw;
       doing = inherited.doing;
@@ -543,7 +548,7 @@ export function parseJournal(content, cfg) {
       inheritedFrom = inherited.line;
       inheritedLabel = inherited.label;
     }
-    if (state === "drop") { droppedIndent = indent; return; }
+    if (state === "drop") { if (droppedIndent == null || indent < droppedIndent) droppedIndent = indent; return; }
     const progress = state === "open" ? parseProgress(ps) : null;
     const label = labelPreview;
     const base = { line, indent, label, state, kw: kwName, doing: !!doing, suspended, paused, agentKw, progress, prio: hasPriorityMarker(ps, prioMatchers), ...(p.prio ? { priority: p.prio } : {}), stamp, ...(auto ? { auto: true } : {}), ...(game ? { game: true } : {}), ...(inheritedFrom != null ? { inheritedFrom, inheritedLabel } : {}) };
@@ -650,7 +655,7 @@ export function parseJournal(content, cfg) {
   return items;
 }
 
-const mainStateOf = (kwName) => (/DONE|^YES$/.test(kwName) ? "done" : /CANCEL|^NO$/.test(kwName) ? "drop" : /FAILED/.test(kwName) ? "failed" : /DOING|NOW|IN-PROGRESS/.test(kwName) ? "doing" : "open");
+const mainStateOf = (kwName) => classifyTaskKw(kwName).mainState;
 
 export function mainTask(raw) {
   const lm = LIST_RE.exec(stripCr(raw));
@@ -685,7 +690,7 @@ export function mainOf(content) {
       }
     }
     let tk = !inCode && mainTask(raw);
-    if (tk && inherited && (!tk.auto || (inherited === "done" && tk.state !== "done"))) tk = { ...tk, state: inherited };
+    if (tk && shouldInheritAncestorState({ inherited, state: tk.state, auto: tk.auto, isMain: true })) tk = { ...tk, state: inherited };
     if (!inCode && raw.trim() && !/^\s/.test(raw) && !BLOCK_ID_RE.test(raw)) {
       close();
       const lm = LIST_RE.exec(raw);
@@ -721,218 +726,41 @@ export function mainNext(M) {
 export const mainPips = (M) => M.tasks.map((tk) => (tk.state === "done" ? "●" : tk.state === "doing" ? "◐" : tk.state === "failed" ? "✕" : "○")).join("");
 
 export function goalUnder(lines, n) {
-  return childMark(lines, n, (l) => {
-    const m = LIST_RE.exec(l);
-    const g = m && GOAL_RE.exec(m[2]);
-    return g ? { text: g[1].replace(/\s+\^[A-Za-z0-9-]+\s*$/, "").trim() } : null;
-  });
-}
-
-export function withProgress(raw, pct) {
-  return withLineCr(raw, (s) => {
-    const p = `${Math.max(0, Math.min(100, Math.round(pct)))}%`, swap = (re) => s.replace(re, (x) => x.replace(/\S[\s\S]*$/, p));
-    const h = progMatch(s);
-    if (h) return h.cn ? s.replace(h.re, p) : swap(h.re);
-    const tail = /(?:\s+(?:\^[\w-]+|%%[^%]*%%|←\s*\S+))+\s*$/.exec(s);
-    return tail ? `${s.slice(0, tail.index)} ${p}${s.slice(tail.index)}` : `${s.replace(/\s+$/, "")} ${p}`;
-  });
-}
-
-export function stripProgressClean(raw) {
-  return withLineCr(raw, (s) => {
-    const lead = (/^\s*/.exec(s) || [""])[0];
-    const tail = s.slice(lead.length);
-    return lead + stripProgress(tail).replace(/ {2,}/g, " ").trimEnd();
-  });
-}
-
-export const CANON_KW = { LATER: "TODO", NOW: "DOING", "IN-PROGRESS": "DOING", WAIT: "WAITING", MAYBE: "WAITING", YES: "DONE", CANCELED: "CANCELLED", NO: "CANCELLED" };
-export const canonKw = (kw) => { const u = String(kw || "").toUpperCase(); return CANON_KW[u] || u; };
-
-export function splitTask(raw) {
-  const s = String(raw ?? "");
-  const cr = s.endsWith("\r") ? "\r" : "";
-  const m = /^(\s*(?:[-*+]|\d+[.)])\s+)(.*)$/.exec(cr ? s.slice(0, -1) : s);
-  if (!m) return null;
-  let [, prefix, rest] = m;
-  const st = STAMP_RE.exec(rest);
-  if (st) { prefix += st[0]; rest = rest.slice(st[0].length); }
-  const cb = CHECKBOX_RE.exec(rest);
-  if (cb) rest = rest.slice(cb[0].length);
-  const ps = prioShort(rest, SHORT_KW_RE);
-  if (ps) rest = `${ps.kw} [#${ps.prio}] ${ps.rest}`;
-  const kw = KEYWORD_RE.exec(rest);
-  if (kw) rest = rest.slice(kw[0].length);
-  const kwUpper = kw ? kw[1].toUpperCase() : null;
-  const kwCanon = kwUpper ? canonKw(kwUpper) : null;
-  if ((kw || cb) && !PRIO_TAG_RE.test(stripInlineCode(rest))) {
-    const fp = stripFuzzyPrioLead(rest);
-    if (fp) rest = fp.rest;
-  }
-  const leads = [];
-  if (kw || cb) {
-    let lm;
-    while ((lm = /^(🤖|\[#[ABC]\])\s*/i.exec(rest))) {
-      leads.push(lm[1].startsWith("[#") ? lm[1].toUpperCase() : lm[1]);
-      rest = rest.slice(lm[0].length);
+  if (!Array.isArray(lines) || n == null || n < 0 || n >= lines.length) return null;
+  const base = indW(lines[n]);
+  let childTaskIndent = null;
+  for (let i = n + 1; i < lines.length; i++) {
+    const raw = lines[i];
+    if (!raw.trim()) continue;
+    if (BLOCK_ID_RE.test(raw.trim())) continue;
+    const w = indW(raw);
+    if (w <= base) break;
+    if (childTaskIndent != null && w <= childTaskIndent) childTaskIndent = null;
+    if (childTaskIndent != null) continue;
+    const m = LIST_RE.exec(raw);
+    if (m) {
+      const g = GOAL_RE.exec(m[2]);
+      if (g) return { line: i, text: g[1].replace(/\s+\^[A-Za-z0-9-]+\s*$/, "").trim() };
+      const p = parseStatusPrefix(m[2]);
+      if (p.kwName) { childTaskIndent = w; continue; }
     }
-  }
-  let since = null, range = null;
-  if (kw && kwCanon !== "TODO") {
-    const rg = /^(\d{1,2}[:：]\d{2}\s*[-–~～到至]\s*\d{1,2}[:：]\d{2})\s*/.exec(rest);
-    if (rg) {
-      if (kwCanon === "DONE") range = rg[1];
-      rest = rest.slice(rg[0].length);
-    } else {
-      const tm = /^(\d{1,2})[:：](\d{2})(?![\d:：]|\s*[-–~～到至])\s*/.exec(rest);
-      if (tm) {
-        if (kwCanon !== "DONE") since = `${pad(+tm[1])}:${tm[2]}`;
-        rest = rest.slice(tm[0].length);
-      }
-    }
-  }
-  if (leads.length) rest = `${leads.join(" ")} ${rest}`;
-  return { prefix, rest, since, range, kw: kwUpper, cb: cb ? cb[1] : null, cr };
-}
-
-export function toDoing(raw, nowStr = currentClockHHMM()) {
-  const p = splitTask(raw);
-  return p ? `${p.prefix}DOING ${nowStr} ${p.rest}${p.cr}` : raw;
-}
-
-export function toDone(raw, since, end) {
-  const p = splitTask(stripProgressClean(raw));
-  return p ? `${p.prefix}DONE ${p.since ?? since}-${end} ${p.rest}${p.cr}` : raw;
-}
-
-export function toTodo(raw) {
-  const p = splitTask(raw);
-  return p ? `${p.prefix}TODO ${p.rest}${p.cr}` : raw;
-}
-
-export function toPaused(raw) {
-  const p = splitTask(raw);
-  return p ? `${p.prefix}PAUSED ${p.rest}${p.cr}` : raw;
-}
-
-export function toKeyword(raw, kw, nowStr = currentClockHHMM(), { hasClock = false, since = "" } = {}) {
-  const p0 = splitTask(raw);
-  if (!p0) return raw;
-  const target = String(kw || "TODO").toUpperCase();
-  if (p0.kw && canonKw(p0.kw) === canonKw(target)) return raw;
-  if (target === "DOING") return `${p0.prefix}DOING ${nowStr} ${p0.rest}${p0.cr}`;
-  if (target === "DONE") {
-    const p = splitTask(stripProgressClean(raw)) || p0;
-    const wasDoing = canonKw(p.kw || (p.cb === "/" ? "DOING" : "")) === "DOING";
-    const startStamp = p.since || (wasDoing ? since : "");
-    const stamp = !hasClock && startStamp && startStamp !== nowStr ? `${startStamp}-${nowStr}` : nowStr;
-    return `${p.prefix}DONE ${stamp} ${p.rest}${p.cr}`;
-  }
-  return `${p0.prefix}${target} ${p0.rest}${p0.cr}`;
-}
-
-export function cycleUpNextStatus(raw, origRaw = null, nowStr = currentClockHHMM(), opts = {}) {
-  const p = splitTask(raw);
-  if (!p) return { nextRaw: raw, nextKw: null, origRaw };
-  const cur = canonKw(p.kw || (p.cb === "x" || p.cb === "X" ? "DONE" : p.cb === "/" ? "DOING" : "TODO"));
-  if (cur === "DONE") {
-    return { nextRaw: toKeyword(raw, "SUSPENDED", nowStr), nextKw: "SUSPENDED", origRaw: origRaw ?? raw };
-  }
-  if (cur === "SUSPENDED") {
-    if (origRaw != null) {
-      const op = splitTask(origRaw);
-      const okw = canonKw(op?.kw || (op?.cb === "/" ? "DOING" : op?.cb === "x" || op?.cb === "X" ? "DONE" : "TODO"));
-      return { nextRaw: origRaw, nextKw: okw, origRaw: null };
-    }
-    return { nextRaw: toKeyword(raw, "TODO", nowStr), nextKw: "TODO", origRaw: null };
-  }
-  return { nextRaw: toKeyword(raw, "DONE", nowStr, opts), nextKw: "DONE", origRaw: raw };
-}
-
-export const KW_LINE_RE = new RegExp(`^(${KW_ALT})(?=\\s|$)\\s*`);
-
-export function kwLine(raw) {
-  let s = stripCr(raw).replace(/^\s*(?:[-*+]|\d+[.)])\s+/, "").replace(/^\s+/, "").replace(STAMP_RE, "");
-  if (getHooks().shouldSkipKwLine?.(s)) return null;
-  let kw = "";
-  const cb = CHECKBOX_RE.exec(s);
-  if (cb) { kw = cb[1] === " " ? "TODO" : cb[1] === "/" ? "DOING" : cb[1] === "-" ? "CANCELLED" : "DONE"; s = s.slice(cb[0].length); }
-  const ps = prioShort(s, SHORT_KW_RE);
-  if (ps) s = `${ps.kw} [#${ps.prio}] ${ps.rest}`;
-  const m = KW_LINE_RE.exec(s);
-  if (m) { kw = m[1]; s = s.slice(m[0].length); }
-  if ((cb || m) && !PRIO_TAG_RE.test(stripInlineCode(s))) {
-    const fp = stripFuzzyPrioLead(s);
-    if (fp) s = fp.rest;
-  }
-  s = s.replace(/^\[#[ABC]\]\s*/i, "").replace(/^\d{1,2}[:：]\d{2}(?:\s*[-–~～]\s*\d{1,2}[:：]\d{2})?\s*/, "").replace(/^\[#[ABC]\]\s*/i, "").trim();
-  if (!s || isMarkText(s)) return null;
-  return { kw, body: s };
-}
-
-export function kwSnapshot(content) {
-  const out = new Map();
-  let inCode = false, count = 0;
-  for (const raw of splitLines(content)) {
-    if (/^\s*(```|~~~)/.test(raw)) { inCode = !inCode; continue; }
-    if (inCode || !raw.trim() || ++count > 6000) continue;
-    const r = kwLine(raw);
-    if (r) out.set(r.body, out.has(r.body) ? null : r.kw);
-  }
-  return out;
-}
-
-export function kwLineChange(oldRaw, newRaw) {
-  const a = kwLine(oldRaw), b = kwLine(newRaw);
-  if (!a || !b || a.kw === b.kw) return null;
-  if (a.body === b.body) return { body: b.body, from: a.kw, to: b.kw };
-  if (!a.kw && b.kw && a.body.endsWith(b.body)) {
-    const typed = a.body.slice(0, a.body.length - b.body.length).trim();
-    if (typed && b.kw.startsWith(typed)) return { body: b.body, from: "", to: b.kw };
   }
   return null;
 }
 
-export function kwChanges(prev, cur) {
-  const out = [];
-  for (const [body, kw] of cur) {
-    const was = prev.get(body);
-    if (kw !== null && was !== undefined && was !== null && was !== kw) out.push({ body, from: was, to: kw });
-  }
-  return out;
-}
-
-export const kwCue = (changes) => changes.map((c) => (c.to ? KW_SOUND[c.to] || "CLEAR" : "CLEAR")).sort((a, b) => KW_RANK.indexOf(a) - KW_RANK.indexOf(b))[0] || "";
-
-export function stepProgressLine(raw, delta = 25, nowStr = undefined, opts = {}) {
-  const k = kwLine(raw);
-  const p0 = splitTask(raw);
-  const kwUp = String(k?.kw || p0?.kw || "").toUpperCase();
-  const isDone = ["DONE", "YES", "CANCELLED", "CANCELED", "NO", "FAILED"].includes(kwUp) || (p0 && (p0.cb === "x" || p0.cb === "X" || p0.cb === "-"));
-  const cur = parseProgress(raw);
-  const curPct = cur != null ? Math.round(cur * 100) : 0;
-  if (isDone) return { nextRaw: raw, nextPct: 100, done: true, changed: false };
-  const d = Math.round(Number(delta) || 0);
-  if (d === 0) return { nextRaw: raw, nextPct: curPct, done: false, changed: false };
-  const s = Math.max(1, Math.min(100, Math.abs(d)));
-  if (d < 0) {
-    if (cur == null || curPct <= 0) return { nextRaw: raw, nextPct: 0, done: false, changed: false };
-    const prevPct = Math.max(0, (Math.ceil(curPct / s) - 1) * s);
-    const nextRaw = prevPct <= 0 ? stripProgressClean(raw) : withProgress(raw, prevPct);
-    return { nextRaw, nextPct: prevPct, done: false, changed: nextRaw !== raw };
-  }
-  const nextPct = Math.min(100, (Math.floor(curPct / s) + 1) * s);
-  if (nextPct >= 100) {
-    const now = nowStr || currentClockHHMM();
-    const nextRaw = toKeyword(raw, "DONE", now, opts);
-    return { nextRaw, nextPct: 100, done: true, changed: nextRaw !== raw };
-  }
-  const nextRaw = withProgress(raw, nextPct);
-  return { nextRaw, nextPct, done: false, changed: nextRaw !== raw };
-}
-
-export function advanceProgressLine(raw, step = 25, nowStr = undefined) {
-  return stepProgressLine(raw, Math.abs(Number(step) || 25), nowStr);
+/**
+ * Insert a `🎯 目标:` child line directly under `targetLine` (after any immediate `^block-id`),
+ * matching the existing child indentation or defaulting to `<parentIndent>\t`.
+ */
+export function insertGoalLine(lines, targetLine, goal) {
+  if (!Array.isArray(lines) || targetLine == null || targetLine < 0 || targetLine >= lines.length || !goal) return false;
+  if (goalUnder(lines, targetLine)) return false;
+  const childIndent = findDirectChildIndent(lines, targetLine);
+  let insertAt = targetLine + 1;
+  while (insertAt < lines.length && BLOCK_ID_RE.test(lines[insertAt].trim())) insertAt += 1;
+  const goalLine = t("plugin.goal_tpl", { v0: "", v1: goal }).replace(/^\t/, childIndent);
+  lines.splice(insertAt, 0, goalLine);
+  return true;
 }
 
 export const MIRROR_EMBED_RE = /^(\s*(?:[-*+]|\d+[.)])\s+)(!\[\[([^\]|#]+)#\^([A-Za-z0-9-]+)(?:\|([^\]]+))?\]\])\s*$/;
@@ -978,27 +806,6 @@ export function applyMirrorLines(content, resolvedByLine) {
   return { content: out.join(eol), mirrorMap };
 }
 
-export function markDone(raw, now) {
-  const p = splitTask(stripProgressClean(raw));
-  return !p ? raw : p.since ? `${p.prefix}DONE ${p.since}-${now} ${p.rest}${p.cr}` : `${p.prefix}DONE ${now} ${p.rest}${p.cr}`;
-}
-
-export function markUndone(raw) {
-  const p = splitTask(raw);
-  return p ? `${p.prefix}TODO ${p.rest.replace(/^\d{1,2}[:：]\d{2}(?:\s*[-–~～]\s*\d{1,2}[:：]\d{2})?\s*/, "")}${p.cr}` : raw;
-}
-
-export function planDone(raw, done, day) {
-  return withLineCr(raw, (clean) => {
-    let s = clean.replace(/\s*✅\uFE0F?\s*\d{4}-\d{2}-\d{2}/u, "");
-    s = s.replace(/^(\s*(?:[-*+]|\d+[.)])\s+)\[[ xX]\]/, (x, a) => `${a}[${done ? "x" : " "}]`)
-      .replace(/^(\s*(?:[-*+]|\d+[.)])\s+)(?:TODO|DOING|DONE)\s+/, (x, a) => `${a}${done ? "DONE" : "TODO"} `);
-    return done ? `${s.replace(/\s+$/, "")} ✅ ${day}` : s;
-  });
-}
-
-export const OPEN_TASK_RE = /^(\s*(?:[-*+]|\d+[.)])\s+(?:\*\*\d{1,2}[:：]\d{2}\*\*\s*)?)(TODO|LATER|\[ \])\s+(.*)$/;
-
 export function openTasks(content) {
   const out = [];
   let inCode = false;
@@ -1010,8 +817,6 @@ export function openTasks(content) {
   });
   return out;
 }
-
-export const todoDone = (raw) => withLineCr(raw, (s) => s.replace(OPEN_TASK_RE, (x, a, k, rest) => `${a}${k === "[ ]" ? "[x]" : "DONE"} ${rest}`));
 
 export function planTemplate(today) {
   const todayStr = fmtDate(today || new Date(), "YYYY-MM-DD");

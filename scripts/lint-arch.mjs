@@ -33,7 +33,6 @@ export const FILE_SIZE_CAPS = {
   },
   overrides: {
     "plugin/nautilus-spiral.js": 1100,
-    "ui/settings/settings-tab.js": 1150,
   },
 };
 

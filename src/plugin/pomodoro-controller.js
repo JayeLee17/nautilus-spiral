@@ -1,9 +1,8 @@
 import * as OB from "obsidian";
 import { t } from "../i18n/index.js";
-import { AUTO_MARK } from "../core/constants.js";
 import { canonKw, kwLine, parseJournal, toKeyword } from "../core/journal.js";
 import { pomoMinutes, pomoTimeRange } from "../core/pomodoro.js";
-import { isAutoKey, isAutoTask } from "../core/schedule.js";
+import { isAutoKey, isAutoTask, resolveTaskOwner } from "../core/task-semantics.js";
 import { dur, normalize, unionSegs, workKey } from "../core/time.js";
 import { splitLines } from "../core/tokens.js";
 import { isVaultFile } from "../host/obsidian-guards.js";
@@ -41,9 +40,8 @@ export async function findActiveDoingTaskRef(plugin, dayKey) {
   const work = (plugin.settings.workLog || {})[dayKey] || {};
   const seen = new Set(), candidates = [];
   for (const item of parseJournal(content, plugin.settings)) {
-    if (item.kind !== "task" || item.state !== "open" || !item.doing || isAutoTask(item, auto)) continue;
-    const label = item.inheritedFrom != null ? (item.inheritedLabel || workKey(item.label)) : workKey(item.label);
-    const key = workKey(label);
+    if (item.kind !== "task" || item.state !== "open" || !item.doing || item.substep || isAutoTask(item, auto)) continue;
+    const { label, key } = resolveTaskOwner(item);
     if (!key || seen.has(key) || isAutoKey(key, auto)) continue;
     seen.add(key);
     const openStart = ((work[key] || []).find((s) => s[1] == null) || [])[0];
@@ -58,7 +56,7 @@ export async function findActiveDoingTaskRef(plugin, dayKey) {
 export async function recordPomodoroWorkSpan(plugin, active, endMs) {
   if (!active?.task?.key || !Number.isFinite(active.start) || !Number.isFinite(endMs)) return false;
   if (endMs - active.start < 60e3) return false;
-  if (String(active.task.key).startsWith(AUTO_MARK.trim()) || plugin.autoKeys(active.dayKey).has(active.task.key)) return false;
+  if (isAutoKey(active.task.key, plugin.autoKeys(active.dayKey))) return false;
   const r = pomoTimeRange({ start: active.start, end: endMs }, plugin.settings);
   if (!r) return false;
   const segStart = Math.round(r[0]);
@@ -92,10 +90,7 @@ export async function startPomodoroSession(plugin, minutes = null, taskSpec = nu
   const dayKey = plugin.today().format(plugin.settings.format);
   let nextKey = null;
   if (taskSpec?.ref) nextKey = taskSpec.ref.key;
-  else if (taskSpec?.file && taskSpec?.item) {
-    const label = taskSpec.item.inheritedFrom != null ? (taskSpec.item.inheritedLabel || workKey(taskSpec.item.label)) : workKey(taskSpec.item.label);
-    nextKey = workKey(label);
-  }
+  else if (taskSpec?.file && taskSpec?.item) nextKey = resolveTaskOwner(taskSpec.item).key;
   if (p.active) {
     const prevActive = p.active;
     await stopPomodoroSession(plugin, false, { ask: false, silent: true });
@@ -110,19 +105,19 @@ export async function startPomodoroSession(plugin, minutes = null, taskSpec = nu
     taskRef = { ...taskSpec.ref };
   } else if (taskSpec?.file && taskSpec?.item) {
     const { file, item } = taskSpec;
-    const targetLine = item.inheritedFrom != null ? item.inheritedFrom : item.line;
-    const label = item.inheritedFrom != null ? (item.inheritedLabel || workKey(item.label)) : workKey(item.label);
-    taskRef = { path: file.path, key: workKey(label), label };
+    const owner = resolveTaskOwner(item);
+    const targetLine = owner.line;
+    taskRef = { path: file.path, key: owner.key, label: owner.label };
     if (targetLine != null && canonKw(item.kw) !== "DOING") {
       let nextRaw = null;
       const n = await plugin.editFile(file, (lines) => {
         let ln = targetLine;
         const parsed = parseJournal(lines.join("\n"), plugin.settings)
-          .filter((tk) => tk.kind === "task" && tk.state !== "done" && workKey(tk.inheritedFrom != null ? (tk.inheritedLabel || tk.label) : tk.label) === taskRef.key);
+          .filter((tk) => tk.kind === "task" && tk.state !== "done" && resolveTaskOwner(tk).key === taskRef.key);
         if (parsed.length) {
-          const exact = parsed.find((tk) => (tk.inheritedFrom != null ? tk.inheritedFrom : tk.line) === ln);
+          const exact = parsed.find((tk) => resolveTaskOwner(tk).line === ln);
           const pick = exact || parsed[0];
-          ln = pick.inheritedFrom != null ? pick.inheritedFrom : pick.line;
+          ln = resolveTaskOwner(pick).line;
         }
         const cur = lines[ln];
         if (cur == null) return 0;
@@ -176,7 +171,7 @@ export async function startPomodoroSessionAtCursor(plugin, editor, view) {
 }
 
 export async function resumePomodoroDoingState(plugin, taskRef, dayKey = plugin.today().format(plugin.settings.format)) {
-  if (!taskRef?.key || String(taskRef.key).startsWith(AUTO_MARK.trim()) || plugin.autoKeys(dayKey).has(taskRef.key)) return false;
+  if (!taskRef?.key || isAutoKey(taskRef.key, plugin.autoKeys(dayKey))) return false;
   const work = ((plugin.settings.workLog ||= {})[dayKey] ||= {});
   const segs = (work[taskRef.key] ||= []);
   if (segs.some((s) => s[1] == null)) return false;
@@ -245,9 +240,9 @@ export async function setPomodoroTaskKeywordState(plugin, taskRef, kw) {
   const file = plugin.app?.vault?.getAbstractFileByPath(taskRef.path);
   if (!isVaultFile(file)) return false;
   const content = await plugin.readLiveContent(file);
-  const hit = parseJournal(content, plugin.settings).find((tk) => tk.kind === "task" && tk.state !== "done" && workKey(tk.inheritedFrom != null ? (tk.inheritedLabel || tk.label) : tk.label) === taskRef.key);
+  const hit = parseJournal(content, plugin.settings).find((tk) => tk.kind === "task" && tk.state !== "done" && resolveTaskOwner(tk).key === taskRef.key);
   if (!hit || hit.line == null) return false;
-  const targetLine = hit.inheritedFrom != null ? hit.inheritedFrom : hit.line;
+  const targetLine = resolveTaskOwner(hit).line;
   const hasClock = !!hit.clock;
   let nextRaw = null;
   const n = await plugin.editFile(file, (lines) => {
@@ -273,6 +268,8 @@ export async function openPomodoroTaskLine(plugin, taskRef) {
   const file = plugin.app.vault.getAbstractFileByPath(taskRef.path);
   if (!isVaultFile(file)) return;
   const content = await plugin.readLiveContent(file);
-  const hit = parseJournal(content, plugin.settings).find((tk) => tk.kind === "task" && workKey(tk.label) === taskRef.key);
-  await plugin.openLine(file, hit ? hit.line : 0);
+  const tasks = parseJournal(content, plugin.settings).filter((tk) => tk.kind === "task");
+  const hit = tasks.find((tk) => resolveTaskOwner(tk).key === taskRef.key)
+    || tasks.find((tk) => workKey(tk.label) === taskRef.key);
+  await plugin.openLine(file, hit ? resolveTaskOwner(hit).line : 0);
 }

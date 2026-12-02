@@ -1,10 +1,10 @@
 import { t } from "../i18n/index.js";
 import { DEFAULTS, REVIEW_REASON_MAP, getReviewReasons } from "./constants.js";
 import { aiAgent, aiFor, fmtTok, tokUsed } from "./ai-core.js";
-import { isReviewItem, isScheduledTask, mainOf, markMain, parseJournal, parseLink, subtree } from "./journal.js";
+import { isCarriedOverLabel, isCountedDoneTask, isReviewItem, isScheduledTask, mainOf, markMain, parseJournal, parseLink, subtree } from "./journal.js";
 import { pathBase, splitList } from "./path-utils.js";
-import { applyWork, isAutoTask, pastGaps, resolveTaskActualMinutes, resolveTaskWorkSegments, useClockTotal } from "./schedule.js";
-import { cleanLabel, dur, isoWeekFromDayStr, subtract, unionMin, unionSegs, workKey } from "./time.js";
+import { applyWork, hasRecordedTaskWork, isAutoTask, pastGaps, resolveTaskActualMinutes, resolveTaskWorkSegments } from "./schedule.js";
+import { resolveDayBounds, cleanLabel, dur, isoWeekFromDayStr, subtract, unionMin, unionSegs, workKey } from "./time.js";
 import { splitLines } from "./tokens.js";
 
 /**
@@ -270,6 +270,17 @@ export function buildPeriodReview(daySnapshots = [], cfg = DEFAULTS, opts = {}) 
       }
     }
   };
+  const resolveHumanAiAttribution = (tk, ta, totalMin, preferAiWhenUnassigned = false) => {
+    let hMin = Math.round(tk._humanMin || 0);
+    let aMin = Math.round(tk._aiMin || 0);
+    const aTok = Math.max(tk._aiTok || 0, ta.tokens || 0);
+    if (aMin === 0 && ta.min > 0) aMin = ta.min;
+    if (totalMin > 0 && hMin + aMin === 0) {
+      if (preferAiWhenUnassigned && tk.auto) aMin = totalMin;
+      else hMin = totalMin;
+    }
+    return { hMin, aMin, aTok, aiAssisted: Boolean(ta.aiAssisted || aMin > 0 || aTok > 0) };
+  };
   const isoWeekOf = (snap) => isoWeekFromDayStr(snap.dateStr || snap.dayKey || "", cfg.format || "YYYY_MM_DD");
 
   for (const snap of daySnapshots) {
@@ -277,8 +288,11 @@ export function buildPeriodReview(daySnapshots = [], cfg = DEFAULTS, opts = {}) 
     const dateStr = snap.dateStr || dayKey;
     const content = snap.content || "";
     const bounds = snap.bounds || {};
-    const S1 = bounds.start ?? (cfg.dayStart ?? 8) * 60;
-    const E1 = bounds.end ?? (cfg.dayEnd ?? 32) * 60;
+    const { start: S1, end: E1 } = resolveDayBounds({
+      dayStart: cfg.dayStart ?? 8,
+      dayEnd: cfg.dayEnd ?? 32,
+      dayBounds: { [dayKey]: bounds },
+    }, dayKey);
     const upto = snap.isToday && snap.now != null ? Math.min(Math.max(snap.now, S1), E1) : E1;
     const lines = content ? splitLines(content) : [];
     const items = content ? parseJournal(content, cfg) : [];
@@ -345,15 +359,12 @@ export function buildPeriodReview(daySnapshots = [], cfg = DEFAULTS, opts = {}) 
         if ((tk.clock || tk._hasChildAiWork) && actual >= 1) {
           const est = Math.max(1, Math.round((tk.end || 0) - (tk.start || 0)));
           const cats = extractCats(lines[tk.line] || "");
-          let hMin = Math.round(tk._humanMin || 0), aMin = Math.round(tk._aiMin || 0);
-          const aTok = Math.max(tk._aiTok || 0, ta.tokens || 0);
-          if (aMin === 0 && ta.min > 0) aMin = ta.min;
-          if (hMin + aMin === 0) hMin = actual;
+          const { hMin, aMin, aTok, aiAssisted } = resolveHumanAiAttribution(tk, ta, actual, false);
           const rk = `${dayKey}|${tk.label}`;
           const row = {
             day: dayKey, dateStr, path: snap.path || "", line: tk.line ?? 0, label: tk.label, key: workKey(tk.label), kind: "event",
             est, actual, humanMin: hMin, aiMin: aMin, aiTok: aTok,
-            aiAssisted: Boolean(ta.aiAssisted || aMin > 0 || aTok > 0), aiSessions: ta.sessions, aiTurns: ta.turns, aiAgents: ta.agents,
+            aiAssisted, aiSessions: ta.sessions, aiTurns: ta.turns, aiAgents: ta.agents,
             variance: actual - est, ratio: actual / est, cats, reasonKey: rk, reason: reasons[rk] || "", weekLabel: isoWeekOf(snap),
           };
           rows.push(row);
@@ -384,7 +395,7 @@ export function buildPeriodReview(daySnapshots = [], cfg = DEFAULTS, opts = {}) 
           plannedTotal++;
         }
         if (!isAuto && tk.label) {
-          const carryMatch = /\s*←\s*(\S+)\s*$/.exec(tk.label);
+          const carried = isCarriedOverLabel(tk.label);
           const baseKey = workKey(cleanLabel(tk.label));
           if (baseKey) {
             let entry = rolloverMap.get(baseKey);
@@ -393,7 +404,7 @@ export function buildPeriodReview(daySnapshots = [], cfg = DEFAULTS, opts = {}) 
               rolloverMap.set(baseKey, entry);
             }
             entry.days.add(dayKey);
-            if (carryMatch) entry.explicitCarries++;
+            if (carried) entry.explicitCarries++;
             if (dayKey >= entry.latestDay) {
               entry.latestDay = dayKey;
               entry.latestDateStr = dateStr;
@@ -405,7 +416,7 @@ export function buildPeriodReview(daySnapshots = [], cfg = DEFAULTS, opts = {}) 
         }
       }
 
-      const workSegs = unionSegs([...(tk.worked || []), ...(tk.state === "done" && tk.actual ? [tk.actual] : [])]);
+      const workSegs = unionSegs(resolveTaskWorkSegments(tk));
       if (workSegs.length) {
         totalSegs += workSegs.length;
         totalSegMin += unionMin(workSegs);
@@ -416,20 +427,11 @@ export function buildPeriodReview(daySnapshots = [], cfg = DEFAULTS, opts = {}) 
         else taskSegs.push(...workSegs);
       }
 
-      const clockTot = useClockTotal(tk);
-      const segs = resolveTaskWorkSegments(tk);
       const spentAny = resolveTaskActualMinutes(tk);
       const cats = extractCats(lines[tk.line] || "");
-      let hMin = Math.round(tk._humanMin || 0), aMin = Math.round(tk._aiMin || 0);
-      const aTok = Math.max(tk._aiTok || 0, ta.tokens || 0);
-      if (aMin === 0 && ta.min > 0) aMin = ta.min;
-      if (spentAny > 0 && hMin + aMin === 0) {
-        if (tk.auto) aMin = spentAny;
-        else hMin = spentAny;
-      }
-      const aiAssisted = Boolean(ta.aiAssisted || aMin > 0 || aTok > 0);
+      const { hMin, aMin, aTok, aiAssisted } = resolveHumanAiAttribution(tk, ta, spentAny, true);
       const rk = `${dayKey}|${tk.label}`;
-      if (!isAuto && tk.state === "done" && tk.est > 0 && (segs.length || clockTot) && spentAny >= 1) {
+      if (!isAuto && isCountedDoneTask(tk) && tk.est > 0 && hasRecordedTaskWork(tk) && spentAny >= 1) {
         const row = {
           day: dayKey, dateStr, path: snap.path || "", line: tk.line ?? 0, label: tk.label, key: workKey(tk.label), kind: "task",
           est: tk.est, actual: spentAny, humanMin: hMin, aiMin: aMin, aiTok: aTok,
@@ -829,6 +831,29 @@ export function formatReviewMarkdown(review, cfg = DEFAULTS) {
   lines.push(`- ${t("review.what_worked_well")} `);
   lines.push(`- ${t("review.one_adjustment_for_next_period")} `);
   return lines.join("\n");
+}
+
+/**
+ * Extract comparable estimate-vs-actual rows for timed events and completed human tasks in one day.
+ */
+export function extractEstimateRows(items = [], lines = [], { dayKey = "", path = "", auto = null } = {}) {
+  const fileRows = [];
+  for (const tk of items) {
+    if (tk.kind === "event") {
+      if (!tk.clock && !tk._hasChildAiWork) continue;
+      const est = Math.max(1, Math.round((tk.end || 0) - (tk.start || 0)));
+      const actual = resolveTaskActualMinutes(tk);
+      if (actual < 1) continue;
+      fileRows.push({ day: dayKey, path, line: tk.line, label: tk.label, est, actual, cats: extractCats(lines[tk.line] || "") });
+      continue;
+    }
+    if (!isCountedDoneTask(tk) || !(tk.est > 0) || isAutoTask(tk, auto)) continue;
+    if (!hasRecordedTaskWork(tk)) continue;
+    const actual = resolveTaskActualMinutes(tk);
+    if (actual < 1) continue;
+    fileRows.push({ day: dayKey, path, line: tk.line, label: tk.label, est: tk.est, actual, cats: extractCats(lines[tk.line] || "") });
+  }
+  return fileRows;
 }
 
 export function summarizeEstimateRows(rows = [], days = 0) {

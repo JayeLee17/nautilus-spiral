@@ -17,9 +17,9 @@ import {
   parseMirrorEmbed,
 } from "../core/journal.js";
 import { settleDoneTasks } from "../core/timing-rules.js";
-import { applyWork, schedule } from "../core/schedule.js";
-import { fmtDate, journalDayCutoff, workKey } from "../core/time.js";
-import { joinFolder, splitLines } from "../core/tokens.js";
+import { applyWork, capacity, clipWorkedToMinute, schedule } from "../core/schedule.js";
+import { fmtDate, journalDayCutoff, normalize, resolveDayBounds, workKey } from "../core/time.js";
+import { findBlockIdLine, joinFolder, splitLines } from "../core/tokens.js";
 import {
   detectObsidianDailyTemplatePath,
   expandSpiralTemplateVars,
@@ -62,14 +62,86 @@ export function prepareSpiralDayData(plugin, file, date, { content, mirrorMap, d
   settleDoneTasks(items, done, { playing });
   if (playing) {
     for (const o of orphans) o._fullSegs = o.segs.map(([a, b]) => [a, b]);
-    for (const tk of items) if (tk._fullWorked) {
-      tk.worked = tk._fullWorked.map(([a, b]) => [a, Math.min(b, now)]).filter(([a, b]) => b > a);
-      tk.spentToday = tk.worked.reduce((k, [a, b]) => k + b - a, 0);
-    }
-    for (const o of orphans) if (o._fullSegs) o.segs = o._fullSegs.map(([a, b]) => [a, Math.min(b, now)]).filter(([a, b]) => b > a);
+    clipWorkedToMinute(items, orphans, now);
   }
   const plan = schedule(items, cfg, now, dayRel, bounds);
   return { items, M: parsed.M, cal, orphans, plan };
+}
+
+/**
+ * Resolve a journal file's dayKey with basename fallback when the path lies outside `cfg.folder`.
+ */
+export function resolveJournalDayKey(plugin, file) {
+  if (!file) return "";
+  return (typeof plugin?.journalKey === "function" ? plugin.journalKey(file) : "") || file.basename || "";
+}
+
+/**
+ * Evaluate one day's journal end-to-end: read content (+ optional mirror embeds),
+ * merge calendar overlays, apply workLog, settle done tasks, schedule queue, and compute capacity.
+ */
+export async function evaluateJournalDay(plugin, {
+  file = undefined,
+  date = null,
+  live = true,
+  includeMirrors = true,
+  includeCapacity = true,
+  now = null,
+  dayRel = 0,
+} = {}) {
+  const cfg = plugin.settings;
+  const targetDate = date || plugin.today();
+  const targetFile = file !== undefined
+    ? file
+    : (typeof plugin.todayFile === "function"
+      ? plugin.todayFile()
+      : plugin.app?.vault?.getAbstractFileByPath?.(plugin.journalPath(targetDate)));
+  const dayKey = isVaultFile(targetFile) ? resolveJournalDayKey(plugin, targetFile) : targetDate.format(cfg.format);
+  const nowMin = now != null ? now : (() => {
+    const m = OB.moment();
+    return normalize(m.hours() * 60 + m.minutes(), cfg);
+  })();
+  const { bounds, start: S, end: E } = resolveDayBounds(cfg, dayKey);
+  if (!isVaultFile(targetFile)) {
+    return {
+      file: null,
+      date: targetDate,
+      dayKey,
+      now: nowMin,
+      bounds,
+      S,
+      E,
+      raw: "",
+      content: "",
+      mirrorMap: new Map(),
+      items: [],
+      M: null,
+      cal: null,
+      orphans: [],
+      plan: null,
+      C: null,
+    };
+  }
+  let raw = "", content = "", mirrorMap = new Map();
+  if (includeMirrors) {
+    const eff = typeof plugin.readEffectiveJournal === "function"
+      ? await plugin.readEffectiveJournal(targetFile, { live })
+      : await readEffectiveJournalContent(plugin, targetFile, { live });
+    raw = eff.raw;
+    content = eff.content;
+    mirrorMap = eff.mirrorMap;
+  } else {
+    raw = live
+      ? (typeof plugin.readLiveContent === "function" ? await plugin.readLiveContent(targetFile) : await readLiveJournalContent(plugin, targetFile))
+      : await plugin.app.vault.read(targetFile);
+    content = raw;
+  }
+  const dayOpts = { content, mirrorMap, dayKey, realNow: nowMin, realRel: dayRel, now: nowMin, dayRel, bounds, playing: false };
+  const prep = typeof plugin.prepareSpiralDay === "function"
+    ? plugin.prepareSpiralDay(targetFile, targetDate, dayOpts)
+    : prepareSpiralDayData(plugin, targetFile, targetDate, dayOpts);
+  const C = includeCapacity ? capacity(prep.items, prep.plan, cfg, nowMin, dayRel, bounds) : null;
+  return { file: targetFile, date: targetDate, dayKey, now: nowMin, bounds, S, E, raw, content, mirrorMap, ...prep, C };
 }
 
 /**
@@ -104,12 +176,7 @@ export async function resolveJournalMirrorLines(plugin, content, sourcePath = ""
             textCache.set(dest.path, txt);
           }
           const srcLines = splitLines(txt);
-          const idRe = new RegExp(`\\^${m.blockId.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\s*$`);
-          let srcCode = false;
-          const found = srcLines.findIndex((l) => {
-            if (/^\s*```/.test(l)) { srcCode = !srcCode; return false; }
-            return !srcCode && idRe.test(l.trimEnd());
-          });
+          const found = findBlockIdLine(srcLines, m.blockId);
           if (found >= 0) rec = { path: dest.path, line: found, blockId: m.blockId, rawLine: srcLines[found] };
         } catch { /* unreadable mirror target */ }
       }
@@ -141,7 +208,10 @@ export function openSpiralItem(plugin, file, item, leaf) {
 
 export async function readLiveJournalContent(plugin, file) {
   const view = findJournalSourceView(plugin, file);
-  return view ? view.editor.getValue() : plugin.app.vault.cachedRead(file);
+  if (view) return view.editor.getValue();
+  return typeof plugin.app.vault.cachedRead === "function"
+    ? plugin.app.vault.cachedRead(file)
+    : plugin.app.vault.read(file);
 }
 
 /**

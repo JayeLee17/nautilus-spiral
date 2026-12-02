@@ -12,6 +12,7 @@ import {
 import { inJournalDir, splitLines } from "../core/tokens.js";
 import { clearHostTimeout, setHostTimeout } from "../host/capabilities.js";
 import { isVaultFile } from "../host/obsidian-guards.js";
+import { resolveJournalDayKey } from "./journal-service.js";
 
 /**
  * Record an interactive touch timestamp for a human DOING task key.
@@ -41,7 +42,7 @@ export async function enforceDoingLimit(plugin, file, content, prev) {
   const cfg = plugin.settings;
   if (!prev || file.path !== plugin.todayFile()?.path) return;
   const lines = splitLines(content);
-  const dayKey = plugin.journalKey(file) || file.basename;
+  const dayKey = resolveJournalDayKey(plugin, file);
   const auto = plugin.autoKeys(dayKey);
   const items = parseJournal(content, cfg);
   const work = (cfg.workLog || {})[dayKey] || {};
@@ -91,7 +92,7 @@ export async function checkStaleDoing(plugin) {
   const text = await plugin.readLiveContent(file);
   const lines = splitLines(text);
   const touch = (cfg.doingTouch ||= {});
-  const auto = plugin.autoKeys(plugin.journalKey(file));
+  const auto = plugin.autoKeys(resolveJournalDayKey(plugin, file));
   const items = parseJournal(text, cfg);
   const activePomoKey = cfg.pomodoro?.active?.task?.key || "";
   const { stale, changed } = reconcileStaleDoingTasks({ items, lines, touch, cfg, auto, activePomoKey });
@@ -152,7 +153,7 @@ export async function flushClockWriteback(plugin, file, tries = 0) {
   plugin._clockKeys = new Set();
   plugin._clockHints = {};
   const wrote = await plugin.journalQueue.enqueue(file, async () => {
-    const dayKey = plugin.journalKey(file) || file.basename;
+    const dayKey = resolveJournalDayKey(plugin, file);
     const work = (plugin.settings.workLog || {})[dayKey] || {};
     const auto = plugin.autoKeys(dayKey);
     const base = await plugin.readJournal(file);
@@ -212,7 +213,7 @@ export function observeJournalTiming(plugin, file, content, record) {
   const prev = plugin.states.get(file.path);
   const nowM = OB.moment();
   const now = normalize(nowM.hours() * 60 + nowM.minutes(), plugin.settings);
-  const dayKey = plugin.journalKey(file) || file.basename;
+  const dayKey = resolveJournalDayKey(plugin, file);
   const isToday = dayKey === plugin.today().format(plugin.settings.format);
   const activePomo = plugin.settings.pomodoro?.active;
   const liveView = isToday && activePomo && activePomo.dayKey === dayKey && activePomo.task?.key && typeof plugin.journalView === "function"

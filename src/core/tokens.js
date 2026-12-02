@@ -127,3 +127,18 @@ export function withLineCr(raw, fn) {
   const out = fn(hasCr ? s.slice(0, -1) : s);
   return hasCr && typeof out === "string" && !out.endsWith("\r") ? out + "\r" : out;
 }
+
+/**
+ * Find the line index of a trailing `^blockId` outside fenced code blocks, or `-1`.
+ */
+export function findBlockIdLine(lines, blockId) {
+  const id = String(blockId || "").trim();
+  if (!Array.isArray(lines) || !id) return -1;
+  const idRe = new RegExp(`\\^${id.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\s*$`);
+  let inCode = false;
+  for (let i = 0; i < lines.length; i++) {
+    if (/^\s*```/.test(lines[i])) { inCode = !inCode; continue; }
+    if (!inCode && idRe.test(stripCr(lines[i]).trimEnd())) return i;
+  }
+  return -1;
+}

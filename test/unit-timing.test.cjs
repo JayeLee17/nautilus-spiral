@@ -605,6 +605,52 @@ const { ROOT_DIR } = require("./helpers.cjs");
     assert.equal(settleItems[1].dur, 25);
   }
 
+  // 13. settleDoneTasks prioritizes - ⏱ / workedEnd over stale or post-hoc doneTimes
+  {
+    const lateCfg = { ...cfg, dayStart: 8, dayEnd: 28, dayCutoff: 4, workLog: {} };
+    const md = [
+      "- DONE 背单词x10",
+      "  - ⏱ 9:34-9:45",
+      "- DONE 18:27 背单词2",
+      "  - ⏱ 13:35-13:52",
+      "- DONE [#A] 今日备研110m",
+      "  - ⏱ 9:34-9:45、13:35-13:52、00:03-01:05 · 共 1h33m",
+      "- DONE 吃午饭",
+      "- DONE 复盘",
+      "  - ⏱ 共 20m",
+      "- DONE 刷题",
+    ].join("\n");
+    const runCfg = {
+      ...lateCfg,
+      workLog: {
+        "2026-12-02": {
+          "刷题": [[9 * 60 + 34, 9 * 60 + 45]],
+        },
+      },
+    };
+    const doneTimes = {
+      "背单词x10": 18 * 60 + 27,
+      "背单词2": 18 * 60 + 27,
+      "今日备研": 25 * 60 + 6,
+      "吃午饭": 13 * 60 + 12,
+      "复盘": 21 * 60 + 10,
+      "刷题": 18 * 60 + 27,
+    };
+    const items = journal.parseJournal(md, runCfg);
+    schedule.applyWork(items, runCfg, "2026-12-02", 25 * 60 + 6, 0, {});
+    timing.settleDoneTasks(items, doneTimes);
+
+    assert.equal(items[0].doneAt, 9 * 60 + 45, "single-segment ⏱ overrides doneTimes");
+    assert.deepEqual(items[0].segments, [[9 * 60 + 34, 9 * 60 + 45]]);
+    assert.equal(items[1].doneAt, 13 * 60 + 52, "single-segment ⏱ overrides bare DONE HH:mm");
+    assert.equal(items[2].doneAt, 25 * 60 + 5, "multi-segment ⏱ last end overrides post-hoc doneTimes");
+    assert.equal(items[3].doneAt, 13 * 60 + 12, "untimed DONE keeps doneTimes fallback");
+    assert.deepEqual(items[3].worked, []);
+    assert.equal(items[4].doneAt, 21 * 60 + 10, "duration-only ⏱ keeps doneTimes fallback");
+    assert.deepEqual(items[4].segments, []);
+    assert.equal(items[5].doneAt, 9 * 60 + 45, "workLog workedEnd overrides doneTimes when no ⏱");
+  }
+
   console.log("PASS timing-rules: status triggers, dropped-task clock writeback, redundancy guard & done settlement verified");
 })().catch((err) => {
   console.error(err);

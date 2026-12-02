@@ -2,38 +2,35 @@ import * as OB from "obsidian";
 import { t } from "../i18n/index.js";
 import { aiFor, aiPick, projectAiDay } from "../core/ai-core.js";
 import { parseJournal } from "../core/journal.js";
-import { buildPeriodReview, extractCats, summarizeEstimateRows } from "../core/review.js";
-import { applyWork, capacity, dayReview, isAutoTask, resolveTaskActualMinutes, resolveTaskWorkSegments, schedule, useClockTotal } from "../core/schedule.js";
-import { dur, normalize, pad, unionMin, workKey } from "../core/time.js";
+import { buildPeriodReview, extractEstimateRows, summarizeEstimateRows } from "../core/review.js";
+import { applyWork, dayReview, isAutoTask } from "../core/schedule.js";
+import { isActiveDoingTask, isCountedDoneTask, isScheduledTask } from "../core/task-semantics.js";
+import { dur, normalize, pad, resolveDayBounds, unionMin, workKey } from "../core/time.js";
 import { splitLines } from "../core/tokens.js";
 import { isVaultFile } from "../host/obsidian-guards.js";
 import { AiSessionsModal } from "../ui/modals/ai-sessions-modal.js";
+import { evaluateJournalDay } from "./journal-service.js";
 
 /**
  * Assemble live snapshot data for `StatusModal` ("Status now: doing, capacity, up next").
  */
 export async function buildDayReviewStatusData(plugin) {
   const cfg = plugin.settings;
-  const date = plugin.today();
-  const dayKey = date.format(cfg.format);
-  const m = OB.moment();
-  const now = normalize(m.hours() * 60 + m.minutes(), cfg);
-  const bounds = (cfg.dayBounds || {})[dayKey] || {};
-  const S = bounds.start ?? cfg.dayStart * 60;
-  const E = bounds.end ?? cfg.dayEnd * 60;
+  const day = await evaluateJournalDay(plugin, { live: true, includeMirrors: true, includeCapacity: true });
+  const { date, dayKey, now, S, E, file, items, plan, C } = day;
   const d = {
     date,
     dayKey,
     now,
     S,
     E,
-    file: plugin.todayFile(),
+    file,
     doing: [],
     suspended: [],
     next: [],
     over: [],
     events: [],
-    C: null,
+    C,
     done: 0,
     open: 0,
     review: null,
@@ -42,16 +39,10 @@ export async function buildDayReviewStatusData(plugin) {
   };
   if (!d.file) return d;
 
-  const items = parseJournal(await plugin.readLiveContent(d.file), cfg);
-  plugin.withCalendar(items, date);
-  applyWork(items, cfg, dayKey, now, 0, bounds);
-  const plan = schedule(items, cfg, now, 0, bounds);
-  d.C = capacity(items, plan, cfg, now, 0, bounds);
-
   const auto = plugin.autoKeys(dayKey);
   const base = OB.moment(dayKey, cfg.format).valueOf();
   const work = (cfg.workLog || {})[dayKey] || {};
-  const open = items.filter((tk) => tk.kind === "task" && tk.state === "open" && !tk.container);
+  const open = items.filter((tk) => isScheduledTask(tk) && tk.state === "open");
   d.doing = open.filter((tk) => tk.doing).map((tk) => {
     const seg = (work[workKey(tk.label)] || []).find((s) => s[1] == null);
     return { item: tk, auto: isAutoTask(tk, auto), since: seg ? base + seg[0] * 60e3 : null, spent: tk.spentToday };
@@ -64,8 +55,7 @@ export async function buildDayReviewStatusData(plugin) {
   d.over = plan.queue.filter((tk) => tk.overflow);
   d.events = items.filter((i) => i.kind === "event" && i.end > now).sort((a, b) => a.start - b.start).slice(0, 3);
 
-  const tasks = items.filter((i) => i.kind === "task" && !i.container);
-  d.done = tasks.filter((i) => i.state === "done").length;
+  d.done = items.filter(isCountedDoneTask).length;
   d.open = open.length;
   d.review = cfg.showDayReview !== false ? dayReview(items, cfg, { live: true, auto }).summary : null;
   d.ai = cfg.showAi !== false ? aiPick((await plugin.aiUsage()).days[dayKey], cfg) : null;
@@ -79,16 +69,12 @@ export async function buildDayReviewStatusData(plugin) {
  */
 export async function showDoingAiModal(plugin) {
   const cfg = plugin.settings;
-  const file = plugin.todayFile();
-  if (!file) { new OB.Notice(t("plugin.no_daily_note_for_today")); return; }
-  if (plugin.host.capabilities.desktop && !plugin._aiBusy) await plugin.scanAi();
-  const key = plugin.today().format(cfg.format);
+  const day = await evaluateJournalDay(plugin, { live: true, includeMirrors: true, includeCapacity: false });
+  if (!day.file) { new OB.Notice(t("plugin.no_daily_note_for_today")); return; }
+  if (plugin.host?.capabilities?.desktop && !plugin._aiBusy) await plugin.scanAi();
+  const { dayKey: key, now, items } = day;
   const ai = projectAiDay((await plugin.aiUsage()).days[key], cfg);
-  const items = parseJournal(await plugin.readLiveContent(file), cfg);
-  const m = OB.moment();
-  const now = normalize(m.hours() * 60 + m.minutes(), cfg);
-  applyWork(items, cfg, key, now, 0, (cfg.dayBounds || {})[key] || {});
-  const doing = items.filter((tk) => tk.kind === "task" && tk.state === "open" && tk.doing);
+  const doing = items.filter(isActiveDoingTask);
   const groups = [], matched = new Set();
   for (const tk of doing) {
     const list = aiFor(tk.worked, ai?.list, tk.label);
@@ -110,54 +96,48 @@ export async function showDoingAiModal(plugin) {
   new AiSessionsModal(plugin, t("plugin.what_you_re_doing_agent"), groups).open();
 }
 
-/**
- * Aggregate estimate-vs-actual statistics over the past `days` daily notes (cached by file mtime).
- */
-export async function computeEstimatedVsActualReview(plugin, days) {
+function getReviewFileCache(plugin) {
   const cfg = plugin.settings;
-  const rows = [];
   const maxCache = (plugin._revFileCache ||= new Map());
   const cacheSig = `${cfg.format}|${cfg.dayStart}|${cfg.dayEnd}|${cfg.defaultDur}`;
   if (plugin._revFileSig !== cacheSig) {
     maxCache.clear();
     plugin._revFileSig = cacheSig;
   }
+  return maxCache;
+}
+
+async function loadCachedDayEstimateRows(plugin, file, dayKey, auto) {
+  const cfg = plugin.settings;
+  const maxCache = getReviewFileCache(plugin);
+  const workSnap = JSON.stringify((cfg.workLog || {})[dayKey] || null);
+  const prev = maxCache.get(file.path);
+  if (prev && prev.mtime === file.stat.mtime && prev.workSnap === workSnap) {
+    return prev.rows;
+  }
+  const text = await plugin.app.vault.cachedRead(file);
+  const lines = splitLines(text);
+  const items = parseJournal(text, cfg);
+  applyWork(items, cfg, dayKey, 0, -1, {});
+  const fileRows = extractEstimateRows(items, lines, { dayKey, path: file.path, auto });
+  maxCache.set(file.path, { mtime: file.stat.mtime, workSnap, rows: fileRows });
+  return fileRows;
+}
+
+/**
+ * Aggregate estimate-vs-actual statistics over the past `days` daily notes (cached by file mtime).
+ */
+export async function computeEstimatedVsActualReview(plugin, days) {
+  const cfg = plugin.settings;
+  const rows = [];
+  getReviewFileCache(plugin);
   for (let i = 0; i < days; i++) {
     const d = plugin.today().subtract(i, "days");
     const f = plugin.app.vault.getAbstractFileByPath(plugin.journalPath(d));
     if (!isVaultFile(f)) continue;
     const key = d.format(cfg.format);
-    const workSnap = JSON.stringify((cfg.workLog || {})[key] || null);
-    const prev = maxCache.get(f.path);
-    if (prev && prev.mtime === f.stat.mtime && prev.workSnap === workSnap) {
-      rows.push(...prev.rows);
-      continue;
-    }
-    const text = await plugin.app.vault.cachedRead(f);
-    const lines = splitLines(text);
-    const items = parseJournal(text, cfg);
-    applyWork(items, cfg, key, 0, -1, {});
     const auto = typeof plugin.autoKeys === "function" ? plugin.autoKeys(key) : new Set();
-    const fileRows = [];
-    for (const tk of items) {
-      if (tk.kind === "event") {
-        if (!tk.clock && !tk._hasChildAiWork) continue;
-        const est = Math.max(1, Math.round((tk.end || 0) - (tk.start || 0)));
-        const actual = resolveTaskActualMinutes(tk);
-        if (actual < 1) continue;
-        fileRows.push({ day: key, path: f.path, line: tk.line, label: tk.label, est, actual, cats: extractCats(lines[tk.line] || "") });
-        continue;
-      }
-      if (tk.kind !== "task" || tk.state !== "done" || !(tk.est > 0) || isAutoTask(tk, auto)) continue;
-      const clockTot = useClockTotal(tk);
-      const segs = resolveTaskWorkSegments(tk);
-      if (!segs.length && !clockTot) continue;
-      const actual = resolveTaskActualMinutes(tk);
-      if (actual < 1) continue;
-      fileRows.push({ day: key, path: f.path, line: tk.line, label: tk.label, est: tk.est, actual, cats: extractCats(lines[tk.line] || "") });
-    }
-    maxCache.set(f.path, { mtime: f.stat.mtime, workSnap, rows: fileRows });
-    rows.push(...fileRows);
+    rows.push(...(await loadCachedDayEstimateRows(plugin, f, key, auto)));
     if (i % 5 === 4) await new Promise((r) => setTimeout(r, 0));
   }
   return summarizeEstimateRows(rows, days);
@@ -198,7 +178,16 @@ export async function computePeriodReviewDashboard(plugin, mode = "week", offset
     const path = plugin.journalPath(d);
     const f = plugin.app.vault.getAbstractFileByPath(path);
     const isToday = d.isSame(today, "day");
-    const content = isVaultFile(f) ? (isToday ? await plugin.readLiveContent(f) : await plugin.app.vault.cachedRead(f)) : "";
+    let content = "";
+    if (isVaultFile(f)) {
+      if (isToday) {
+        content = typeof plugin.readEffectiveJournal === "function"
+          ? (await plugin.readEffectiveJournal(f, { live: true })).content
+          : await plugin.readLiveContent(f);
+      } else {
+        content = await plugin.app.vault.cachedRead(f);
+      }
+    }
     const calSnap = isVaultFile(f) ? (plugin.cal?.cache?.get?.(d.format("YYYY-MM-DD")) || null) : null;
     autoKeysByDay[dayKey] = plugin.autoKeys(dayKey);
     snapshots.push({
@@ -208,7 +197,7 @@ export async function computePeriodReviewDashboard(plugin, mode = "week", offset
       content,
       isToday,
       now: isToday ? realNow : null,
-      bounds: (cfg.dayBounds || {})[dayKey] || {},
+      bounds: resolveDayBounds(cfg, dayKey).bounds,
       workLog: (cfg.workLog || {})[dayKey] || {},
       mainLog: (cfg.mainLog || {})[dayKey] || null,
       aiDay: aiPick(aiStore?.days?.[dayKey], cfg),
@@ -227,23 +216,9 @@ export async function computePeriodReviewDashboard(plugin, mode = "week", offset
     if (!isVaultFile(f)) continue;
     const key = d.format(cfg.format);
     const wkLabel = `${d.isoWeekYear()}-W${pad(d.isoWeek())}`;
-    const cached = plugin._revFileCache?.get(f.path);
-    if (cached && cached.mtime === f.stat.mtime) {
-      for (const r of cached.rows) weeklyRows.push({ ...r, weekLabel: wkLabel });
-      continue;
-    }
-    const text = await plugin.app.vault.cachedRead(f);
-    const items = parseJournal(text, cfg);
-    applyWork(items, cfg, key, 0, -1, {});
     const auto = autoKeysByDay[key] || (typeof plugin.autoKeys === "function" ? plugin.autoKeys(key) : new Set());
-    for (const tk of items) {
-      if (tk.kind === "task" && tk.state === "done" && tk.est > 0 && !isAutoTask(tk, auto)) {
-        const clockTot = useClockTotal(tk);
-        const segs = resolveTaskWorkSegments(tk);
-        if (!segs.length && !clockTot) continue;
-        const actual = resolveTaskActualMinutes(tk);
-        if (actual >= 1) weeklyRows.push({ day: key, est: tk.est, actual, weekLabel: wkLabel });
-      }
+    for (const r of await loadCachedDayEstimateRows(plugin, f, key, auto)) {
+      weeklyRows.push({ ...r, weekLabel: wkLabel });
     }
   }
   return buildPeriodReview(snapshots, cfg, {

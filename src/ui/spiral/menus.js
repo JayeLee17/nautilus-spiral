@@ -6,8 +6,10 @@ import { pomoMinutes } from "../../core/pomodoro.js";
 import { taskPriority, toPriority } from "../../core/priority.js";
 import { isAutoTask, isUntimedDoneTask } from "../../core/schedule.js";
 import { truncText } from "../../core/spiral-math.js";
-import { allSchedulePresets, clock, clockDay, dur, formatScheduleDesc, matchSchedulePreset, workKey } from "../../core/time.js";
+import { resolveTaskOwner } from "../../core/task-semantics.js";
+import { allSchedulePresets, clock, clockDay, dur, formatScheduleDesc, matchSchedulePreset, resolveDayBounds, workKey } from "../../core/time.js";
 import { upsertManualActualTimeLines } from "../../core/timing-rules.js";
+import { findBlockIdLine } from "../../core/tokens.js";
 import { isVaultFile } from "../../host/obsidian-guards.js";
 import { ActualTimeModal } from "../modals/actual-time-modal.js";
 import { BoundsModal } from "../modals/bounds-modal.js";
@@ -33,7 +35,7 @@ export function bindInteractiveItemEvents({ target, item, header, view, plugin, 
   });
 
   if (item.kind === "task" && item.state === "open" && !item.container && item.line != null) {
-    const prioLine = item.inheritedFrom != null ? item.inheritedFrom : item.line;
+    const prioLine = resolveTaskOwner(item).line;
     const curPrio = item.inheritedFrom != null ? taskPriority(journalLines[prioLine]) : (item.priority || taskPriority(journalLines[prioLine]));
     target.addEventListener("contextmenu", (e) => view.openUpNextMenu(e, file, dayKey, item, curPrio, { header }));
   } else if (item.kind === "event") {
@@ -45,12 +47,13 @@ export function bindInteractiveItemEvents({ target, item, header, view, plugin, 
 
 export async function mutateUpNextLine(view, file, dayKey, item, mutate) {
   const plugin = view.plugin;
-  let targetLine = item?.inheritedFrom ?? item?.line;
+  const owner = resolveTaskOwner(item);
+  let targetLine = owner.line;
   const mirror = item?.mirror?.path && item?.mirror?.blockId && item?.inheritedFrom == null ? item.mirror : null;
   if ((!file && !mirror) || targetLine == null || view._upNextBusy) return;
   view._upNextBusy = true;
   try {
-    const targetKey = workKey(item?.inheritedFrom != null ? (item?.inheritedLabel || item?.label) : item?.label);
+    const targetKey = owner.key;
     let beforeRaw = null, out = null;
     let soundPath = file?.path || mirror?.path;
     let changed = false;
@@ -60,13 +63,7 @@ export async function mutateUpNextLine(view, file, dayKey, item, mutate) {
       if (!isVaultFile(srcFile)) return;
       soundPath = srcFile.path;
       const applyMirrorLinesMut = (lines) => {
-        const escId = mirror.blockId.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-        const idRe = new RegExp(`\\^${escId}\\s*$`);
-        let inCode = false, srcIdx = -1;
-        for (let i = 0; i < lines.length; i++) {
-          if (/^\s*```/.test(lines[i])) { inCode = !inCode; continue; }
-          if (!inCode && idRe.test(lines[i].trimEnd())) { srcIdx = i; break; }
-        }
+        const srcIdx = findBlockIdLine(lines, mirror.blockId);
         if (srcIdx < 0) return 0;
         const curItems = parseJournal(lines.join("\n"), plugin.settings);
         const hit = curItems.find((tk) => tk.line === srcIdx) || null;
@@ -98,10 +95,10 @@ export async function mutateUpNextLine(view, file, dayKey, item, mutate) {
         const curItems = parseJournal(lines.join("\n"), plugin.settings);
         let hit = null;
         if (targetKey) {
-          const hits = curItems.filter((tk) => tk.kind === "task" && workKey(tk.inheritedFrom != null ? (tk.inheritedLabel || tk.label) : tk.label) === targetKey);
+          const hits = curItems.filter((tk) => tk.kind === "task" && resolveTaskOwner(tk).key === targetKey);
           if (hits.length) {
-            hit = hits.find((tk) => (tk.inheritedFrom != null ? tk.inheritedFrom : tk.line) === targetLine) || hits.find((tk) => tk.state === "open") || hits[0];
-            targetLine = hit.inheritedFrom != null ? hit.inheritedFrom : hit.line;
+            hit = hits.find((tk) => resolveTaskOwner(tk).line === targetLine) || hits.find((tk) => tk.state === "open") || hits[0];
+            targetLine = resolveTaskOwner(hit).line;
           }
         }
         if (targetLine < 0 || targetLine >= lines.length) return 0;
@@ -142,7 +139,7 @@ function singleOpenSinceOf(plugin, dayKey, targetKey) {
 }
 
 export function advanceUpNextProgress(view, file, dayKey, item, delta = 25) {
-  const targetKey = workKey(item?.inheritedFrom != null ? (item?.inheritedLabel || item?.label) : item?.label);
+  const targetKey = resolveTaskOwner(item).key;
   return mutateUpNextLine(view, file, dayKey, item, (cur, targetLine, hit) => {
     const res = stepProgressLine(cur, delta, OB.moment().format("HH:mm"), {
       hasClock: !!hit?.clock,
@@ -160,11 +157,26 @@ export function advanceUpNextProgress(view, file, dayKey, item, delta = 25) {
   });
 }
 
+function createContextMenu(view, e, headerText = "") {
+  e?.preventDefault?.();
+  e?.stopPropagation?.();
+  view._hideDotTip?.();
+  const menu = new OB.Menu();
+  if (headerText) {
+    menu.addItem((mi) => {
+      mi.setTitle(headerText);
+      if (typeof mi.setDisabled === "function") mi.setDisabled(true);
+    });
+    menu.addSeparator();
+  }
+  return menu;
+}
+
 export function cycleUpNext(view, file, dayKey, item, rowIdx = 0) {
   if (!view._upNextHold) view._upNextHold = new Map();
   let hold = view._upNextHold.get(dayKey);
   if (!hold) { hold = new Map(); view._upNextHold.set(dayKey, hold); }
-  const key = workKey(item.inheritedFrom != null ? (item.inheritedLabel || item.label) : item.label);
+  const key = resolveTaskOwner(item).key;
   return mutateUpNextLine(view, file, dayKey, item, (cur, targetLine, hit) => {
     const rawPrev = hold.get(targetLine);
     const prev = rawPrev && (!rawPrev.lastRaw || rawPrev.lastRaw === cur) ? rawPrev : null;
@@ -185,7 +197,7 @@ export function cycleUpNext(view, file, dayKey, item, rowIdx = 0) {
 
 export function setUpNextKeyword(view, file, dayKey, item, kw) {
   const target = String(kw || "TODO").toUpperCase();
-  const targetKey = workKey(item?.inheritedFrom != null ? (item?.inheritedLabel || item?.label) : item?.label);
+  const targetKey = resolveTaskOwner(item).key;
   return mutateUpNextLine(view, file, dayKey, item, (cur, targetLine, hit) => ({
     nextRaw: toKeyword(cur, target, OB.moment().format("HH:mm"), {
       hasClock: !!hit?.clock,
@@ -208,25 +220,15 @@ export function setUpNextPriority(view, file, dayKey, item, prio) {
 }
 
 export function openUpNextMenu(view, e, file, dayKey, item, curPrio = "", opts = {}) {
-  e.preventDefault();
-  e.stopPropagation();
-  view._hideDotTip();
   const plugin = view.plugin;
-  const menu = new OB.Menu();
   const headerText = opts?.header || (item.inheritedFrom != null && item.inheritedLabel
     ? t("spiral.controlled_by_tpl", { v0: truncText(item.inheritedLabel, 20) })
     : "");
-  if (headerText) {
-    menu.addItem((mi) => {
-      mi.setTitle(headerText);
-      if (typeof mi.setDisabled === "function") mi.setDisabled(true);
-    });
-    menu.addSeparator();
-  }
+  const menu = createContextMenu(view, e, headerText);
   const isToday = dayKey === plugin.today().format(plugin.settings.format);
   const isAuto = isAutoTask(item, plugin.autoKeys(dayKey));
   if (isToday && item.state !== "done") {
-    const targetKey = workKey(item.inheritedFrom != null ? (item.inheritedLabel || item.label) : item.label);
+    const targetKey = resolveTaskOwner(item).key;
     const active = plugin.settings.pomodoro?.active;
     const isCurrentPomo = Boolean(active && active.dayKey === dayKey && active.task?.key && active.task.key === targetKey);
     if (isCurrentPomo) {
@@ -306,18 +308,8 @@ export function openUpNextMenu(view, e, file, dayKey, item, curPrio = "", opts =
 }
 
 export function openEventMenu(view, e, file, dayKey, item, opts = {}) {
-  e.preventDefault();
-  e.stopPropagation();
-  view._hideDotTip();
   const plugin = view.plugin;
-  const menu = new OB.Menu();
-  if (opts?.header) {
-    menu.addItem((mi) => {
-      mi.setTitle(opts.header);
-      if (typeof mi.setDisabled === "function") mi.setDisabled(true);
-    });
-    menu.addSeparator();
-  }
+  const menu = createContextMenu(view, e, opts?.header || "");
   const isToday = dayKey === plugin.today().format(plugin.settings.format);
   const evLabel = workKey(item.label);
   const active = plugin.settings.pomodoro?.active;
@@ -373,14 +365,7 @@ export async function recordDoneActualTime(view, file, dayKey, item, parsed) {
     const changed = await plugin.editFile(targetFile, (lines) => {
       let at = targetLine;
       if (mirror) {
-        const escId = mirror.blockId.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-        const idRe = new RegExp(`\\^${escId}\\s*$`);
-        let inCode = false;
-        at = -1;
-        for (let i = 0; i < lines.length; i++) {
-          if (/^\s*```/.test(lines[i])) { inCode = !inCode; continue; }
-          if (!inCode && idRe.test(lines[i].trimEnd())) { at = i; break; }
-        }
+        at = findBlockIdLine(lines, mirror.blockId);
       } else if (targetKey) {
         const curItems = parseJournal(lines.join("\n"), plugin.settings);
         const hits = curItems.filter((tk) => tk.kind === "task" && tk.state === "done" && workKey(tk.label) === targetKey);
@@ -405,17 +390,7 @@ export async function recordDoneActualTime(view, file, dayKey, item, parsed) {
 }
 
 export function openDoneMenu(view, e, file, item, opts = {}) {
-  e.preventDefault();
-  e.stopPropagation();
-  view._hideDotTip();
-  const menu = new OB.Menu();
-  if (opts?.header) {
-    menu.addItem((mi) => {
-      mi.setTitle(opts.header);
-      if (typeof mi.setDisabled === "function") mi.setDisabled(true);
-    });
-    menu.addSeparator();
-  }
+  const menu = createContextMenu(view, e, opts?.header || "");
   if (item?.kind === "task" && item.state === "done" && item.line != null && !isReviewItem(item) && !item.game) {
     const autoKeys = opts?.autoKeys || (opts?.dayKey ? view.plugin.autoKeys?.(opts.dayKey) : null);
     const untimed = isUntimedDoneTask(item, autoKeys);
@@ -438,20 +413,17 @@ export function openDoneMenu(view, e, file, item, opts = {}) {
 }
 
 export function openActivePomoMenu(view, e, activePomo = view.plugin?.settings?.pomodoro?.active) {
-  e.preventDefault();
-  e.stopPropagation();
-  view._hideDotTip();
-  if (!activePomo) return;
+  if (!activePomo) {
+    e?.preventDefault?.();
+    e?.stopPropagation?.();
+    view._hideDotTip?.();
+    return;
+  }
   const plugin = view.plugin;
-  const menu = new OB.Menu();
   const baseTitle = activePomo.task?.label || activePomo.label || t("spiral.pomodoro_reservation_1");
   const shortTitle = baseTitle.length > 24 ? baseTitle.slice(0, 23) + "…" : baseTitle;
   const leftMin = Math.max(0, Math.ceil((activePomo.end - Date.now()) / 60e3));
-  menu.addItem((mi) => {
-    mi.setTitle(`🍅 ${shortTitle} · ${t("spiral.left_tpl", { v0: dur(leftMin) })}`);
-    if (typeof mi.setDisabled === "function") mi.setDisabled(true);
-  });
-  menu.addSeparator();
+  const menu = createContextMenu(view, e, `🍅 ${shortTitle} · ${t("spiral.left_tpl", { v0: dur(leftMin) })}`);
   menu.addItem((mi) => {
     mi.setTitle(t("spiral.stop_current_pomodoro"));
     mi.onClick(() => plugin.stopPomodoro(false, { ask: true }));
@@ -466,14 +438,11 @@ export function openActivePomoMenu(view, e, activePomo = view.plugin?.settings?.
 }
 
 export function openScheduleMenu(view, e, date, dayKey, anchorEl = null) {
-  if (e?.preventDefault) e.preventDefault();
-  if (e?.stopPropagation) e.stopPropagation();
-  view._hideDotTip();
+  const menu = createContextMenu(view, e);
   const plugin = view.plugin;
   const cfg = plugin.settings;
-  const b = (cfg.dayBounds || {})[dayKey] || {};
+  const b = resolveDayBounds(cfg, dayKey).bounds;
   const set = b.start != null || b.end != null;
-  const menu = new OB.Menu();
   const todayText = set
     ? t("spiral.actual_edit_tpl", {
       v0: b.start != null ? clockDay(b.start) : "--:--",

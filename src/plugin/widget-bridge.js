@@ -1,11 +1,13 @@
 import * as OB from "obsidian";
-import { ganttOf, goalUnder, mainNext, mainOf, markDone, markUndone, openTasks, parseJournal, planDone, planTemplate, todoDone } from "../core/journal.js";
-import { applyWork, capacity, isAutoTask, schedule } from "../core/schedule.js";
-import { normalize, workKey } from "../core/time.js";
+import { ganttOf, goalUnder, mainNext, mainOf, markDone, markUndone, openTasks, parseJournal, planDone, planTemplate, toKeyword, todoDone } from "../core/journal.js";
+import { isAutoTask } from "../core/schedule.js";
+import { isOwnDoingTask } from "../core/task-semantics.js";
+import { resolveDayBounds, workKey } from "../core/time.js";
 import { splitLines } from "../core/tokens.js";
 import { clearHostTimeout, setHostTimeout } from "../host/capabilities.js";
 import { isVaultFile } from "../host/obsidian-guards.js";
 import { WIDGETS_JSON_SCHEMA, normalizeWidgetInboxCommand } from "../protocol/contracts.js";
+import { evaluateJournalDay } from "./journal-service.js";
 
 export async function buildWidgetClientSnapshot(plugin, { writeIds = false, includeLive = false } = {}) {
   const cfg = plugin.settings;
@@ -30,7 +32,7 @@ export async function buildWidgetClientSnapshot(plugin, { writeIds = false, incl
   const lines = splitLines(content);
   const M = cfg.showMain === false ? null : (jf ? mainOf(content) : plugin._main || null);
   const items = jf ? parseJournal(content, cfg) : [];
-  const doingItems = items.filter((i) => i.kind === "task" && i.state === "open" && i.doing);
+  const doingItems = items.filter(isOwnDoingTask);
   const ids = jf && writeIds ? await assignWidgetIds(plugin, jf, content, [...(M ? M.tasks : []), ...doingItems], items, dayKey) : new Map();
 
   const task = (tk) => tk && {
@@ -60,16 +62,12 @@ export async function buildWidgetClientSnapshot(plugin, { writeIds = false, incl
     })),
   };
 
-  const dayBounds = (cfg.dayBounds || {})[dayKey] || {};
-  const bounds = { start: dayBounds.start ?? cfg.dayStart * 60, end: dayBounds.end ?? cfg.dayEnd * 60 };
+  const { start, end } = resolveDayBounds(cfg, dayKey);
+  const bounds = { start, end };
   let liveCap = null;
-  if (includeLive) {
-    const mNow = OB.moment();
-    const nowMin = normalize(mNow.hours() * 60 + mNow.minutes(), cfg);
-    const liveItems = items.map((it) => ({ ...it }));
-    plugin.withCalendar(liveItems, today);
-    applyWork(liveItems, cfg, dayKey, nowMin, 0, dayBounds);
-    liveCap = capacity(liveItems, schedule(liveItems, cfg, nowMin, 0, dayBounds), cfg, nowMin, 0, dayBounds);
+  if (includeLive && jf) {
+    const evalDay = await evaluateJournalDay(plugin, { file: jf, date: today, live: true, includeMirrors: true, includeCapacity: true });
+    liveCap = evalDay.C;
   }
 
   return {
@@ -374,11 +372,21 @@ export async function applyWidgetCommand(plugin, rawCmd) {
   if (!file || cmd.day !== now) return false;
   await plugin.editFile(file, (lines) => {
     const base = lines.join("\n");
-    const hit = cmd.kind === "main"
-      ? mainOf(base).tasks.find((tk) => tk.label === cmd.text)
-      : parseJournal(base, cfg).find((i) => i.kind === "task" && i.state === "open" && workKey(i.label) === workKey(cmd.text));
+    const parsed = parseJournal(base, cfg);
+    let hit = null;
+    if (cmd.kind === "main") {
+      const mHit = mainOf(base).tasks.find((tk) => tk.label === cmd.text);
+      if (mHit) hit = parsed.find((i) => i.line === mHit.line) || mHit;
+    } else {
+      const targetKey = workKey(cmd.text);
+      hit = parsed.find((i) => isOwnDoingTask(i) && workKey(i.label) === targetKey)
+        || parsed.find((i) => i.kind === "task" && i.state === "open" && workKey(i.label) === targetKey);
+    }
     if (!hit) return 0;
-    const next = cmd.done ? markDone(lines[hit.line], OB.moment().format("HH:mm")) : markUndone(lines[hit.line]);
+    const nowStr = OB.moment().format("HH:mm");
+    const next = cmd.done
+      ? (hit.clock ? toKeyword(lines[hit.line], "DONE", nowStr, { hasClock: true }) : markDone(lines[hit.line], nowStr))
+      : markUndone(lines[hit.line]);
     if (next === lines[hit.line]) return 0;
     lines[hit.line] = next;
     return 1;

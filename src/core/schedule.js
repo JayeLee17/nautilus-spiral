@@ -1,8 +1,40 @@
 import { getHooks } from "./hooks.js";
 import { t } from "../i18n/index.js";
-import { AUTO_MARK } from "./constants.js";
 import { isScheduledTask } from "./journal.js";
+import {
+  formatDoneTaskTime,
+  hasRecordedTaskWork,
+  isActiveDoingTask,
+  isAutoKey,
+  isAutoTask,
+  isOwnDoingTask,
+  isUntimedDoneTask,
+  resolveDoneTaskActualMinutes,
+  resolveEffectiveClock,
+  resolveTaskActualMinutes,
+  resolveTaskOwner,
+  resolveTaskSpentMinutes,
+  resolveTaskWorkSegments,
+  useClockTotal,
+} from "./task-semantics.js";
 import { dur, signed, subtract, unionMin, unionSegs, workKey } from "./time.js";
+
+export {
+  formatDoneTaskTime,
+  hasRecordedTaskWork,
+  isActiveDoingTask,
+  isAutoKey,
+  isAutoTask,
+  isOwnDoingTask,
+  isUntimedDoneTask,
+  resolveDoneTaskActualMinutes,
+  resolveEffectiveClock,
+  resolveTaskActualMinutes,
+  resolveTaskOwner,
+  resolveTaskSpentMinutes,
+  resolveTaskWorkSegments,
+  useClockTotal,
+};
 
 export function applyWork(items, cfg, dayKey, now, dayRel, bounds = {}) {
   const log = cfg.workLog || {};
@@ -33,7 +65,7 @@ export function applyWork(items, cfg, dayKey, now, dayRel, bounds = {}) {
     tk._workLogSegs = wlSegs;
     let segs = wlSegs;
     if (!segs.length && tk.startedAt != null && tk.state === "open") segs = close([[tk.startedAt, null]], tk.dur);
-    const noted = tk.clock && (!(tk.doing && tk.state === "open") || (!tk.aiSpan && !wlSegs.length)) && !(tk.clock.partial && wlSegs.length) && !/←\s*\S+\s*$/.test(tk.label) ? tk.clock : null;
+    const noted = resolveEffectiveClock(tk, wlSegs);
     if (noted && noted.segs.length) segs = noted.segs.map(([a, b]) => [a, b]);
     if (tk.aiSpan) segs = [tk.aiSpan];
     tk.worked = segs;
@@ -194,7 +226,7 @@ export function schedule(items, cfg, now, dayRel, bounds = {}) {
     let need = tk.dur;
     if (tk.worked) {
       for (const [a, b] of tk.worked) if (b > a) tk.segments.push([a, b]);
-      const spent = tk.spentToday + tk.spentBefore;
+      const spent = resolveTaskSpentMinutes(tk);
       if (tk.progress == null && spent > 0) need = Math.max(5, tk.dur - spent);
     } else if (tk.startedAt != null && dayRel === 0 && tk.startedAt < now) {
       tk.segments.push([tk.startedAt, now]);
@@ -236,7 +268,7 @@ export function schedule(items, cfg, now, dayRel, bounds = {}) {
   const unplaced = (parallel ? Math.max(...doing.map((tk) => tk.overflow)) : 0) + queue.filter((tk) => !(parallel && tk.doing)).reduce((n, tk) => n + tk.overflow, 0);
   const suspended = items.filter((i) => isScheduledTask(i) && i.state === "open" && i.suspended);
   for (const tk of suspended) {
-    tk.remaining = tk.progress != null ? tk.dur * (1 - tk.progress) : Math.max(5, tk.dur - ((tk.spentToday || 0) + (tk.spentBefore || 0)));
+    tk.remaining = tk.progress != null ? tk.dur * (1 - tk.progress) : Math.max(5, tk.dur - resolveTaskSpentMinutes(tk));
     if (tk.derivedProgress != null) tk.remaining = Math.max(Math.min(5, tk.dur), tk.remaining);
   }
   return { from, available, demand, overflow: Math.max(0, demand - available), unplaced, free: free.map(([a, b]) => [a, b]), eventLeft, queue, suspended };
@@ -273,27 +305,9 @@ export function pastGaps(S, E, upto, occupied) {
   return subtract([[S, end]], unionSegs(occupied.map(([a, b]) => [Math.max(a, S), Math.min(b, end)]).filter(([a, b]) => b > a)));
 }
 
-export function isAutoKey(key, autoKeys = null) {
-  const k = workKey(key);
-  return Boolean((k && k.startsWith(AUTO_MARK.trim())) || (autoKeys && autoKeys.has(k)));
-}
-
-export function isAutoTask(tk, autoKeys = null) {
-  if (!tk || (tk.kind && tk.kind !== "task")) return false;
-  return Boolean(tk.auto || isAutoKey(tk.label, autoKeys));
-}
-
-export function resolveTaskWorkSegments(tk) {
-  if (!tk) return [];
-  const worked = tk.worked || [];
-  return tk.kind === "task" && tk.state === "done" && tk.actual
-    ? [...worked, tk.actual]
-    : [...worked];
-}
-
 export function formatTaskDur(tk, autoKeys = null) {
   if (!tk) return "";
-  const spent = (tk.spentToday || 0) + (tk.spentBefore || 0);
+  const spent = resolveTaskSpentMinutes(tk);
   if (isAutoTask(tk, autoKeys) && tk.state === "open" && !tk.explicitDur && tk.progress == null) {
     return spent >= 1 ? t("review.done_tpl", { v0: dur(Math.max(1, Math.round(spent))) }) : "";
   }
@@ -303,7 +317,7 @@ export function formatTaskDur(tk, autoKeys = null) {
 
 export function formatTaskTip(tk, autoKeys = null) {
   if (!tk || (isAutoTask(tk, autoKeys) && !tk.explicitDur && tk.progress == null)) return "";
-  const spent = (tk.spentToday || 0) + (tk.spentBefore || 0);
+  const spent = resolveTaskSpentMinutes(tk);
   const pct = tk.progress != null ? Math.round(tk.progress * 100) : spent >= 1 ? Math.min(99, Math.round(spent / (spent + tk.remaining) * 100)) : null;
   const subPart = tk.substeps?.total > 0 ? t("review.substeps_tpl", { v0: tk.substeps.done, v1: tk.substeps.total }) : "";
   if (pct == null) return subPart;
@@ -312,47 +326,6 @@ export function formatTaskTip(tk, autoKeys = null) {
   const progPart = tk.progress != null ? t("review.estimate_prog_sub", { v0: pct }) : "";
   const base = t("review.estimate_tpl", { v0: dur(tk.dur), v1: donePart, v2: progPart });
   return subPart ? `${base}\n${subPart}` : base;
-}
-
-export const useClockTotal = (tk) => !tk._hasChildAiWork && !tk.aiSpan && tk.clock && tk.clock.total != null && (!(tk.doing && tk.state === "open") || !(tk._workLogSegs?.length)) && !(tk.clock.partial && (tk._workLogSegs || []).length) && !/←\s*\S+\s*$/.test(tk.label);
-
-export function resolveTaskActualMinutes(tk, { includeBefore = true, floor = false } = {}) {
-  if (!tk) return 0;
-  const roundFn = floor ? Math.floor : Math.round;
-  const before = includeBefore ? (tk.spentBefore || 0) : 0;
-  if (tk.kind === "event") {
-    const base = useClockTotal(tk) ? tk.clock.total : (tk.spentToday || unionMin(tk.worked || []));
-    return roundFn(base + before);
-  }
-  const segs = resolveTaskWorkSegments(tk);
-  const clockTot = useClockTotal(tk);
-  if (!segs.length && !clockTot) return before > 0 ? roundFn(before) : 0;
-  const base = clockTot
-    ? tk.clock.total
-    : (tk._hasChildAiWork ? Math.max(tk.spentToday || 0, unionMin(segs)) : unionMin(segs));
-  return roundFn(base + before);
-}
-
-/**
- * Resolve actual minutes for a completed task, honoring direct-duration notes
- * (e.g. `DONE 18:02 写稿 2h`) while never mistaking AI titles for actual duration.
- */
-export function resolveDoneTaskActualMinutes(tk, autoKeys = null, { includeBefore = true, floor = false } = {}) {
-  if (!tk || tk.kind !== "task" || tk.state !== "done") return 0;
-  let actual = resolveTaskActualMinutes(tk, { includeBefore, floor });
-  if (!actual && tk.explicitDur === true && !tk.actual && !(tk.est > 0) && !isAutoTask(tk, autoKeys)) {
-    actual = Math.round(tk.dur || 0);
-  }
-  return actual;
-}
-
-/**
- * True when a completed task has no recorded actual time and should appear as untimed.
- */
-export function isUntimedDoneTask(tk, autoKeys = null) {
-  if (!tk || tk.kind !== "task" || tk.state !== "done") return false;
-  if (getHooks().extraReviewParser?.(tk)) return false;
-  return resolveDoneTaskActualMinutes(tk, autoKeys, { includeBefore: true, floor: false }) <= 0;
 }
 
 export function dayReview(items, cfg, { live = false, auto = new Set() } = {}) {
@@ -395,3 +368,16 @@ export const reviewLine = (s) => t("review.done_compared_estimated_actual_off_tp
   v4: dur(s.actualMinutes),
   v5: signed(s.varianceMinutes),
 });
+
+/**
+ * Clip playback snapshots (`_fullWorked` / `_fullSegs`) to simulation minute `upto`.
+ */
+export function clipWorkedToMinute(items, orphans, upto) {
+  for (const tk of items || []) if (tk._fullWorked) {
+    tk.worked = tk._fullWorked.map(([a, b]) => [a, Math.min(b, upto)]).filter(([a, b]) => b > a);
+    tk.spentToday = tk.worked.reduce((k, [a, b]) => k + b - a, 0);
+  }
+  for (const o of orphans || []) if (o._fullSegs) {
+    o.segs = o._fullSegs.map(([a, b]) => [a, Math.min(b, upto)]).filter(([a, b]) => b > a);
+  }
+}

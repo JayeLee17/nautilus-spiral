@@ -234,6 +234,13 @@ console.log('PASS styles.css 状态色板与 Agent Deck 完全一致');
     '  - 普通备注无状态',
     '- DONE 做完的母块',
     '  - TODO 继承完成 15m',
+    '  - CANCELED 取消的子任务 30m',
+    '    - TODO 取消子任务下的孙任务 10m',
+    '    - ⏱ 09:00-09:30',
+    '  - [-] 复选框取消的子任务 15m',
+    '  - FAILED 失败的子任务 20m',
+    '- DOING 正在做的母块二',
+    '  - CANCELED 进行母块下取消子项 15m',
     '- CANCELLED 取消的母块',
     '  - TODO 跟着取消 15m',
     '- PAUSED 暂停的母块',
@@ -258,6 +265,11 @@ console.log('PASS styles.css 状态色板与 Agent Deck 完全一致');
   assert.equal(byLabel['普通备注无状态'], undefined, '无状态子块不会被强行变成任务');
   assert.equal(byLabel['继承完成'].kw, 'DONE');
   assert.equal(byLabel['继承完成'].state, 'done');
+  assert.equal(byLabel['取消的子任务'], undefined, 'DONE 母块下的 CANCELED 子任务不得被复活');
+  assert.equal(byLabel['取消子任务下的孙任务'], undefined, 'CANCELED 子任务下的孙任务必须随子树丢弃');
+  assert.equal(byLabel['复选框取消的子任务'], undefined, 'DONE 母块下的 [-] 子任务不得被复活');
+  assert.equal(byLabel['失败的子任务'], undefined, 'DONE 母块下的 FAILED 子任务不得被复活');
+  assert.equal(byLabel['进行母块下取消子项'], undefined, 'DOING 母块下的 CANCELED 子项不得被复活');
   assert.equal(byLabel['跟着取消'], undefined, 'CANCELLED 母块下的子任务一起丢弃');
   assert.equal(byLabel['孙块也继承暂停'].kw, 'PAUSED');
   assert.equal(byLabel['孙块也继承暂停'].paused, true);
@@ -272,17 +284,28 @@ console.log('PASS styles.css 状态色板与 Agent Deck 完全一致');
     '- [x] **01:44** 已完成的母块',
     '^done-block-id',
     '  - TODO [#A] 继承完成主线',
+    '  - CANCELED [#A] 取消的主线子项',
+    '  - FAILED [#A] 失败的主线子项',
     '- CANCELLED 取消的母块',
     '  - TODO [#A] 继承取消主线',
     '- TODO 容器主线',
     '  - DONE [#A] 保留完成子步',
     '  - DOING [#A] 保留进行子步',
   ].join('\n'));
-  assert.equal(mainDoc.tasks.length, 3);
+  assert.equal(mainDoc.tasks.length, 4);
   assert.deepEqual(
     Array.from(mainDoc.tasks, (t) => [t.label, t.state]),
-    [['继承完成主线', 'done'], ['保留完成子步', 'done'], ['保留进行子步', 'doing']]
+    [['继承完成主线', 'done'], ['失败的主线子项', 'failed'], ['保留完成子步', 'done'], ['保留进行子步', 'doing']]
   );
+  const dropReview = dayReview(parseJournal([
+    '- DONE [#A] 今日备研 110m',
+    '  - DONE 学习刑法 50m',
+    '    - ⏱ 00:04-00:39 · 共 35m',
+    '  - CANCELED 英语长难句x1 30m',
+  ].join('\n'), DEFAULTS), DEFAULTS);
+  assert.equal(dropReview.summary.totalCount, 2, 'CANCELED 子任务不得计入 dayReview 总数');
+  assert.equal(dropReview.summary.completedCount, 2, 'CANCELED 子任务不得计入 dayReview 已完成');
+  assert.equal(dropReview.rows.some((r) => r.label === '英语长难句x1'), false, 'CANCELED 子任务不得进入 dayReview 列表');
   console.log('PASS 母块/子块状态继承（含 schedule 去重与 mainOf 一致性）验证通过');
 
   // 7. 🤖 AI 子块：不被非 DONE 母块覆盖、不把未写时长 TODO 母块变容器、母块标 DONE 时未完子块收口、showTimeRange=false 读 ⏱

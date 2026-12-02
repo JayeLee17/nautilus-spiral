@@ -20,7 +20,7 @@ import {
   isAiSubtreeTask,
   upsertAutoClockLine,
 } from "../core/timing-rules.js";
-import { inJournalDir, splitLines } from "../core/tokens.js";
+import { findBlockIdLine, inJournalDir, splitLines } from "../core/tokens.js";
 import { applyWork, fill, schedule } from "../core/schedule.js";
 import { msToNextMinute } from "../core/spiral-math.js";
 import {
@@ -76,6 +76,7 @@ import {
   editJournalTasks,
   ensureOrCreateTodayJournal,
   ensureTodayJournal,
+  evaluateJournalDay,
   findJournalSourceView,
   getEffectiveJournalPolicy,
   getJournalKey,
@@ -345,7 +346,8 @@ export default class NautilusSpiral extends OB.Plugin {
       const text = p.text ? await this.app.vault.cachedRead(f) : "";
       const W = (x) => String(x).toWellFormed();
       const same = (x) => (p.kind === "doing" ? workKey(W(x.label)) === workKey(p.text) : W(x.label) === p.text);
-      const byId = p.id && text ? splitLines(text).findIndex((l) => new RegExp(`\\s\\^${p.id.replace(/[^\w-]/g, "")}\\s*$`).test(l)) : -1;
+      const cleanId = p.id ? String(p.id).replace(/[^\w-]/g, "") : "";
+      const byId = cleanId && text ? findBlockIdLine(splitLines(text), cleanId) : -1;
       if (byId >= 0) return this.openLine(f, byId);
       const list = !text
         ? []
@@ -596,6 +598,7 @@ export default class NautilusSpiral extends OB.Plugin {
 
   parsedSpiralJournal(path, content, cfg = this.settings) { return getParsedSpiralJournal(this, path, content, cfg); }
   prepareSpiralDay(file, date, opts) { return prepareSpiralDayData(this, file, date, opts); }
+  async evaluateDay(opts) { return evaluateJournalDay(this, opts); }
   async resolveJournalMirrors(content, sourcePath = "") { return resolveJournalMirrorLines(this, content, sourcePath); }
   openItem(file, item, leaf) { return openSpiralItem(this, file, item, leaf); }
 

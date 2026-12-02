@@ -33,6 +33,7 @@ function walkJsFiles(dir) {
     { setLocale },
     constants,
     journal,
+    journalEdits,
     priority,
     schedule,
     spiralMath,
@@ -44,10 +45,13 @@ function walkJsFiles(dir) {
     timingRules,
     cacheSig,
     time,
+    taskSemantics,
+    tokens,
   ] = await Promise.all([
     import(pathToFileURL(path.join(ROOT_DIR, "src/i18n/index.js")).href),
     import(pathToFileURL(path.join(ROOT_DIR, "src/core/constants.js")).href),
     import(pathToFileURL(path.join(ROOT_DIR, "src/core/journal.js")).href),
+    import(pathToFileURL(path.join(ROOT_DIR, "src/core/journal-edits.js")).href),
     import(pathToFileURL(path.join(ROOT_DIR, "src/core/priority.js")).href),
     import(pathToFileURL(path.join(ROOT_DIR, "src/core/schedule.js")).href),
     import(pathToFileURL(path.join(ROOT_DIR, "src/core/spiral-math.js")).href),
@@ -59,6 +63,8 @@ function walkJsFiles(dir) {
     import(pathToFileURL(path.join(ROOT_DIR, "src/core/timing-rules.js")).href),
     import(pathToFileURL(path.join(ROOT_DIR, "src/core/cache-sig.js")).href),
     import(pathToFileURL(path.join(ROOT_DIR, "src/core/time.js")).href),
+    import(pathToFileURL(path.join(ROOT_DIR, "src/core/task-semantics.js")).href),
+    import(pathToFileURL(path.join(ROOT_DIR, "src/core/tokens.js")).href),
   ]);
 
   setLocale("zh");
@@ -722,6 +728,189 @@ function walkJsFiles(dir) {
     assert.equal(pr.estimate.sumE, 30);
     assert.equal(pr.estimate.sumA, 40);
     assert.equal(pr.humanAi.aiTaskMin, 30);
+  }
+
+  // Unified task-semantics layer + goalUnder / insertGoalLine nested wrapper & indent handling
+  {
+    assert.equal(taskSemantics.checkboxToKw(" "), "TODO");
+    assert.equal(taskSemantics.checkboxToKw("/"), "DOING");
+    assert.equal(taskSemantics.checkboxToKw("-"), "CANCELLED");
+    assert.equal(taskSemantics.checkboxToKw("x"), "DONE");
+    assert.equal(taskSemantics.checkboxToKw("X"), "DONE");
+    assert.equal(taskSemantics.checkboxToKw("?"), null);
+
+    const kDoing = taskSemantics.classifyTaskKw("IN-PROGRESS");
+    assert.equal(kDoing.canon, "DOING");
+    assert.equal(kDoing.state, "open");
+    assert.equal(kDoing.doing, true);
+    const kFail = taskSemantics.classifyTaskKw("FAILED");
+    assert.equal(kFail.state, "drop");
+    assert.equal(kFail.mainState, "failed");
+    assert.equal(kFail.isDrop, true);
+    assert.equal(kFail.isTerminal, true);
+    const kWait = taskSemantics.classifyTaskKw("MAYBE");
+    assert.equal(kWait.canon, "WAITING");
+    assert.equal(kWait.suspended, true);
+    const kAgent = taskSemantics.classifyTaskKw("TOREVIEW");
+    assert.equal(kAgent.paused, true);
+    assert.equal(kAgent.agentKw, "TOREVIEW");
+
+    assert.equal(taskSemantics.shouldInheritAncestorState({ inherited: { state: "done" }, state: "drop" }), false);
+    assert.equal(taskSemantics.shouldInheritAncestorState({ inherited: "done", state: "failed", isMain: true }), false);
+    assert.equal(taskSemantics.shouldInheritAncestorState({ inherited: { state: "done" }, state: "open", auto: true }), true);
+    assert.equal(taskSemantics.shouldInheritAncestorState({ inherited: { state: "doing" }, state: "open", auto: true }), false);
+
+    assert.equal(taskSemantics.isCarriedOverLabel("修 bug ← 2026-12-01"), true);
+    assert.equal(taskSemantics.isCarriedOverLabel("修 bug"), false);
+    assert.equal(taskSemantics.resolveTaskSpentMinutes({ spentToday: 12, spentBefore: 18 }), 30);
+    assert.ok(taskSemantics.resolveEffectiveClock({ label: "正常任务", state: "done", clock: { segs: [[600, 620]], total: 20 } }));
+    assert.equal(taskSemantics.resolveEffectiveClock({ label: "顺延任务 ← 2026-12-01", state: "done", clock: { segs: [[600, 620]], total: 20 } }), null);
+    assert.equal(taskSemantics.resolveEffectiveClock({ label: "进行中", state: "open", doing: true, _workLogSegs: [[600, 620]], clock: { segs: [[600, 620]], total: 20 } }, [[600, 620]]), null);
+    assert.equal(taskSemantics.hasRecordedTaskWork({ kind: "task", state: "done", clock: { total: 20 } }), true);
+
+    const kanbanLines = [
+      "- DOING [#A] 今日备研 25% 30m",
+      "  ✓ 做完了",
+      "  [|] 看板 2",
+      "    - 🎯 目标：背单词x10、复习单词x10",
+      "  - DOING 背单词x10",
+    ];
+    assert.equal(journal.goalUnder(kanbanLines, 0)?.text, "背单词x10、复习单词x10");
+
+    const childGoalOnlyLines = [
+      "- DOING [#A] 母块主线 1h",
+      "  - DOING [#A] 子任务",
+      "    - 🎯 目标：仅属于子任务",
+    ];
+    assert.equal(journal.goalUnder(childGoalOnlyLines, 0), null, "child task goal must not satisfy parent mainline");
+    assert.equal(journal.goalUnder(childGoalOnlyLines, 1)?.text, "仅属于子任务");
+
+    const twoSpaceChildLines = [
+      "- DOING [#A] 备研主线",
+      "^main-id",
+      "  - DOING 子步骤",
+    ];
+    assert.equal(taskSemantics.findDirectChildIndent(twoSpaceChildLines, 0), "  ");
+    assert.equal(journal.insertGoalLine(twoSpaceChildLines, 0, "完成一章"), true);
+    assert.deepEqual(twoSpaceChildLines, [
+      "- DOING [#A] 备研主线",
+      "^main-id",
+      "  - 🎯 目标：完成一章",
+      "  - DOING 子步骤",
+    ]);
+
+    const bareParentLines = ["- DOING [#A] 单独主线"];
+    assert.equal(taskSemantics.findDirectChildIndent(bareParentLines, 0), "\t");
+    assert.equal(journal.insertGoalLine(bareParentLines, 0, "写出草稿"), true);
+    assert.deepEqual(bareParentLines, ["- DOING [#A] 单独主线", "\t- 🎯 目标：写出草稿"]);
+
+    // 3-layer extractions: journal-edits re-export parity, resolveDayBounds, and extractEstimateRows
+    assert.equal(journal.toDoing, journalEdits.toDoing);
+    assert.equal(journal.toDone, journalEdits.toDone);
+    assert.equal(journal.toKeyword, journalEdits.toKeyword);
+    assert.equal(journal.cycleUpNextStatus, journalEdits.cycleUpNextStatus);
+    assert.equal(journal.stepProgressLine, journalEdits.stepProgressLine);
+    assert.equal(journal.kwLine, journalEdits.kwLine);
+    assert.equal(journal.kwLineChange, journalEdits.kwLineChange);
+
+    const bCfg = { dayStart: 8, dayEnd: 28, dayBounds: { "2026-12-02": { start: 9 * 60 }, "2026-12-03": { start: 7 * 60 + 30, end: 25 * 60 } } };
+    assert.deepEqual(time.resolveDayBounds(bCfg, "2026-12-01"), { bounds: {}, start: 480, end: 1680 });
+    assert.deepEqual(time.resolveDayBounds(bCfg, "2026-12-02"), { bounds: { start: 540 }, start: 540, end: 1680 });
+    assert.deepEqual(time.resolveDayBounds(bCfg, "2026-12-03"), { bounds: { start: 450, end: 1500 }, start: 450, end: 1500 });
+
+    const rowMd = [
+      "- 09:00-10:00 评审会议 #work",
+      "  - ⏱ 09:00-10:20",
+      "- DONE [#A] 今日备研 1h #study",
+      "  - DONE 子步骤",
+      "  - ⏱ 10:30-11:20",
+      "  - CANCELED 放弃子项 30m",
+      "- DONE 未计时任务 20m",
+      "- DONE 🤖 自动代理 30m",
+      "  - ⏱ 12:00-12:15",
+    ].join("\n");
+    const rowLines = rowMd.split("\n");
+    const rowItems = journal.parseJournal(rowMd, cfg);
+    schedule.applyWork(rowItems, cfg, "2026-12-02", 0, -1, {});
+    const extracted = review.extractEstimateRows(rowItems, rowLines, { dayKey: "2026-12-02", path: "日记/2026-12-02.md", auto: new Set(["自动代理"]) });
+    assert.deepEqual(
+      extracted.map((r) => [r.label, r.est, r.actual, r.cats]),
+      [
+        ["评审会议 #work", 60, 80, ["#work"]],
+        ["今日备研 #study", 60, 50, ["#A", "#study"]],
+      ],
+    );
+
+    // Edge cases 1: CRLF preservation, mixed indent goal/block lookup, and mirror EOL preservation
+    const crlfMd = [
+      "- DOING [#A] 跨平台主线 1h",
+      "^crlf-id",
+      "    - ⏱ 09:00-09:20",
+      "- ![[src.md#^m1]]",
+    ].join("\r\n");
+    const crlfLines = tokens.splitLines(crlfMd);
+    assert.equal(tokens.findBlockIdLine(crlfLines, "crlf-id"), 1);
+    assert.equal(journal.insertGoalLine(crlfLines, 0, "保持 CRLF"), true);
+    assert.equal(crlfLines[2], "    - 🎯 目标：保持 CRLF");
+    assert.equal(journal.goalUnder(crlfLines, 0)?.text, "保持 CRLF");
+    const mirOut = journal.applyMirrorLines(crlfMd, new Map([[3, { path: "src.md", line: 0, blockId: "m1", rawLine: "- DOING 09:30 远程任务 30m\r" }]]));
+    assert.ok(mirOut.content.includes("\r\n"), "applyMirrorLines preserves CRLF");
+    assert.equal(mirOut.mirrorMap.get(3)?.rawLine, "- DOING 09:30 远程任务 30m");
+
+    const kwCr = journalEdits.toKeyword("- TODO 测试 CRLF 30m\r", "DOING", "10:00");
+    assert.equal(kwCr, "- DOING 10:00 测试 CRLF 30m\r");
+    const cycCr = journalEdits.cycleUpNextStatus("- DOING 10:00 测试 CRLF 30m\r", null, "10:30", { hasClock: false });
+    assert.equal(cycCr.nextRaw, "- DONE 10:00-10:30 测试 CRLF 30m\r");
+    const stepCr = journalEdits.stepProgressLine("- DOING 10:00 测试 CRLF 75% 30m\r", 25, "10:40", { hasClock: true });
+    assert.equal(stepCr.nextRaw, "- DONE 10:40 测试 CRLF 30m\r");
+
+    // Edge cases 2: midnight, multi-segment, duration-only, and carry-over - ⏱ semantics
+    const midClockTask = { kind: "task", label: "夜读", state: "done", clock: { segs: [[23 * 60 + 40, 24 * 60 + 25]], total: 45 }, doneAt: 24 * 60 + 30 };
+    assert.equal(taskSemantics.formatDoneTaskTime(midClockTask), "23:40–次日00:25");
+    const multiSegTask = { kind: "task", label: "分段", state: "done", clock: { segs: [[540, 560], [600, 620]], total: 40 }, doneAt: 25 * 60 + 5 };
+    assert.equal(taskSemantics.formatDoneTaskTime(multiSegTask), "次日 01:05");
+    const durOnlyClockTask = { kind: "task", label: "只记时长", state: "done", clock: { segs: [], total: 25 }, doneAt: 18 * 60 };
+    assert.equal(taskSemantics.formatDoneTaskTime(durOnlyClockTask), "18:00");
+    assert.equal(taskSemantics.hasRecordedTaskWork(durOnlyClockTask), true);
+    assert.equal(taskSemantics.resolveDoneTaskActualMinutes(durOnlyClockTask), 25);
+    assert.equal(taskSemantics.isUntimedDoneTask(durOnlyClockTask), false);
+
+    const carryTask = { kind: "task", label: "顺延任务 ← 2026-12-01", state: "done", actual: [600, 630], clock: { segs: [[700, 710]], total: 10 }, doneAt: 630 };
+    assert.equal(taskSemantics.resolveEffectiveClock(carryTask), null);
+    assert.equal(taskSemantics.resolveDoneTaskActualMinutes(carryTask), 30);
+
+    // Edge cases 3: resolveDayBounds handles falsy midnight start:0 and undefined inputs
+    assert.deepEqual(time.resolveDayBounds({ dayStart: 8, dayEnd: 24, dayBounds: { "2026-12-02": { start: 0, end: 24 * 60 } } }, "2026-12-02"), {
+      bounds: { start: 0, end: 1440 },
+      start: 0,
+      end: 1440,
+    });
+    assert.deepEqual(time.resolveDayBounds(undefined, ""), { bounds: {}, start: 420, end: 1440 });
+
+    // Edge cases 4: deeply nested drop subtrees do not leak - ⏱ or resurrect descendants
+    const deepDropMd = [
+      "- DONE [#A] 备研主块 2h",
+      "  - DONE 兄弟任务甲 30m",
+      "  - CANCELED 取消分支 30m",
+      "    - DONE 不应复活的孙任务 20m",
+      "      - ⏱ 10:00-10:20",
+      "    - ⏱ 10:20-10:30",
+      "  - DONE 兄弟任务乙 30m",
+      "    - ⏱ 11:00-11:30",
+      "- CANCELED 整棵取消树 1h",
+      "  - DOING 被吞掉的进行中 20m",
+      "  - DONE 被吞掉的已完成 20m",
+    ].join("\n");
+    const deepItems = journal.parseJournal(deepDropMd, cfg);
+    assert.deepEqual(
+      deepItems.filter((i) => i.kind === "task").map((i) => [i.label, i.clock?.segs || []]),
+      [
+        ["备研主块", []],
+        ["兄弟任务甲", []],
+        ["兄弟任务乙", [[11 * 60, 11 * 60 + 30]]],
+      ],
+      "deeply nested drop subtrees isolate - ⏱ and suppress all dropped descendants",
+    );
   }
 
   console.log("PASS unit-core: pure core isolation, buildSpiralScene ViewModel, label policy/scale, pomodoro, journal, CRLF, update-check, chip-list, and review passed");

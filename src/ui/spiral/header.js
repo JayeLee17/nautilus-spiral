@@ -1,6 +1,6 @@
 import * as OB from "obsidian";
 import { t } from "../../i18n/index.js";
-import { clockDay, formatScheduleDesc, matchSchedulePreset } from "../../core/time.js";
+import { clockDay, formatScheduleDesc, matchSchedulePreset, resolveDayBounds } from "../../core/time.js";
 import { isVaultFile } from "../../host/obsidian-guards.js";
 
 /**
@@ -19,7 +19,7 @@ export function renderSpiralHeader({ root, view, plugin, file, date, dayKey, cfg
   todayBtn.disabled = view.offset === 0;
 
   {
-    const b = (cfg.dayBounds || {})[date.format(cfg.format)] || {};
+    const b = resolveDayBounds(cfg, date.format(cfg.format)).bounds;
     const set = b.start != null || b.end != null;
     const curPreset = matchSchedulePreset(cfg);
     const schedPrefix = `${curPreset ? curPreset.name : t("spiral.custom_schedule")}（${formatScheduleDesc(cfg)}）`;

@@ -5,10 +5,10 @@ import { projectAiDay, aiFor } from "../../core/ai-core.js";
 import { pastDayComputeSig, pastDayRenderSig } from "../../core/cache-sig.js";
 import { linkUnder, statusCls } from "../../core/journal.js";
 import { taskPriority } from "../../core/priority.js";
-import { capacity, schedule } from "../../core/schedule.js";
+import { capacity, clipWorkedToMinute, schedule } from "../../core/schedule.js";
 import { resolveSpiralLabelPolicy } from "../../core/spiral-math.js";
 import { buildSpiralScene } from "../../core/spiral-scene.js";
-import { clock, dur, normalize, workKey } from "../../core/time.js";
+import { clock, dur, normalize, resolveDayBounds, workKey } from "../../core/time.js";
 import { splitLines } from "../../core/tokens.js";
 import { isVaultFile } from "../../host/obsidian-guards.js";
 import { renderCapacitySection } from "./capacity-bar.js";
@@ -92,9 +92,7 @@ export class SpiralView extends OB.ItemView {
       return;
     }
     const cfg = this.plugin.settings;
-    const b = (cfg.dayBounds || {})[this.date().format(cfg.format)] || {};
-    const S = b.start ?? cfg.dayStart * 60;
-    const E = b.end ?? cfg.dayEnd * 60;
+    const { start: S, end: E } = resolveDayBounds(cfg, this.date().format(cfg.format));
     const ease = (p) => 0.35 * p + 0.65 * (0.5 - 0.5 * Math.cos(Math.PI * p));
     this._play = S;
     this.plugin.sound("play");
@@ -189,11 +187,18 @@ export class SpiralView extends OB.ItemView {
     if (seq !== this._renderSeq) return;
     const gameLog = cfg.trackGames ? await this.plugin.gameLog() : null;
     if (seq !== this._renderSeq) return;
-    const content = isVaultFile(file) ? await this.plugin.readLiveContent(file) : null;
-    if (seq !== this._renderSeq) return;
-    const mirrored = content != null && isVaultFile(file) ? await this.plugin.resolveJournalMirrors(content, file.path) : null;
-    if (seq !== this._renderSeq) return;
-    const effContent = mirrored ? mirrored.content : content;
+    let mirrored = null;
+    if (isVaultFile(file)) {
+      if (typeof this.plugin.readEffectiveJournal === "function") {
+        mirrored = await this.plugin.readEffectiveJournal(file, { live: true });
+      } else {
+        const raw = await this.plugin.readLiveContent(file);
+        if (seq !== this._renderSeq) return;
+        mirrored = raw != null ? await this.plugin.resolveJournalMirrors(raw, file.path) : null;
+      }
+      if (seq !== this._renderSeq) return;
+    }
+    const effContent = mirrored ? mirrored.content : null;
     const mirrorMap = mirrored ? mirrored.mirrorMap : new Map();
     const calSnap = isVaultFile(file) ? this.plugin.calendarFor(date) : null;
     const aiDayRaw = aiStore?.days?.[dayKey] || null;
@@ -243,7 +248,7 @@ export class SpiralView extends OB.ItemView {
     const realNow = normalize(nowM.hours() * 60 + nowM.minutes(), cfg);
     const now = playing ? this._play : realNow;
     const dayRel = playing ? 0 : realRel;
-    const bounds = (cfg.dayBounds || {})[dayKey] || {};
+    const bounds = resolveDayBounds(cfg, dayKey).bounds;
     let items, M, cal, orphans, plan;
     const cachedDay = isPastStatic && !force && computeSig != null ? this.plugin.pastDayCache?.get(dayKey) : null;
     if (cachedDay && cachedDay.sig === computeSig) {
@@ -449,13 +454,7 @@ export class SpiralView extends OB.ItemView {
     if (playing) {
       let lastMin = Math.floor(now), lastListBucket = Math.floor(now / 10);
       this._playStep = (simNow) => {
-        for (const tk of items) if (tk._fullWorked) {
-          tk.worked = tk._fullWorked.map(([a, b]) => [a, Math.min(b, simNow)]).filter(([a, b]) => b > a);
-          tk.spentToday = tk.worked.reduce((k, [a, b]) => k + b - a, 0);
-        }
-        for (const o of orphans) if (o._fullSegs) {
-          o.segs = o._fullSegs.map(([a, b]) => [a, Math.min(b, simNow)]).filter(([a, b]) => b > a);
-        }
+        clipWorkedToMinute(items, orphans, simNow);
         const curPlan = schedule(items, cfg, simNow, dayRel, bounds);
         const tot = Math.max(curPlan.available, curPlan.demand) || 1;
         const f = Math.min(curPlan.demand, curPlan.available);

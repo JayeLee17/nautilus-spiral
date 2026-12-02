@@ -1,10 +1,21 @@
 import { isZh, t } from "../i18n/index.js";
-import { isCountedDoneTask, linkUnder, parseClock, parseJournal, parseStatusPrefix, subtree } from "./journal.js";
+import { linkUnder, parseClock, parseJournal, parseStatusPrefix, subtree } from "./journal.js";
 import { pomoTimeRange } from "./pomodoro.js";
 import { compilePriorityMarkers, stripPriorityMarkers } from "./priority.js";
-import { isAutoKey, isAutoTask, resolveTaskActualMinutes, resolveTaskWorkSegments } from "./schedule.js";
+import {
+  classifyTaskKw,
+  isAutoKey,
+  isAutoTask,
+  isCarriedOverLabel,
+  isCountedDoneTask,
+  isOwnDoingTask,
+  resolveEffectiveClock,
+  resolveTaskActualMinutes,
+  resolveTaskSpentMinutes,
+  resolveTaskWorkSegments,
+} from "./task-semantics.js";
 import { cleanLabel, clock, durTag, stripProgress, unionMin, unionSegs, workKey } from "./time.js";
-import { LIST_RE, indW, isGoal, isMarkText, isSubMark, splitLines, stripInlineCode } from "./tokens.js";
+import { BLOCK_ID_RE, LIST_RE, indW, isGoal, isMarkText, isSubMark, splitLines, stripInlineCode } from "./tokens.js";
 
 export { isAutoKey, isAutoTask, resolveTaskActualMinutes, resolveTaskWorkSegments };
 
@@ -63,7 +74,7 @@ export function findDroppedTerminalTasks(content, cfg = {}) {
       return;
     }
     const p = parseStatusPrefix(s);
-    if (!p.kwName || !TERMINAL_DROP_KW_RE.test(p.kwName)) return;
+    if (!p.kwName || !classifyTaskKw(p.kwName).isDrop) return;
 
     let body = p.rest.replace(/^\[#[ABC]\]\s*/i, "");
     body = stripProgress(body);
@@ -152,7 +163,7 @@ export function reconcileObservedTiming({
     const openSeg = (k) => (work[k] || []).find((x) => x[1] == null);
     const hasClockKeys = new Set();
     for (const i of items) {
-      if (i.kind === "task" && i.hasManualClock && !/←\s*\S+\s*$/.test(i.label)) {
+      if (i.kind === "task" && i.hasManualClock && !isCarriedOverLabel(i.label)) {
         hasClockKeys.add(workKey(i.label));
       }
     }
@@ -441,7 +452,7 @@ export function upsertAutoClockLine(
   if (existingClockIdx >= 0) {
     hasManualClock = true;
     const mc = parseClock(lines[existingClockIdx].replace(/^\s*[-*+]\s+/, ""), cfg);
-    if (mc && !mc.partial && !/←\s*\S+\s*$/.test(it.label)) {
+    if (mc && !mc.partial && !isCarriedOverLabel(it.label)) {
       if (!(mc.segs || []).length && mc.total > 0) {
         preservedExtraTotal = mc.total;
       } else {
@@ -505,7 +516,7 @@ function findManualClockSlot(lines, ownerLine, cfg = {}) {
   let directChildIndent = null;
   let insertAfter = ownerLine;
   for (let i = ownerLine + 1; i < lines.length; i++) {
-    if (!lines[i].trim()) continue;
+    if (!lines[i].trim() || BLOCK_ID_RE.test(lines[i].trim())) continue;
     const rawWs = /^\s*/.exec(lines[i])[0];
     const w = rawWs.replace(/\t/g, "    ").length;
     if (w <= base) break;
@@ -570,12 +581,15 @@ export function upsertManualActualTimeLine(text, targetLine, parsed, cfg = {}) {
 export function settleDoneTasks(items, doneTimesForDay = {}, { playing = false } = {}) {
   for (const tk of items) {
     if (isCountedDoneTask(tk)) {
-      const at = tk.doneAt ?? tk.stamp ?? doneTimesForDay[tk.label];
-      const spent = tk.spentToday + tk.spentBefore;
+      const explicitAt = tk.doneAt;
+      const fallbackAt = tk.stamp ?? doneTimesForDay[tk.label];
+      const spent = resolveTaskSpentMinutes(tk);
       if (!tk.explicitDur && !tk.actual && spent >= 1) tk.dur = Math.round(spent);
       const workedEnd = tk.worked.length ? tk.worked.at(-1)[1] : null;
-      const staleDoneAt = Boolean(!tk.actual && tk.worked.length && at != null && at <= tk.worked[0][0]);
-      tk.doneAt = (!staleDoneAt ? at : null) ?? workedEnd ?? at ?? null;
+      const effClock = resolveEffectiveClock(tk);
+      const clockEnd = effClock?.segs?.length ? effClock.segs.at(-1)[1] : null;
+      const staleExplicit = Boolean(!tk.actual && tk.worked.length && explicitAt != null && explicitAt <= tk.worked[0][0]);
+      tk.doneAt = clockEnd ?? (!staleExplicit ? explicitAt : null) ?? workedEnd ?? fallbackAt ?? null;
       const hasDurationOnlyClock = Boolean(!tk.actual && !tk.worked.length && tk.clock && !tk.clock.segs?.length && tk.clock.total > 0);
       if (tk.actual && tk.worked.length) {
         const all = [...tk.worked, tk.actual].sort((a, b) => a[0] - b[0]);
@@ -587,7 +601,7 @@ export function settleDoneTasks(items, doneTimesForDay = {}, { playing = false }
         }
         tk.dur = Math.round(unionMin(tk.segments) + tk.spentBefore);
       } else {
-        tk.segments = tk.actual ? [tk.actual] : tk.worked.length ? tk.worked : (!hasDurationOnlyClock && at != null) ? [[Math.max(0, at - tk.dur), at]] : [];
+        tk.segments = tk.actual ? [tk.actual] : tk.worked.length ? tk.worked : (!hasDurationOnlyClock && tk.doneAt != null) ? [[Math.max(0, tk.doneAt - tk.dur), tk.doneAt]] : [];
       }
       if (playing) tk._fullSegments = (tk.segments || []).map(([a, b]) => [a, b]);
     } else if (playing && tk.worked) {
@@ -622,7 +636,7 @@ export function isAiSubtreeTask(lines, items, auto = new Set()) {
  * Pick human `DOING` tasks that newly exceed `cfg.doingLimit` (oldest started first), excluding AI subtrees.
  */
 export function selectDoingOverflowVictims({ items, lines, prev, work = {}, cfg, auto = new Set(), activePomoKey = "" }) {
-  const doing = items.filter((i) => i.kind === "task" && i.state === "open" && i.doing && !isAutoTask(i, auto));
+  const doing = items.filter((i) => isOwnDoingTask(i) && !isAutoTask(i, auto));
   const born = doing.filter((i) => !prev?.get(i.label)?.doing && !prev?.get(i.label)?.agentKw);
   if (!born.length) return { born: [], victims: [] };
   const ai = isAiSubtreeTask(lines, items, auto);
@@ -644,7 +658,7 @@ export function reconcileStaleDoingTasks({ items, lines, touch = {}, cfg, auto =
   const stale = [];
   let changed = false;
   for (const tk of items) {
-    if (tk.kind !== "task" || tk.state !== "open" || !tk.doing || isAutoTask(tk, auto)) continue;
+    if (!isOwnDoingTask(tk) || isAutoTask(tk, auto)) continue;
     const k = workKey(tk.label);
     const sig = subtree(lines, tk.line);
     seen.add(k);

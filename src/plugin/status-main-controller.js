@@ -1,13 +1,15 @@
 import * as OB from "obsidian";
 import { t } from "../i18n/index.js";
-import { goalUnder, mainNext, mainOf, mainPips, parseJournal, toTodo } from "../core/journal.js";
-import { applyWork, capacity, capSummary, schedule } from "../core/schedule.js";
+import { goalUnder, insertGoalLine, mainNext, mainOf, mainPips, parseJournal, toTodo } from "../core/journal.js";
+import { capSummary } from "../core/schedule.js";
+import { isOwnDoingTask } from "../core/task-semantics.js";
 import { truncText } from "../core/spiral-math.js";
 import { elapsedText, normalize, parseHourClock, workKey } from "../core/time.js";
 import { splitLines } from "../core/tokens.js";
 import { setHostTimeout } from "../host/capabilities.js";
 import { isVaultFile } from "../host/obsidian-guards.js";
 import { GoalModal } from "../ui/modals/goal-modal.js";
+import { evaluateJournalDay, resolveJournalDayKey } from "./journal-service.js";
 
 /**
  * Initialize the Obsidian status bar item, refresh intervals, and initial widget/capacity boot tick.
@@ -84,19 +86,11 @@ export async function refreshStatusCapacity(plugin, opts = {}) {
   }
   try {
     const cfg = plugin.settings;
-    const file = plugin.todayFile();
-    if (!file || cfg.statusBar === false) { plugin._capText = ""; plugin._capWarn = false; return; }
-    const dayKey = plugin.journalKey(file) || file.basename;
-    const { content } = await plugin.readEffectiveJournal(file, { live: true });
-    const items = parseJournal(content, cfg);
-    plugin.withCalendar(items, plugin.today());
-    const m = OB.moment();
-    const now = normalize(m.hours() * 60 + m.minutes(), cfg);
-    const bounds = (cfg.dayBounds || {})[dayKey] || {};
-    applyWork(items, cfg, dayKey, now, 0, bounds);
-    const C = capacity(items, schedule(items, cfg, now, 0, bounds), cfg, now, 0, bounds);
-    plugin._capText = capSummary(C);
-    plugin._capWarn = C.tone === "warning";
+    if (cfg.statusBar === false) { plugin._capText = ""; plugin._capWarn = false; return; }
+    const day = await evaluateJournalDay(plugin, { live: true, includeMirrors: true, includeCapacity: true });
+    if (!day.file || !day.C) { plugin._capText = ""; plugin._capWarn = false; return; }
+    plugin._capText = capSummary(day.C);
+    plugin._capWarn = day.C.tone === "warning";
   } catch (e) { console.error("[螺旋日程] 状态栏容量", e); }
 }
 
@@ -197,10 +191,10 @@ export function nudgeMainline(plugin, file, M, key) {
 export function checkMainlineGoals(plugin, file, content, M = mainOf(content)) {
   if (plugin.settings.showMain === false || plugin.settings.requireMainGoal === false || !M.tasks.length) return;
   const lines = splitLines(content), items = parseJournal(content, plugin.settings), A = new Set(M.tasks.map((x) => x.line));
-  const ai = plugin.aiWork(lines, items, plugin.autoKeys(plugin.journalKey(file)));
+  const ai = plugin.aiWork(lines, items, plugin.autoKeys(resolveJournalDayKey(plugin, file)));
   const activePomoKey = plugin.settings.pomodoro?.active?.task?.key || "";
   for (const tk of items) {
-    if (tk.kind === "task" && tk.state === "open" && tk.doing && A.has(tk.line) && !ai(tk) && !(activePomoKey && workKey(tk.label) === activePomoKey) && !goalUnder(lines, tk.line)) {
+    if (isOwnDoingTask(tk) && A.has(tk.line) && !ai(tk) && !(activePomoKey && workKey(tk.label) === activePomoKey) && !goalUnder(lines, tk.line)) {
       plugin.askGoal(file, tk.label, tk.line);
     }
   }
@@ -214,21 +208,27 @@ export function promptMainlineGoal(plugin, file, label, line = null) {
   if (asking.has(key)) return;
   asking.add(key);
   new GoalModal(plugin.app, label, async (goal) => {
-    asking.delete(key);
-    if (!goal) {
-      await plugin.editTasks(file.path, [key], toTodo, { filter: (i) => i.doing, hint: line });
-      new OB.Notice(t("plugin.mainline_task_has_no_goal_tpl", { v0: label.slice(0, 24) }));
-      return;
-    }
-    await plugin.journalQueue.enqueue(file, async () => {
-      for (let tries = 0; tries < 3; tries++) {
-        const base = await plugin.readJournal(file), lines = splitLines(base), eol = base.includes("\r\n") ? "\r\n" : "\n";
-        const tk = parseJournal(base, plugin.settings).find((i) => i.kind === "task" && workKey(i.label) === key);
-        if (!tk || goalUnder(lines, tk.line)) return;
-        lines.splice(tk.line + 1, 0, t("plugin.goal_tpl", { v0: /^\s*/.exec(lines[tk.line])[0], v1: goal }));
-        if (await plugin._writeJournalUnlocked(file, base, lines.join(eol))) { plugin.sound("tick"); return; }
+    try {
+      if (!goal) {
+        await plugin.editTasks(file.path, [key], toTodo, { filter: (i) => i.doing && i.inheritedFrom == null, hint: line });
+        new OB.Notice(t("plugin.mainline_task_has_no_goal_tpl", { v0: label.slice(0, 24) }));
+        return;
       }
-    }, { tag: "ask-goal" });
+      await plugin.journalQueue.enqueue(file, async () => {
+        for (let tries = 0; tries < 3; tries++) {
+          const base = await plugin.readJournal(file), lines = splitLines(base), eol = base.includes("\r\n") ? "\r\n" : "\n";
+          const matches = parseJournal(base, plugin.settings).filter((i) => i.kind === "task" && workKey(i.label) === key);
+          const tk = (line != null ? matches.find((i) => i.line === line && i.state === "open") : null)
+            || matches.find((i) => i.state === "open" && i.doing && !goalUnder(lines, i.line))
+            || matches.find((i) => i.state === "open" && !goalUnder(lines, i.line))
+            || matches[0];
+          if (!tk || !insertGoalLine(lines, tk.line, goal)) return;
+          if (await plugin._writeJournalUnlocked(file, base, lines.join(eol))) { plugin.sound("tick"); return; }
+        }
+      }, { tag: "ask-goal" });
+    } finally {
+      asking.delete(key);
+    }
   }).open();
 }
 

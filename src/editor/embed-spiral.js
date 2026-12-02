@@ -3,7 +3,7 @@ import { t } from "../i18n/index.js";
 import { VIEW_TYPE } from "../core/constants.js";
 import { pastDayComputeSig } from "../core/cache-sig.js";
 import { buildSpiralScene } from "../core/spiral-scene.js";
-import { normalize } from "../core/time.js";
+import { normalize, resolveDayBounds } from "../core/time.js";
 import { svgEl } from "../ui/dom-helpers.js";
 
 let embedSeq = 0;
@@ -216,8 +216,10 @@ export function registerSpiralEmbedsPlugin(plugin) {
           this.containerEl.setText(t("plugin.use_this_spiral_chart_in"));
           return;
         }
-        const raw = await plugin.readLiveContent(file);
-        const { content, mirrorMap, sig } = await plugin.resolveJournalMirrors(raw, file.path);
+        const eff = typeof plugin.readEffectiveJournal === "function"
+          ? await plugin.readEffectiveJournal(file, { live: true })
+          : await plugin.resolveJournalMirrors(await plugin.readLiveContent(file), file.path);
+        const { content, mirrorMap, sig } = eff;
         if (seq !== this.seq || plugin._unloaded) return;
         const today = plugin.today();
         const dayRel = Math.sign(date.diff(today, "days"));
@@ -234,7 +236,7 @@ export function registerSpiralEmbedsPlugin(plugin) {
           dayRel, dayRel === 0 ? now : null, cfg.parallelDoing, cfg.splitTasks !== false, cfg.minChunk, !!cfg.topLevelBudgetOnly, effectiveHideDone, cfg.showUnrecorded !== false, pomoSig,
         ]);
         if (key === this.key) return;
-        const bounds = cfg.dayBounds[dayKey] || {};
+        const bounds = resolveDayBounds(cfg, dayKey).bounds;
         const data = plugin.prepareSpiralDay(file, date, { content, mirrorMap, dayKey, bounds, now, dayRel, realNow: now, realRel: dayRel });
         drawEmbeddedSpiral(this.containerEl, plugin, file, date, data, {
           now,

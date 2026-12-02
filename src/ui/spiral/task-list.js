@@ -4,6 +4,7 @@ import { aiAgentColor, aiAgentName, aiPick, dayAgentKeys, fmtTok } from "../../c
 import { canonKw, isCountedDoneTask, isReviewItem } from "../../core/journal.js";
 import { calibratedEstimate } from "../../core/review.js";
 import { dayReview, formatTaskDur, formatTaskTip, isAutoTask, isUntimedDoneTask, resolveDoneTaskActualMinutes } from "../../core/schedule.js";
+import { formatDoneTaskTime, resolveTaskOwner } from "../../core/task-semantics.js";
 import { clockDay, clockRange, dur, signed, workKey } from "../../core/time.js";
 import { appendPriorityBadge } from "../../editor/priority-dom.js";
 import { isVaultFile } from "../../host/obsidian-guards.js";
@@ -117,7 +118,7 @@ export function renderTaskSectionsInto({
       const pStep = Number(plugin.settings.progressStep) || 25;
       row.onclick = (e) => handleItemActivateClick(e, { item: r.item, view, plugin, file, dayKey, autoKeys, pStep, playing });
       if (r.upNext || r.canMenu) {
-        const prioLine = r.item.inheritedFrom != null ? r.item.inheritedFrom : r.item.line;
+        const prioLine = resolveTaskOwner(r.item).line;
         const curPrio = r.item.inheritedFrom != null
           ? r.taskPriority(journalLines[prioLine])
           : (r.item.priority || r.taskPriority(journalLines[prioLine]));
@@ -295,7 +296,7 @@ export function renderTaskSectionsInto({
       item: tk,
       canDoneMenu: !playing && tk.line != null,
       cls: (rev ? "is-done is-review" : "is-done") + (untimed ? " is-untimed" : ""),
-      time: tk.actual ? clockRange(tk.actual[0], tk.actual[1]) : tk.doneAt != null ? clockDay(tk.doneAt) : "—",
+      time: formatDoneTaskTime(tk),
       dur: untimed ? t("spiral.not_timed") : (!rev && actualMin > 0 ? dur(actualMin) : dur(tk.dur)),
       tip: untimed ? t("spiral.right_click_to_record_actual") : "",
     };

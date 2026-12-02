@@ -1,4 +1,4 @@
-/* Nautilus Spiral 2.7.9 (public) — built from src/ by `npm run build` */
+/* Nautilus Spiral 2.7.10 (public) — built from src/ by `npm run build` */
 var __create = Object.create;
 var __defProp = Object.defineProperty;
 var __getOwnPropDesc = Object.getOwnPropertyDescriptor;
@@ -1961,7 +1961,7 @@ function initObsidianLocale(ob = OB) {
 initObsidianLocale(OB);
 
 // src/plugin/nautilus-spiral.js
-var OB34 = __toESM(require("obsidian"), 1);
+var OB38 = __toESM(require("obsidian"), 1);
 
 // src/core/hooks.js
 function createHookRegistry() {
@@ -2505,6 +2505,12 @@ function matchSchedulePreset(cfg) {
   const eq = (a, b) => Math.abs(a - b) < 1e-6;
   return allSchedulePresets(cfg).find((p) => eq(p.dayStart, ds) && eq(p.dayEnd, de) && eq(p.dayCutoff, cut)) || null;
 }
+function resolveDayBounds(cfg = {}, dayKey = "") {
+  const bounds = cfg?.dayBounds && dayKey && cfg.dayBounds[dayKey] || {};
+  const start = bounds.start ?? (cfg?.dayStart ?? 7) * 60;
+  const end = bounds.end ?? (cfg?.dayEnd ?? 24) * 60;
+  return { bounds, start, end };
+}
 function computeSpiralBounds(cfg, bounds = {}, spans = []) {
   const S0 = Math.max(0, Math.round((Number(cfg?.dayStart) || 0) * 60));
   const E0 = Math.min(36 * 60, Math.max(S0 + 60, Math.round((Number(cfg?.dayEnd) || 28) * 60)));
@@ -2646,7 +2652,9 @@ function parseProgress(text) {
   return h ? h.v : null;
 }
 var stripProgress = (s) => parseProgress(s) == null ? s : s.replace(PROG_PCT_RE, " ").replace(PROG_FRAC_RE, " ").replace(PROG_CN_RE, "").replace(PROG_HALF_RE, " ");
-var workKey = (label) => String(label || "").replace(/\s*←\s*\S+\s*$/, "").trim();
+var CARRY_TAIL_RE = /\s*←\s*\S+\s*$/;
+var isCarriedOverLabel = (label) => CARRY_TAIL_RE.test(String(label || ""));
+var workKey = (label) => String(label || "").replace(CARRY_TAIL_RE, "").trim();
 var stripDuration = (s) => s.replace(/(?:\bfor\s+|做了|用了|花了)?\d+(?:\.\d+)?\s*(?:h|小时)\s*\d+\s*(?:m|min|分钟)(?![a-zA-Z])/g, "").replace(/(?:\bfor\s+|做了|用了|花了)?\d+(?:\.\d+)?\s*(?:[~～\-–到至]\s*\d+(?:\.\d+)?\s*)?(?:hrs|hr|h|个小时|小时|mins|min|m|分钟)(?![a-zA-Z])/g, "").replace(/(?:[一两二三四五六]个?半?|(?<![\d一两二三四五六七八九十]个?)半)个?小时(?!候)/g, "").replace(/\s+/g, " ").trim();
 function stripLinkUrls(s) {
   const spans = [];
@@ -2923,6 +2931,20 @@ function withLineCr(raw, fn) {
   const hasCr = s.endsWith("\r");
   const out = fn(hasCr ? s.slice(0, -1) : s);
   return hasCr && typeof out === "string" && !out.endsWith("\r") ? out + "\r" : out;
+}
+function findBlockIdLine(lines, blockId) {
+  const id = String(blockId || "").trim();
+  if (!Array.isArray(lines) || !id) return -1;
+  const idRe = new RegExp(`\\^${id.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\s*$`);
+  let inCode = false;
+  for (let i = 0; i < lines.length; i++) {
+    if (/^\s*```/.test(lines[i])) {
+      inCode = !inCode;
+      continue;
+    }
+    if (!inCode && idRe.test(stripCr(lines[i]).trimEnd())) return i;
+  }
+  return -1;
 }
 
 // src/core/game-core.js
@@ -3334,6 +3356,181 @@ function upsertGameJournalLines(lines, segs, cfg = {}) {
   return { added, addedIds, skippedIds };
 }
 
+// src/core/task-semantics.js
+var CANON_KW = {
+  LATER: "TODO",
+  NOW: "DOING",
+  "IN-PROGRESS": "DOING",
+  WAIT: "WAITING",
+  MAYBE: "WAITING",
+  YES: "DONE",
+  CANCELED: "CANCELLED",
+  NO: "CANCELLED"
+};
+var canonKw = (kw) => {
+  const u = String(kw || "").toUpperCase();
+  return CANON_KW[u] || u;
+};
+function checkboxToKw(ch) {
+  if (ch === "/") return "DOING";
+  if (ch === " ") return "TODO";
+  if (ch === "-") return "CANCELLED";
+  if (ch === "x" || ch === "X") return "DONE";
+  return null;
+}
+function classifyTaskKw(kwName) {
+  if (!kwName) {
+    return {
+      kw: null,
+      canon: "",
+      state: "none",
+      mainState: "none",
+      doing: false,
+      suspended: false,
+      paused: false,
+      agentKw: null,
+      isDrop: false,
+      isTerminal: false
+    };
+  }
+  const kw = String(kwName).toUpperCase();
+  const canon = canonKw(kw);
+  const isDone = /DONE|^YES$/.test(kw);
+  const isFailed = /FAILED/.test(kw);
+  const isCancel = /CANCEL|^NO$/.test(kw);
+  const isDrop = isCancel || isFailed;
+  const state = isDone ? "done" : isDrop ? "drop" : "open";
+  const doing = /DOING|NOW|IN-PROGRESS/.test(kw);
+  const suspended = /^(WAIT|SUSPENDED|MAYBE)/.test(kw);
+  const agentKw = AGENT_KW_RE.test(kw) ? kw : null;
+  const paused = kw === "PAUSED" || Boolean(agentKw);
+  const mainState = isDone ? "done" : isCancel ? "drop" : isFailed ? "failed" : doing ? "doing" : "open";
+  const isTerminal = isDone || isDrop;
+  return { kw, canon, state, mainState, doing, suspended, paused, agentKw, isDrop, isTerminal };
+}
+var isScheduledTask = (item) => Boolean(item && item.kind === "task" && !item.container && !item.substep);
+var isCountedDoneTask = (item) => Boolean(item && item.kind === "task" && item.state === "done" && !item.substep);
+var isActiveDoingTask = (item) => Boolean(isScheduledTask(item) && item.state === "open" && item.doing);
+var isOwnDoingTask = (item) => Boolean(
+  item && item.kind === "task" && item.state === "open" && item.doing && !item.substep && item.inheritedFrom == null
+);
+function resolveTaskOwner(item) {
+  const inherited = item?.inheritedFrom != null;
+  const line = inherited ? item.inheritedFrom : item?.line ?? null;
+  const rawLabel = inherited ? item.inheritedLabel || item.label || "" : item?.label || "";
+  const key = workKey(rawLabel);
+  return { line, label: key, key };
+}
+function formatDoneTaskTime(tk) {
+  if (!tk) return "—";
+  if (tk.actual) return clockRange(tk.actual[0], tk.actual[1]);
+  const worked = tk.worked ?? resolveEffectiveClock(tk)?.segs;
+  if (worked?.length === 1) return clockRange(worked[0][0], worked[0][1]);
+  return tk.doneAt != null ? clockDay(tk.doneAt) : "—";
+}
+var isReviewItem = (item) => getHooks().extraReviewParser?.(item) || false;
+function taskStatus(item, deckState = null) {
+  if (!item) return null;
+  if (item.cal && item.cal.color) return null;
+  if (item.kind === "task" && item.state === "done" && (isReviewItem(item) || item.game)) return null;
+  const kw = item.kw ? KW_STATUS[String(item.kw).toUpperCase()] || null : null;
+  const live = deckState ? DECK_STATE_STATUS[deckState] || null : null;
+  if (live && item.state === "open" && (!kw || kw === "doing" || kw === "delegated" || kw === "todo")) return live;
+  return kw;
+}
+function statusCls(item, prefix, deckState = null) {
+  const st = taskStatus(item, deckState);
+  if (!st) return "";
+  if (st === "todo" && (item.main || item.mainA || item.prio || item.kind === "event")) return "";
+  return ` ${prefix}${st}`;
+}
+function isAutoKey(key, autoKeys = null) {
+  const k = workKey(key);
+  return Boolean(k && k.startsWith(AUTO_MARK.trim()) || autoKeys && autoKeys.has(k));
+}
+function isAutoTask(tk, autoKeys = null) {
+  if (!tk || tk.kind && tk.kind !== "task") return false;
+  return Boolean(tk.auto || isAutoKey(tk.label, autoKeys));
+}
+function stepAnc(anc, indent, selfOverride) {
+  while (anc.length && anc[anc.length - 1].indent >= indent) anc.pop();
+  const inherited = anc.length ? anc[anc.length - 1].override : null;
+  const isTerminalDrop = selfOverride === "drop" || selfOverride === "failed" || selfOverride?.state === "drop";
+  anc.push({ indent, override: isTerminalDrop ? selfOverride : inherited || selfOverride });
+  return inherited;
+}
+function shouldInheritAncestorState({ inherited, state, auto = false, isMain = false }) {
+  if (!inherited || !state || state === "none" || state === "drop" || isMain && state === "failed") {
+    return false;
+  }
+  const inheritedDone = isMain ? inherited === "done" : inherited.state === "done";
+  return !auto || inheritedDone && state !== "done";
+}
+function resolveEffectiveClock(tk, wlSegs = tk?._workLogSegs || []) {
+  if (!tk?.clock || isCarriedOverLabel(tk.label)) return null;
+  if (tk.clock.partial && wlSegs.length) return null;
+  if (tk.doing && tk.state === "open" && (tk.aiSpan || wlSegs.length)) return null;
+  return tk.clock;
+}
+var useClockTotal = (tk) => {
+  const eff = !tk?._hasChildAiWork && !tk?.aiSpan ? resolveEffectiveClock(tk) : null;
+  return Boolean(eff && eff.total != null);
+};
+function resolveTaskWorkSegments(tk) {
+  if (!tk) return [];
+  const worked = tk.worked || [];
+  return tk.kind === "task" && tk.state === "done" && tk.actual ? [...worked, tk.actual] : [...worked];
+}
+var resolveTaskSpentMinutes = (tk) => (tk?.spentToday || 0) + (tk?.spentBefore || 0);
+var hasRecordedTaskWork = (tk) => Boolean(resolveTaskWorkSegments(tk).length || useClockTotal(tk));
+function resolveTaskActualMinutes(tk, { includeBefore = true, floor = false } = {}) {
+  if (!tk) return 0;
+  const roundFn = floor ? Math.floor : Math.round;
+  const before = includeBefore ? tk.spentBefore || 0 : 0;
+  if (tk.kind === "event") {
+    const base2 = useClockTotal(tk) ? tk.clock.total : tk.spentToday || unionMin(tk.worked || []);
+    return roundFn(base2 + before);
+  }
+  const segs = resolveTaskWorkSegments(tk);
+  const clockTot = useClockTotal(tk);
+  if (!segs.length && !clockTot) return before > 0 ? roundFn(before) : 0;
+  const base = clockTot ? tk.clock.total : tk._hasChildAiWork ? Math.max(tk.spentToday || 0, unionMin(segs)) : unionMin(segs);
+  return roundFn(base + before);
+}
+function resolveDoneTaskActualMinutes(tk, autoKeys = null, { includeBefore = true, floor = false } = {}) {
+  if (!tk || tk.kind !== "task" || tk.state !== "done") return 0;
+  let actual = resolveTaskActualMinutes(tk, { includeBefore, floor });
+  if (!actual && tk.explicitDur === true && !tk.actual && !(tk.est > 0) && !isAutoTask(tk, autoKeys)) {
+    actual = Math.round(tk.dur || 0);
+  }
+  return actual;
+}
+function isUntimedDoneTask(tk, autoKeys = null) {
+  if (!tk || tk.kind !== "task" || tk.state !== "done") return false;
+  if (getHooks().extraReviewParser?.(tk)) return false;
+  return resolveDoneTaskActualMinutes(tk, autoKeys, { includeBefore: true, floor: false }) <= 0;
+}
+function findDirectChildIndent(lines, ownerLine) {
+  if (!Array.isArray(lines) || ownerLine == null || ownerLine < 0 || ownerLine >= lines.length) return "	";
+  const baseRaw = (/^\s*/.exec(lines[ownerLine]) || [""])[0];
+  const base = indW(lines[ownerLine]);
+  let minW = null;
+  let bestRaw = null;
+  for (let i = ownerLine + 1; i < lines.length; i++) {
+    const raw = lines[i];
+    if (!raw.trim()) continue;
+    if (BLOCK_ID_RE.test(raw.trim())) continue;
+    const rawWs = (/^\s*/.exec(raw) || [""])[0];
+    const w = indW(raw);
+    if (w <= base) break;
+    if (minW == null || w < minW) {
+      minW = w;
+      bestRaw = rawWs;
+    }
+  }
+  return bestRaw ?? `${baseRaw}	`;
+}
+
 // src/core/priority.js
 var isShortKwAllowed = (rawKw) => rawKw.length > 2 || rawKw === rawKw.toUpperCase();
 function prioShort(s, re) {
@@ -3617,6 +3814,224 @@ function stripPriorityMarkers(text, compiledMarkers) {
   return out.replace(/\s+/g, " ").trim();
 }
 
+// src/core/journal-edits.js
+function withProgress(raw, pct) {
+  return withLineCr(raw, (s) => {
+    const p = `${Math.max(0, Math.min(100, Math.round(pct)))}%`, swap = (re) => s.replace(re, (x) => x.replace(/\S[\s\S]*$/, p));
+    const h = progMatch(s);
+    if (h) return h.cn ? s.replace(h.re, p) : swap(h.re);
+    const tail = /(?:\s+(?:\^[\w-]+|%%[^%]*%%|←\s*\S+))+\s*$/.exec(s);
+    return tail ? `${s.slice(0, tail.index)} ${p}${s.slice(tail.index)}` : `${s.replace(/\s+$/, "")} ${p}`;
+  });
+}
+function stripProgressClean(raw) {
+  return withLineCr(raw, (s) => {
+    const lead = (/^\s*/.exec(s) || [""])[0];
+    const tail = s.slice(lead.length);
+    return lead + stripProgress(tail).replace(/ {2,}/g, " ").trimEnd();
+  });
+}
+function splitTask(raw) {
+  const s = String(raw ?? "");
+  const cr = s.endsWith("\r") ? "\r" : "";
+  const m = /^(\s*(?:[-*+]|\d+[.)])\s+)(.*)$/.exec(cr ? s.slice(0, -1) : s);
+  if (!m) return null;
+  let [, prefix, rest] = m;
+  const st = STAMP_RE.exec(rest);
+  if (st) {
+    prefix += st[0];
+    rest = rest.slice(st[0].length);
+  }
+  const cb = CHECKBOX_RE.exec(rest);
+  if (cb) rest = rest.slice(cb[0].length);
+  const ps = prioShort(rest, SHORT_KW_RE);
+  if (ps) rest = `${ps.kw} [#${ps.prio}] ${ps.rest}`;
+  const kw = KEYWORD_RE.exec(rest);
+  if (kw) rest = rest.slice(kw[0].length);
+  const kwUpper = kw ? kw[1].toUpperCase() : null;
+  const kwCanon = kwUpper ? canonKw(kwUpper) : null;
+  if ((kw || cb) && !PRIO_TAG_RE.test(stripInlineCode(rest))) {
+    const fp = stripFuzzyPrioLead(rest);
+    if (fp) rest = fp.rest;
+  }
+  const leads = [];
+  if (kw || cb) {
+    let lm;
+    while (lm = /^(🤖|\[#[ABC]\])\s*/i.exec(rest)) {
+      leads.push(lm[1].startsWith("[#") ? lm[1].toUpperCase() : lm[1]);
+      rest = rest.slice(lm[0].length);
+    }
+  }
+  let since = null, range = null;
+  if (kw && kwCanon !== "TODO") {
+    const rg = /^(\d{1,2}[:：]\d{2}\s*[-–~～到至]\s*\d{1,2}[:：]\d{2})\s*/.exec(rest);
+    if (rg) {
+      if (kwCanon === "DONE") range = rg[1];
+      rest = rest.slice(rg[0].length);
+    } else {
+      const tm = /^(\d{1,2})[:：](\d{2})(?![\d:：]|\s*[-–~～到至])\s*/.exec(rest);
+      if (tm) {
+        if (kwCanon !== "DONE") since = `${pad(+tm[1])}:${tm[2]}`;
+        rest = rest.slice(tm[0].length);
+      }
+    }
+  }
+  if (leads.length) rest = `${leads.join(" ")} ${rest}`;
+  return { prefix, rest, since, range, kw: kwUpper, cb: cb ? cb[1] : null, cr };
+}
+function toDoing(raw, nowStr = currentClockHHMM()) {
+  const p = splitTask(raw);
+  return p ? `${p.prefix}DOING ${nowStr} ${p.rest}${p.cr}` : raw;
+}
+function toDone(raw, since, end) {
+  const p = splitTask(stripProgressClean(raw));
+  return p ? `${p.prefix}DONE ${p.since ?? since}-${end} ${p.rest}${p.cr}` : raw;
+}
+function toTodo(raw) {
+  const p = splitTask(raw);
+  return p ? `${p.prefix}TODO ${p.rest}${p.cr}` : raw;
+}
+function toPaused(raw) {
+  const p = splitTask(raw);
+  return p ? `${p.prefix}PAUSED ${p.rest}${p.cr}` : raw;
+}
+function toKeyword(raw, kw, nowStr = currentClockHHMM(), { hasClock = false, since = "" } = {}) {
+  const p0 = splitTask(raw);
+  if (!p0) return raw;
+  const target = String(kw || "TODO").toUpperCase();
+  if (p0.kw && canonKw(p0.kw) === canonKw(target)) return raw;
+  if (target === "DOING") return `${p0.prefix}DOING ${nowStr} ${p0.rest}${p0.cr}`;
+  if (target === "DONE") {
+    const p = splitTask(stripProgressClean(raw)) || p0;
+    const wasDoing = canonKw(p.kw || checkboxToKw(p.cb) || "") === "DOING";
+    const startStamp = p.since || (wasDoing ? since : "");
+    const stamp = !hasClock && startStamp && startStamp !== nowStr ? `${startStamp}-${nowStr}` : nowStr;
+    return `${p.prefix}DONE ${stamp} ${p.rest}${p.cr}`;
+  }
+  return `${p0.prefix}${target} ${p0.rest}${p0.cr}`;
+}
+function cycleUpNextStatus(raw, origRaw = null, nowStr = currentClockHHMM(), opts = {}) {
+  const p = splitTask(raw);
+  if (!p) return { nextRaw: raw, nextKw: null, origRaw };
+  const cur = canonKw(p.kw || checkboxToKw(p.cb) || "TODO");
+  if (cur === "DONE") {
+    return { nextRaw: toKeyword(raw, "SUSPENDED", nowStr), nextKw: "SUSPENDED", origRaw: origRaw ?? raw };
+  }
+  if (cur === "SUSPENDED") {
+    if (origRaw != null) {
+      const op = splitTask(origRaw);
+      const okw = canonKw(op?.kw || checkboxToKw(op?.cb) || "TODO");
+      return { nextRaw: origRaw, nextKw: okw, origRaw: null };
+    }
+    return { nextRaw: toKeyword(raw, "TODO", nowStr), nextKw: "TODO", origRaw: null };
+  }
+  return { nextRaw: toKeyword(raw, "DONE", nowStr, opts), nextKw: "DONE", origRaw: raw };
+}
+var KW_LINE_RE = new RegExp(`^(${KW_ALT})(?=\\s|$)\\s*`);
+function kwLine(raw) {
+  let s = stripCr(raw).replace(/^\s*(?:[-*+]|\d+[.)])\s+/, "").replace(/^\s+/, "").replace(STAMP_RE, "");
+  if (getHooks().shouldSkipKwLine?.(s)) return null;
+  let kw = "";
+  const cb = CHECKBOX_RE.exec(s);
+  if (cb) {
+    kw = checkboxToKw(cb[1]) || "";
+    s = s.slice(cb[0].length);
+  }
+  const ps = prioShort(s, SHORT_KW_RE);
+  if (ps) s = `${ps.kw} [#${ps.prio}] ${ps.rest}`;
+  const m = KW_LINE_RE.exec(s);
+  if (m) {
+    kw = m[1];
+    s = s.slice(m[0].length);
+  }
+  if ((cb || m) && !PRIO_TAG_RE.test(stripInlineCode(s))) {
+    const fp = stripFuzzyPrioLead(s);
+    if (fp) s = fp.rest;
+  }
+  s = s.replace(/^\[#[ABC]\]\s*/i, "").replace(/^\d{1,2}[:：]\d{2}(?:\s*[-–~～]\s*\d{1,2}[:：]\d{2})?\s*/, "").replace(/^\[#[ABC]\]\s*/i, "").trim();
+  if (!s || isMarkText(s)) return null;
+  return { kw, body: s };
+}
+function kwSnapshot(content) {
+  const out = /* @__PURE__ */ new Map();
+  let inCode = false, count = 0;
+  for (const raw of splitLines(content)) {
+    if (/^\s*(```|~~~)/.test(raw)) {
+      inCode = !inCode;
+      continue;
+    }
+    if (inCode || !raw.trim() || ++count > 6e3) continue;
+    const r = kwLine(raw);
+    if (r) out.set(r.body, out.has(r.body) ? null : r.kw);
+  }
+  return out;
+}
+function kwLineChange(oldRaw, newRaw) {
+  const a = kwLine(oldRaw), b = kwLine(newRaw);
+  if (!a || !b || a.kw === b.kw) return null;
+  if (a.body === b.body) return { body: b.body, from: a.kw, to: b.kw };
+  if (!a.kw && b.kw && a.body.endsWith(b.body)) {
+    const typed = a.body.slice(0, a.body.length - b.body.length).trim();
+    if (typed && b.kw.startsWith(typed)) return { body: b.body, from: "", to: b.kw };
+  }
+  return null;
+}
+function kwChanges(prev, cur) {
+  const out = [];
+  for (const [body, kw] of cur) {
+    const was = prev.get(body);
+    if (kw !== null && was !== void 0 && was !== null && was !== kw) out.push({ body, from: was, to: kw });
+  }
+  return out;
+}
+var kwCue = (changes) => changes.map((c) => c.to ? KW_SOUND[c.to] || "CLEAR" : "CLEAR").sort((a, b) => KW_RANK.indexOf(a) - KW_RANK.indexOf(b))[0] || "";
+function stepProgressLine(raw, delta = 25, nowStr = void 0, opts = {}) {
+  const k = kwLine(raw);
+  const p0 = splitTask(raw);
+  const kwUp = String(k?.kw || p0?.kw || "").toUpperCase();
+  const isDone = classifyTaskKw(kwUp || checkboxToKw(p0?.cb)).isTerminal;
+  const cur = parseProgress(raw);
+  const curPct = cur != null ? Math.round(cur * 100) : 0;
+  if (isDone) return { nextRaw: raw, nextPct: 100, done: true, changed: false };
+  const d = Math.round(Number(delta) || 0);
+  if (d === 0) return { nextRaw: raw, nextPct: curPct, done: false, changed: false };
+  const s = Math.max(1, Math.min(100, Math.abs(d)));
+  if (d < 0) {
+    if (cur == null || curPct <= 0) return { nextRaw: raw, nextPct: 0, done: false, changed: false };
+    const prevPct = Math.max(0, (Math.ceil(curPct / s) - 1) * s);
+    const nextRaw2 = prevPct <= 0 ? stripProgressClean(raw) : withProgress(raw, prevPct);
+    return { nextRaw: nextRaw2, nextPct: prevPct, done: false, changed: nextRaw2 !== raw };
+  }
+  const nextPct = Math.min(100, (Math.floor(curPct / s) + 1) * s);
+  if (nextPct >= 100) {
+    const now = nowStr || currentClockHHMM();
+    const nextRaw2 = toKeyword(raw, "DONE", now, opts);
+    return { nextRaw: nextRaw2, nextPct: 100, done: true, changed: nextRaw2 !== raw };
+  }
+  const nextRaw = withProgress(raw, nextPct);
+  return { nextRaw, nextPct, done: false, changed: nextRaw !== raw };
+}
+function advanceProgressLine(raw, step = 25, nowStr = void 0) {
+  return stepProgressLine(raw, Math.abs(Number(step) || 25), nowStr);
+}
+function markDone(raw, now) {
+  const p = splitTask(stripProgressClean(raw));
+  return !p ? raw : p.since ? `${p.prefix}DONE ${p.since}-${now} ${p.rest}${p.cr}` : `${p.prefix}DONE ${now} ${p.rest}${p.cr}`;
+}
+function markUndone(raw) {
+  const p = splitTask(raw);
+  return p ? `${p.prefix}TODO ${p.rest.replace(/^\d{1,2}[:：]\d{2}(?:\s*[-–~～]\s*\d{1,2}[:：]\d{2})?\s*/, "")}${p.cr}` : raw;
+}
+function planDone(raw, done, day) {
+  return withLineCr(raw, (clean) => {
+    let s = clean.replace(/\s*✅\uFE0F?\s*\d{4}-\d{2}-\d{2}/u, "");
+    s = s.replace(/^(\s*(?:[-*+]|\d+[.)])\s+)\[[ xX]\]/, (x, a) => `${a}[${done ? "x" : " "}]`).replace(/^(\s*(?:[-*+]|\d+[.)])\s+)(?:TODO|DOING|DONE)\s+/, (x, a) => `${a}${done ? "DONE" : "TODO"} `);
+    return done ? `${s.replace(/\s+$/, "")} ✅ ${day}` : s;
+  });
+}
+var OPEN_TASK_RE = /^(\s*(?:[-*+]|\d+[.)])\s+(?:\*\*\d{1,2}[:：]\d{2}\*\*\s*)?)(TODO|LATER|\[ \])\s+(.*)$/;
+var todoDone = (raw) => withLineCr(raw, (s) => s.replace(OPEN_TASK_RE, (x, a, k, rest) => `${a}${k === "[ ]" ? "[x]" : "DONE"} ${rest}`));
+
 // src/core/journal.js
 var LINK_LINE_RE = /^\s*[-*+]\s+🔗/;
 var SID_RE = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/;
@@ -3654,22 +4069,6 @@ function markOwner(lines, i) {
   const ind = indW(lines[i]);
   for (let j = i - 1; j >= 0; j--) if (lines[j].trim() && LIST_RE.test(lines[j]) && indW(lines[j]) < ind) return j;
   return -1;
-}
-var isReviewItem = (item) => getHooks().extraReviewParser?.(item) || false;
-function taskStatus(item, deckState = null) {
-  if (!item) return null;
-  if (item.cal && item.cal.color) return null;
-  if (item.kind === "task" && item.state === "done" && (isReviewItem(item) || item.game)) return null;
-  const kw = item.kw ? KW_STATUS[String(item.kw).toUpperCase()] || null : null;
-  const live = deckState ? DECK_STATE_STATUS[deckState] || null : null;
-  if (live && item.state === "open" && (!kw || kw === "doing" || kw === "delegated" || kw === "todo")) return live;
-  return kw;
-}
-function statusCls(item, prefix, deckState = null) {
-  const st = taskStatus(item, deckState);
-  if (!st) return "";
-  if (st === "todo" && (item.main || item.mainA || item.prio || item.kind === "event")) return "";
-  return ` ${prefix}${st}`;
 }
 function parseClock(s, cfg) {
   const raw = String(s || "");
@@ -3769,7 +4168,7 @@ function parseStatusPrefix(s, kwRe = KEYWORD_RE, shortRe = SHORT_KW_RE) {
     }
     break;
   }
-  const kwName = kw ? kw[1].toUpperCase() : cb ? cb[1] === "/" ? "DOING" : cb[1] === " " ? "TODO" : cb[1] === "-" ? "CANCELLED" : "DONE" : null;
+  const kwName = kw ? kw[1].toUpperCase() : cb ? checkboxToKw(cb[1]) : null;
   if (kwName && !prio) {
     const tm = PRIO_TAG_RE.exec(stripInlineCode(s));
     if (tm) prio = tm[1].toUpperCase();
@@ -3782,12 +4181,6 @@ function parseStatusPrefix(s, kwRe = KEYWORD_RE, shortRe = SHORT_KW_RE) {
     }
   }
   return { rest: s, stamp, cb, kw, kwName, prio };
-}
-function stepAnc(anc, indent, selfOverride) {
-  while (anc.length && anc[anc.length - 1].indent >= indent) anc.pop();
-  const inherited = anc.length ? anc[anc.length - 1].override : null;
-  anc.push({ indent, override: inherited || selfOverride });
-  return inherited;
 }
 var GUESS_FORMATS = ["YYYY-MM-DD", "YYYY_MM_DD", "YYYYMMDD", "YYYY.MM.DD", "YYYY年MM月DD日", "YYYY年M月D日", "YYYY/MM/YYYY-MM-DD", "YYYY/YYYY-MM-DD", "YYYY-MM/YYYY-MM-DD", "YYYY/MM/DD"];
 function formatRegex(fmt) {
@@ -3868,8 +4261,6 @@ function detectJournal(app, cfg) {
 }
 var SLEEP_EVENT_LABEL = /^(?:[😴🛏🛌]\uFE0F?\s*)?(?:睡觉|睡眠|sleep)(?:$|\s*[（(：:])/iu;
 var AD_RECORD_RE = /<!--\s*ad-(?:turn|summary(?:-pending)?|cont):[^>]*-->/i;
-var isScheduledTask = (item) => Boolean(item && item.kind === "task" && !item.container && !item.substep);
-var isCountedDoneTask = (item) => Boolean(item && item.kind === "task" && item.state === "done" && !item.substep);
 var isAbsorbableSubstep = (child, strictTopLevel, ownMeta = null) => {
   if (!child || child.kind !== "task" || child.auto) return false;
   const own = ownMeta?.get(child.line);
@@ -3994,7 +4385,7 @@ function parseJournal(content, cfg) {
             owner.clock = owner.clock ? mergeClockEntries(owner.clock, c) : c;
             if (!c.isAgent) owner.hasManualClock = true;
             if (owner.kind === "task" && owner.state === "done" && !owner.auto && owner.est == null && owner.explicitDur && !owner.actual) owner.est = owner.dur;
-            if (owner.kind === "task" && owner.clock?.segs?.length && (owner.auto || !/←\s*\S+\s*$/.test(owner.label))) {
+            if (owner.kind === "task" && owner.clock?.segs?.length && (owner.auto || !isCarriedOverLabel(owner.label))) {
               const clockMin = Math.max(1, owner.clock.total != null ? owner.clock.total : Math.round(unionMin(owner.clock.segs)));
               if (owner.actual || owner._clockOverrodeActual) {
                 delete owner.actual;
@@ -4019,11 +4410,7 @@ function parseJournal(content, cfg) {
     s = p.rest;
     const stamp = p.stamp && validToken(p.stamp[1], p.stamp[2]) ? normalize(tokenMinutes(p.stamp[1], p.stamp[2]), cfg) : null;
     let kwName = p.kwName;
-    let state = !kwName ? "none" : /DONE|^YES$/.test(kwName) ? "done" : /CANCEL|FAILED|^NO$/.test(kwName) ? "drop" : "open";
-    let doing = !!(kwName && /DOING|NOW|IN-PROGRESS/.test(kwName));
-    let suspended = !!(kwName && /^(WAIT|SUSPENDED|MAYBE)/.test(kwName));
-    let paused = !!(kwName && (kwName === "PAUSED" || AGENT_KW_RE.test(kwName)));
-    let agentKw = kwName && AGENT_KW_RE.test(kwName) ? kwName : null;
+    let { state, doing, suspended, paused, agentKw } = classifyTaskKw(kwName);
     if (p.kwName) s = s.replace(/^\[#[ABC]\]\s*/i, "");
     const ps = stripLinkUrls(s);
     let labelPreview = state === "none" ? s : stripProgress(s);
@@ -4035,7 +4422,7 @@ function parseJournal(content, cfg) {
     if (state !== "none") ownMeta.set(line, { state, doing: !!doing });
     const inherited = stepAnc(anc, indent, selfOverride);
     let inheritedFrom = null, inheritedLabel = null;
-    if (inherited && state !== "none" && (!auto || inherited.state === "done" && state !== "done")) {
+    if (shouldInheritAncestorState({ inherited, state, auto })) {
       state = inherited.state;
       kwName = inherited.kw;
       doing = inherited.doing;
@@ -4046,7 +4433,7 @@ function parseJournal(content, cfg) {
       inheritedLabel = inherited.label;
     }
     if (state === "drop") {
-      droppedIndent = indent;
+      if (droppedIndent == null || indent < droppedIndent) droppedIndent = indent;
       return;
     }
     const progress = state === "open" ? parseProgress(ps) : null;
@@ -4151,7 +4538,7 @@ function parseJournal(content, cfg) {
   annotateTaskHierarchy(items, cfg, ownMeta);
   return items;
 }
-var mainStateOf = (kwName) => /DONE|^YES$/.test(kwName) ? "done" : /CANCEL|^NO$/.test(kwName) ? "drop" : /FAILED/.test(kwName) ? "failed" : /DOING|NOW|IN-PROGRESS/.test(kwName) ? "doing" : "open";
+var mainStateOf = (kwName) => classifyTaskKw(kwName).mainState;
 function mainTask(raw) {
   const lm = LIST_RE.exec(stripCr(raw));
   if (!lm) return null;
@@ -4184,7 +4571,7 @@ function mainOf(content) {
       }
     }
     let tk = !inCode && mainTask(raw);
-    if (tk && inherited && (!tk.auto || inherited === "done" && tk.state !== "done")) tk = { ...tk, state: inherited };
+    if (tk && shouldInheritAncestorState({ inherited, state: tk.state, auto: tk.auto, isMain: true })) tk = { ...tk, state: inherited };
     if (!inCode && raw.trim() && !/^\s/.test(raw) && !BLOCK_ID_RE.test(raw)) {
       close();
       const lm = LIST_RE.exec(raw);
@@ -4219,215 +4606,39 @@ function mainNext(M) {
 }
 var mainPips = (M) => M.tasks.map((tk) => tk.state === "done" ? "●" : tk.state === "doing" ? "◐" : tk.state === "failed" ? "✕" : "○").join("");
 function goalUnder(lines, n) {
-  return childMark(lines, n, (l) => {
-    const m = LIST_RE.exec(l);
-    const g = m && GOAL_RE.exec(m[2]);
-    return g ? { text: g[1].replace(/\s+\^[A-Za-z0-9-]+\s*$/, "").trim() } : null;
-  });
-}
-function withProgress(raw, pct) {
-  return withLineCr(raw, (s) => {
-    const p = `${Math.max(0, Math.min(100, Math.round(pct)))}%`, swap = (re) => s.replace(re, (x) => x.replace(/\S[\s\S]*$/, p));
-    const h = progMatch(s);
-    if (h) return h.cn ? s.replace(h.re, p) : swap(h.re);
-    const tail = /(?:\s+(?:\^[\w-]+|%%[^%]*%%|←\s*\S+))+\s*$/.exec(s);
-    return tail ? `${s.slice(0, tail.index)} ${p}${s.slice(tail.index)}` : `${s.replace(/\s+$/, "")} ${p}`;
-  });
-}
-function stripProgressClean(raw) {
-  return withLineCr(raw, (s) => {
-    const lead = (/^\s*/.exec(s) || [""])[0];
-    const tail = s.slice(lead.length);
-    return lead + stripProgress(tail).replace(/ {2,}/g, " ").trimEnd();
-  });
-}
-var CANON_KW = { LATER: "TODO", NOW: "DOING", "IN-PROGRESS": "DOING", WAIT: "WAITING", MAYBE: "WAITING", YES: "DONE", CANCELED: "CANCELLED", NO: "CANCELLED" };
-var canonKw = (kw) => {
-  const u = String(kw || "").toUpperCase();
-  return CANON_KW[u] || u;
-};
-function splitTask(raw) {
-  const s = String(raw ?? "");
-  const cr = s.endsWith("\r") ? "\r" : "";
-  const m = /^(\s*(?:[-*+]|\d+[.)])\s+)(.*)$/.exec(cr ? s.slice(0, -1) : s);
-  if (!m) return null;
-  let [, prefix, rest] = m;
-  const st = STAMP_RE.exec(rest);
-  if (st) {
-    prefix += st[0];
-    rest = rest.slice(st[0].length);
-  }
-  const cb = CHECKBOX_RE.exec(rest);
-  if (cb) rest = rest.slice(cb[0].length);
-  const ps = prioShort(rest, SHORT_KW_RE);
-  if (ps) rest = `${ps.kw} [#${ps.prio}] ${ps.rest}`;
-  const kw = KEYWORD_RE.exec(rest);
-  if (kw) rest = rest.slice(kw[0].length);
-  const kwUpper = kw ? kw[1].toUpperCase() : null;
-  const kwCanon = kwUpper ? canonKw(kwUpper) : null;
-  if ((kw || cb) && !PRIO_TAG_RE.test(stripInlineCode(rest))) {
-    const fp = stripFuzzyPrioLead(rest);
-    if (fp) rest = fp.rest;
-  }
-  const leads = [];
-  if (kw || cb) {
-    let lm;
-    while (lm = /^(🤖|\[#[ABC]\])\s*/i.exec(rest)) {
-      leads.push(lm[1].startsWith("[#") ? lm[1].toUpperCase() : lm[1]);
-      rest = rest.slice(lm[0].length);
-    }
-  }
-  let since = null, range = null;
-  if (kw && kwCanon !== "TODO") {
-    const rg = /^(\d{1,2}[:：]\d{2}\s*[-–~～到至]\s*\d{1,2}[:：]\d{2})\s*/.exec(rest);
-    if (rg) {
-      if (kwCanon === "DONE") range = rg[1];
-      rest = rest.slice(rg[0].length);
-    } else {
-      const tm = /^(\d{1,2})[:：](\d{2})(?![\d:：]|\s*[-–~～到至])\s*/.exec(rest);
-      if (tm) {
-        if (kwCanon !== "DONE") since = `${pad(+tm[1])}:${tm[2]}`;
-        rest = rest.slice(tm[0].length);
+  if (!Array.isArray(lines) || n == null || n < 0 || n >= lines.length) return null;
+  const base = indW(lines[n]);
+  let childTaskIndent = null;
+  for (let i = n + 1; i < lines.length; i++) {
+    const raw = lines[i];
+    if (!raw.trim()) continue;
+    if (BLOCK_ID_RE.test(raw.trim())) continue;
+    const w = indW(raw);
+    if (w <= base) break;
+    if (childTaskIndent != null && w <= childTaskIndent) childTaskIndent = null;
+    if (childTaskIndent != null) continue;
+    const m = LIST_RE.exec(raw);
+    if (m) {
+      const g = GOAL_RE.exec(m[2]);
+      if (g) return { line: i, text: g[1].replace(/\s+\^[A-Za-z0-9-]+\s*$/, "").trim() };
+      const p = parseStatusPrefix(m[2]);
+      if (p.kwName) {
+        childTaskIndent = w;
+        continue;
       }
     }
   }
-  if (leads.length) rest = `${leads.join(" ")} ${rest}`;
-  return { prefix, rest, since, range, kw: kwUpper, cb: cb ? cb[1] : null, cr };
-}
-function toDoing(raw, nowStr = currentClockHHMM()) {
-  const p = splitTask(raw);
-  return p ? `${p.prefix}DOING ${nowStr} ${p.rest}${p.cr}` : raw;
-}
-function toDone(raw, since, end) {
-  const p = splitTask(stripProgressClean(raw));
-  return p ? `${p.prefix}DONE ${p.since ?? since}-${end} ${p.rest}${p.cr}` : raw;
-}
-function toTodo(raw) {
-  const p = splitTask(raw);
-  return p ? `${p.prefix}TODO ${p.rest}${p.cr}` : raw;
-}
-function toPaused(raw) {
-  const p = splitTask(raw);
-  return p ? `${p.prefix}PAUSED ${p.rest}${p.cr}` : raw;
-}
-function toKeyword(raw, kw, nowStr = currentClockHHMM(), { hasClock = false, since = "" } = {}) {
-  const p0 = splitTask(raw);
-  if (!p0) return raw;
-  const target = String(kw || "TODO").toUpperCase();
-  if (p0.kw && canonKw(p0.kw) === canonKw(target)) return raw;
-  if (target === "DOING") return `${p0.prefix}DOING ${nowStr} ${p0.rest}${p0.cr}`;
-  if (target === "DONE") {
-    const p = splitTask(stripProgressClean(raw)) || p0;
-    const wasDoing = canonKw(p.kw || (p.cb === "/" ? "DOING" : "")) === "DOING";
-    const startStamp = p.since || (wasDoing ? since : "");
-    const stamp = !hasClock && startStamp && startStamp !== nowStr ? `${startStamp}-${nowStr}` : nowStr;
-    return `${p.prefix}DONE ${stamp} ${p.rest}${p.cr}`;
-  }
-  return `${p0.prefix}${target} ${p0.rest}${p0.cr}`;
-}
-function cycleUpNextStatus(raw, origRaw = null, nowStr = currentClockHHMM(), opts = {}) {
-  const p = splitTask(raw);
-  if (!p) return { nextRaw: raw, nextKw: null, origRaw };
-  const cur = canonKw(p.kw || (p.cb === "x" || p.cb === "X" ? "DONE" : p.cb === "/" ? "DOING" : "TODO"));
-  if (cur === "DONE") {
-    return { nextRaw: toKeyword(raw, "SUSPENDED", nowStr), nextKw: "SUSPENDED", origRaw: origRaw ?? raw };
-  }
-  if (cur === "SUSPENDED") {
-    if (origRaw != null) {
-      const op = splitTask(origRaw);
-      const okw = canonKw(op?.kw || (op?.cb === "/" ? "DOING" : op?.cb === "x" || op?.cb === "X" ? "DONE" : "TODO"));
-      return { nextRaw: origRaw, nextKw: okw, origRaw: null };
-    }
-    return { nextRaw: toKeyword(raw, "TODO", nowStr), nextKw: "TODO", origRaw: null };
-  }
-  return { nextRaw: toKeyword(raw, "DONE", nowStr, opts), nextKw: "DONE", origRaw: raw };
-}
-var KW_LINE_RE = new RegExp(`^(${KW_ALT})(?=\\s|$)\\s*`);
-function kwLine(raw) {
-  let s = stripCr(raw).replace(/^\s*(?:[-*+]|\d+[.)])\s+/, "").replace(/^\s+/, "").replace(STAMP_RE, "");
-  if (getHooks().shouldSkipKwLine?.(s)) return null;
-  let kw = "";
-  const cb = CHECKBOX_RE.exec(s);
-  if (cb) {
-    kw = cb[1] === " " ? "TODO" : cb[1] === "/" ? "DOING" : cb[1] === "-" ? "CANCELLED" : "DONE";
-    s = s.slice(cb[0].length);
-  }
-  const ps = prioShort(s, SHORT_KW_RE);
-  if (ps) s = `${ps.kw} [#${ps.prio}] ${ps.rest}`;
-  const m = KW_LINE_RE.exec(s);
-  if (m) {
-    kw = m[1];
-    s = s.slice(m[0].length);
-  }
-  if ((cb || m) && !PRIO_TAG_RE.test(stripInlineCode(s))) {
-    const fp = stripFuzzyPrioLead(s);
-    if (fp) s = fp.rest;
-  }
-  s = s.replace(/^\[#[ABC]\]\s*/i, "").replace(/^\d{1,2}[:：]\d{2}(?:\s*[-–~～]\s*\d{1,2}[:：]\d{2})?\s*/, "").replace(/^\[#[ABC]\]\s*/i, "").trim();
-  if (!s || isMarkText(s)) return null;
-  return { kw, body: s };
-}
-function kwSnapshot(content) {
-  const out = /* @__PURE__ */ new Map();
-  let inCode = false, count = 0;
-  for (const raw of splitLines(content)) {
-    if (/^\s*(```|~~~)/.test(raw)) {
-      inCode = !inCode;
-      continue;
-    }
-    if (inCode || !raw.trim() || ++count > 6e3) continue;
-    const r = kwLine(raw);
-    if (r) out.set(r.body, out.has(r.body) ? null : r.kw);
-  }
-  return out;
-}
-function kwLineChange(oldRaw, newRaw) {
-  const a = kwLine(oldRaw), b = kwLine(newRaw);
-  if (!a || !b || a.kw === b.kw) return null;
-  if (a.body === b.body) return { body: b.body, from: a.kw, to: b.kw };
-  if (!a.kw && b.kw && a.body.endsWith(b.body)) {
-    const typed = a.body.slice(0, a.body.length - b.body.length).trim();
-    if (typed && b.kw.startsWith(typed)) return { body: b.body, from: "", to: b.kw };
-  }
   return null;
 }
-function kwChanges(prev, cur) {
-  const out = [];
-  for (const [body, kw] of cur) {
-    const was = prev.get(body);
-    if (kw !== null && was !== void 0 && was !== null && was !== kw) out.push({ body, from: was, to: kw });
-  }
-  return out;
-}
-var kwCue = (changes) => changes.map((c) => c.to ? KW_SOUND[c.to] || "CLEAR" : "CLEAR").sort((a, b) => KW_RANK.indexOf(a) - KW_RANK.indexOf(b))[0] || "";
-function stepProgressLine(raw, delta = 25, nowStr = void 0, opts = {}) {
-  const k = kwLine(raw);
-  const p0 = splitTask(raw);
-  const kwUp = String(k?.kw || p0?.kw || "").toUpperCase();
-  const isDone = ["DONE", "YES", "CANCELLED", "CANCELED", "NO", "FAILED"].includes(kwUp) || p0 && (p0.cb === "x" || p0.cb === "X" || p0.cb === "-");
-  const cur = parseProgress(raw);
-  const curPct = cur != null ? Math.round(cur * 100) : 0;
-  if (isDone) return { nextRaw: raw, nextPct: 100, done: true, changed: false };
-  const d = Math.round(Number(delta) || 0);
-  if (d === 0) return { nextRaw: raw, nextPct: curPct, done: false, changed: false };
-  const s = Math.max(1, Math.min(100, Math.abs(d)));
-  if (d < 0) {
-    if (cur == null || curPct <= 0) return { nextRaw: raw, nextPct: 0, done: false, changed: false };
-    const prevPct = Math.max(0, (Math.ceil(curPct / s) - 1) * s);
-    const nextRaw2 = prevPct <= 0 ? stripProgressClean(raw) : withProgress(raw, prevPct);
-    return { nextRaw: nextRaw2, nextPct: prevPct, done: false, changed: nextRaw2 !== raw };
-  }
-  const nextPct = Math.min(100, (Math.floor(curPct / s) + 1) * s);
-  if (nextPct >= 100) {
-    const now = nowStr || currentClockHHMM();
-    const nextRaw2 = toKeyword(raw, "DONE", now, opts);
-    return { nextRaw: nextRaw2, nextPct: 100, done: true, changed: nextRaw2 !== raw };
-  }
-  const nextRaw = withProgress(raw, nextPct);
-  return { nextRaw, nextPct, done: false, changed: nextRaw !== raw };
-}
-function advanceProgressLine(raw, step = 25, nowStr = void 0) {
-  return stepProgressLine(raw, Math.abs(Number(step) || 25), nowStr);
+function insertGoalLine(lines, targetLine, goal) {
+  if (!Array.isArray(lines) || targetLine == null || targetLine < 0 || targetLine >= lines.length || !goal) return false;
+  if (goalUnder(lines, targetLine)) return false;
+  const childIndent = findDirectChildIndent(lines, targetLine);
+  let insertAt = targetLine + 1;
+  while (insertAt < lines.length && BLOCK_ID_RE.test(lines[insertAt].trim())) insertAt += 1;
+  const goalLine = t("plugin.goal_tpl", { v0: "", v1: goal }).replace(/^\t/, childIndent);
+  lines.splice(insertAt, 0, goalLine);
+  return true;
 }
 var MIRROR_EMBED_RE = /^(\s*(?:[-*+]|\d+[.)])\s+)(!\[\[([^\]|#]+)#\^([A-Za-z0-9-]+)(?:\|([^\]]+))?\]\])\s*$/;
 function parseMirrorEmbed(line) {
@@ -4472,22 +4683,6 @@ function applyMirrorLines(content, resolvedByLine) {
   });
   return { content: out.join(eol), mirrorMap };
 }
-function markDone(raw, now) {
-  const p = splitTask(stripProgressClean(raw));
-  return !p ? raw : p.since ? `${p.prefix}DONE ${p.since}-${now} ${p.rest}${p.cr}` : `${p.prefix}DONE ${now} ${p.rest}${p.cr}`;
-}
-function markUndone(raw) {
-  const p = splitTask(raw);
-  return p ? `${p.prefix}TODO ${p.rest.replace(/^\d{1,2}[:：]\d{2}(?:\s*[-–~～]\s*\d{1,2}[:：]\d{2})?\s*/, "")}${p.cr}` : raw;
-}
-function planDone(raw, done, day) {
-  return withLineCr(raw, (clean) => {
-    let s = clean.replace(/\s*✅\uFE0F?\s*\d{4}-\d{2}-\d{2}/u, "");
-    s = s.replace(/^(\s*(?:[-*+]|\d+[.)])\s+)\[[ xX]\]/, (x, a) => `${a}[${done ? "x" : " "}]`).replace(/^(\s*(?:[-*+]|\d+[.)])\s+)(?:TODO|DOING|DONE)\s+/, (x, a) => `${a}${done ? "DONE" : "TODO"} `);
-    return done ? `${s.replace(/\s+$/, "")} ✅ ${day}` : s;
-  });
-}
-var OPEN_TASK_RE = /^(\s*(?:[-*+]|\d+[.)])\s+(?:\*\*\d{1,2}[:：]\d{2}\*\*\s*)?)(TODO|LATER|\[ \])\s+(.*)$/;
 function openTasks(content) {
   const out = [];
   let inCode = false;
@@ -4502,7 +4697,6 @@ function openTasks(content) {
   });
   return out;
 }
-var todoDone = (raw) => withLineCr(raw, (s) => s.replace(OPEN_TASK_RE, (x, a, k, rest) => `${a}${k === "[ ]" ? "[x]" : "DONE"} ${rest}`));
 function planTemplate(today) {
   const todayStr = fmtDate(today || /* @__PURE__ */ new Date(), "YYYY-MM-DD");
   const d4 = addDaysYmd(todayStr, 4);
@@ -4592,367 +4786,6 @@ function pomoFormatLeft(ms) {
   return `${pad(m)}:${pad(s)}`;
 }
 
-// src/core/schedule.js
-function applyWork(items, cfg, dayKey, now, dayRel, bounds = {}) {
-  const log = cfg.workLog || {};
-  const today = log[dayKey] || {};
-  const E = bounds.end ?? cfg.dayEnd * 60;
-  const sum = (segs) => segs.reduce((n, [a, b]) => n + b - a, 0);
-  const close = (segs, est) => segs.map(([a, b]) => [a, b ?? (dayRel === 0 ? now : Math.min(E, a + est))]).filter(([a, b]) => b > a);
-  const seen = /* @__PURE__ */ new Set();
-  for (const tk of items) {
-    if (tk.kind === "event") {
-      if (tk.clock) {
-        tk.worked = tk.clock.segs.map(([a, b]) => [a, b]);
-        tk.spentToday = tk.clock.total != null ? tk.clock.total : sum(tk.worked);
-        tk._humanSegs = tk.clock.humanSegs || (tk.clock.isAgent ? [] : tk.worked);
-        tk._aiSegs = tk.clock.aiSegs || (tk.clock.isAgent ? tk.worked : []);
-        tk._humanMin = tk.clock.humanMin != null ? tk.clock.humanMin : tk.clock.isAgent ? 0 : tk.spentToday;
-        tk._aiMin = tk.clock.aiMin != null ? tk.clock.aiMin : tk.clock.isAgent ? tk.spentToday : 0;
-        tk._aiTok = tk.clock.tok || 0;
-      } else {
-        tk._humanSegs = [];
-        tk._aiSegs = [];
-        tk._humanMin = 0;
-        tk._aiMin = 0;
-        tk._aiTok = 0;
-      }
-      continue;
-    }
-    if (tk.kind !== "task" || tk.substep) continue;
-    const k = workKey(tk.label);
-    seen.add(k);
-    const wlSegs = close(today[k] || [], tk.dur);
-    tk._workLogSegs = wlSegs;
-    let segs = wlSegs;
-    if (!segs.length && tk.startedAt != null && tk.state === "open") segs = close([[tk.startedAt, null]], tk.dur);
-    const noted = tk.clock && (!(tk.doing && tk.state === "open") || !tk.aiSpan && !wlSegs.length) && !(tk.clock.partial && wlSegs.length) && !/←\s*\S+\s*$/.test(tk.label) ? tk.clock : null;
-    if (noted && noted.segs.length) segs = noted.segs.map(([a, b]) => [a, b]);
-    if (tk.aiSpan) segs = [tk.aiSpan];
-    tk.worked = segs;
-    tk.spentToday = tk.aiSpan ? sum(segs) : noted && noted.total != null ? noted.total : sum(segs);
-    if (tk.auto || tk.aiSpan) {
-      tk._humanSegs = [];
-      tk._humanMin = 0;
-      tk._aiSegs = segs;
-      tk._aiMin = tk.spentToday;
-      tk._aiTok = tk.clock?.tok || 0;
-    } else if (noted) {
-      const nHuman = noted.humanSegs || (noted.isAgent ? [] : noted.segs);
-      const nAi = noted.aiSegs || (noted.isAgent ? noted.segs : []);
-      tk._humanSegs = wlSegs.length ? unionSegs([...wlSegs, ...nHuman]) : nHuman;
-      tk._humanMin = wlSegs.length ? Math.round(sum(tk._humanSegs)) : noted.humanMin != null ? noted.humanMin : !noted.isAgent ? noted.total ?? Math.round(sum(nHuman)) : 0;
-      tk._aiSegs = nAi;
-      tk._aiMin = noted.aiMin != null ? noted.aiMin : noted.isAgent ? noted.total ?? Math.round(sum(nAi)) : 0;
-      tk._aiTok = noted.tok || 0;
-    } else {
-      tk._humanSegs = segs;
-      tk._humanMin = tk.spentToday;
-      tk._aiSegs = [];
-      tk._aiMin = 0;
-      tk._aiTok = 0;
-    }
-    tk.spentBefore = 0;
-    for (const d in log) if (d < dayKey && log[d][k]) tk.spentBefore += sum(log[d][k].filter(([, b]) => b != null));
-  }
-  for (let idx = 0; idx < items.length; idx++) {
-    const p = items[idx];
-    if (!(p.kind === "task" && !p.auto && !p.container || p.kind === "event")) continue;
-    const childWork = [];
-    let anyChildDoing = false;
-    for (let j = idx + 1; j < items.length && items[j].indent > p.indent; j++) {
-      const ch = items[j];
-      if (ch.kind !== "task" || !ch.auto) continue;
-      if (ch.doing && ch.state === "open") anyChildDoing = true;
-      const cSegs = ch.worked && ch.worked.length ? ch.worked : ch.clock?.segs || [];
-      const cMin = ch.spentToday > 0 ? ch.spentToday : ch.clock?.total != null ? ch.clock.total : sum(cSegs);
-      const cTok = ch._aiTok || ch.clock?.tok || 0;
-      if (cSegs.length || cMin > 0) childWork.push({ item: ch, segs: cSegs, min: cMin, tok: cTok });
-    }
-    if (!childWork.length) continue;
-    p._hasChildAiWork = true;
-    p._childAiDoing = anyChildDoing;
-    const childSegs = unionSegs(childWork.flatMap((c) => c.segs));
-    let childOverlap = false;
-    outer: for (let a = 0; a < childWork.length; a++) {
-      for (let b = a + 1; b < childWork.length; b++) {
-        for (const [s1, e1] of childWork[a].segs) {
-          for (const [s2, e2] of childWork[b].segs) {
-            if (Math.min(e1, e2) > Math.max(s1, s2)) {
-              childOverlap = true;
-              break outer;
-            }
-          }
-        }
-      }
-    }
-    const childMinutes = !childOverlap && childWork.every((c) => c.min > 0) ? childWork.reduce((acc, c) => acc + c.min, 0) : unionMin(childSegs);
-    const childTokens = childWork.reduce((acc, c) => acc + (c.tok || 0), 0);
-    const ownAiOverlap = (p._aiSegs || []).some(([s1, e1]) => childSegs.some(([s2, e2]) => Math.min(e1, e2) > Math.max(s1, s2)));
-    p._aiSegs = unionSegs([...p._aiSegs || [], ...childSegs]);
-    p._aiMin = !ownAiOverlap ? (p._aiMin || 0) + Math.round(childMinutes) : Math.round(sum(p._aiSegs));
-    p._aiTok = (p._aiTok || 0) + childTokens;
-    const ownSegs = p.worked || [];
-    const ownMin = p.spentToday || 0;
-    const ownOverlapsChild = ownSegs.some(([s1, e1]) => childSegs.some(([s2, e2]) => Math.min(e1, e2) > Math.max(s1, s2)));
-    p.worked = unionSegs([...ownSegs, ...childSegs]);
-    p.spentToday = !ownOverlapsChild ? ownMin + childMinutes : unionMin(p.worked);
-  }
-  return Object.entries(today).filter(([k]) => !seen.has(k)).map(([k, segs]) => ({ label: k, line: 0, segs: close(segs, 30) })).filter((o) => o.segs.length);
-}
-function fill(free, need, min, segs) {
-  if (min === Infinity) {
-    for (let i = 0; i < free.length && need > 0; i++) {
-      const [a, b] = free[i];
-      if (b - a < need) continue;
-      segs.push([a, a + need]);
-      if (a + need >= b) free.splice(i, 1);
-      else free[i] = [a + need, b];
-      return 0;
-    }
-    return need;
-  }
-  for (let i = 0; i < free.length && need > 0; ) {
-    const [a, b] = free[i];
-    let take = Math.min(need, b - a);
-    if (min > 0 && take < need) {
-      if (need - take < min) take = need - min;
-      if (take < min) {
-        i++;
-        continue;
-      }
-    }
-    segs.push([a, a + take]);
-    need -= take;
-    if (a + take >= b) free.splice(i, 1);
-    else {
-      free[i] = [a + take, b];
-      i++;
-    }
-  }
-  return need;
-}
-function fillAfter(free, startAfter, need, min, segs) {
-  if (startAfter == null) return fill(free, need, min, segs);
-  const before = [], after = [];
-  for (const [a, b] of free) {
-    if (b <= startAfter) before.push([a, b]);
-    else if (a >= startAfter) after.push([a, b]);
-    else {
-      if (startAfter > a) before.push([a, startAfter]);
-      if (b > startAfter) after.push([startAfter, b]);
-    }
-  }
-  const rem = fill(after, need, min, segs);
-  const combined = [...before, ...after].sort((u, v) => u[0] - v[0]);
-  const merged = [];
-  for (const iv of combined) {
-    if (iv[1] <= iv[0]) continue;
-    const last = merged[merged.length - 1];
-    if (last && Math.abs(last[1] - iv[0]) < 1e-6) last[1] = iv[1];
-    else merged.push(iv);
-  }
-  free.splice(0, free.length, ...merged);
-  return rem;
-}
-function schedule(items, cfg, now, dayRel, bounds = {}) {
-  const S = bounds.start ?? cfg.dayStart * 60, E = bounds.end ?? cfg.dayEnd * 60;
-  const from = dayRel === 0 ? Math.min(Math.max(now, S), E) : dayRel < 0 ? E : S;
-  const events = items.filter((i) => i.kind === "event");
-  const busy = events.map((e) => [Math.max(e.start, from), Math.min(e.end, E)]).filter(([a, b]) => b > a);
-  const free = subtract([[from, E]], busy);
-  const available = free.reduce((s, [a, b]) => s + b - a, 0);
-  const open = items.filter((i) => isScheduledTask(i) && i.state === "open" && !i.suspended);
-  for (const tk of open) tk.startAfter = null;
-  if (cfg.respectEventOrder === true) {
-    let lastEventEnd = null;
-    for (const it of items.filter((i) => i.line != null && i.line >= 0).sort((a, b) => a.line - b.line)) {
-      if (it.kind === "event") {
-        lastEventEnd = lastEventEnd == null ? it.end : Math.max(lastEventEnd, it.end);
-      } else if (isScheduledTask(it) && it.state === "open" && !it.doing && !it.suspended && lastEventEnd != null) {
-        it.startAfter = lastEventEnd;
-      }
-    }
-  }
-  const isNestedAuto = (tk) => Boolean(tk.auto && tk.indent > 0);
-  const queue = [
-    ...open.filter((tk) => tk.doing && !isNestedAuto(tk)),
-    ...open.filter((tk) => tk.doing && isNestedAuto(tk)),
-    ...open.filter((tk) => !tk.doing && tk.main && !isNestedAuto(tk)),
-    ...open.filter((tk) => !tk.doing && !tk.main && !isNestedAuto(tk)),
-    ...open.filter((tk) => !tk.doing && isNestedAuto(tk))
-  ];
-  let demand = 0;
-  for (const tk of queue) {
-    tk.segments = [];
-    let need = tk.dur;
-    if (tk.worked) {
-      for (const [a, b] of tk.worked) if (b > a) tk.segments.push([a, b]);
-      const spent = tk.spentToday + tk.spentBefore;
-      if (tk.progress == null && spent > 0) need = Math.max(5, tk.dur - spent);
-    } else if (tk.startedAt != null && dayRel === 0 && tk.startedAt < now) {
-      tk.segments.push([tk.startedAt, now]);
-      if (tk.progress == null) need = Math.max(5, tk.dur - (now - tk.startedAt));
-    }
-    if (tk.progress != null) {
-      need = tk.dur * (1 - tk.progress);
-      if (tk.derivedProgress != null) need = Math.max(Math.min(5, tk.dur), need);
-    }
-    tk.workedN = tk.segments.length;
-    tk.remaining = need;
-  }
-  const doing = queue.filter((tk) => tk.doing);
-  const parallel = cfg.parallelDoing !== false && doing.length > 1;
-  if (parallel) {
-    const span = Math.max(...doing.map((tk) => tk.remaining));
-    const win = [];
-    fill(free, span, 0, win);
-    demand += span;
-    doing.forEach((tk, lane) => {
-      tk.lane = lane;
-      let need = tk.remaining;
-      for (const [a, b] of win) {
-        if (need <= 0) break;
-        const take = Math.min(need, b - a);
-        tk.segments.push([a, a + take]);
-        need -= take;
-      }
-      tk.overflow = need;
-    });
-  }
-  for (const tk of queue) {
-    if (parallel && tk.doing) continue;
-    demand += tk.remaining;
-    const chunkMin = tk.doing ? 0 : cfg.splitTasks === false ? Infinity : cfg.minChunk ?? 0;
-    tk.overflow = fillAfter(free, !tk.doing && cfg.respectEventOrder === true ? tk.startAfter : null, tk.remaining, chunkMin, tk.segments);
-  }
-  const eventLeft = unionSegs(busy).reduce((s, [a, b]) => s + b - a, 0);
-  const unplaced = (parallel ? Math.max(...doing.map((tk) => tk.overflow)) : 0) + queue.filter((tk) => !(parallel && tk.doing)).reduce((n, tk) => n + tk.overflow, 0);
-  const suspended = items.filter((i) => isScheduledTask(i) && i.state === "open" && i.suspended);
-  for (const tk of suspended) {
-    tk.remaining = tk.progress != null ? tk.dur * (1 - tk.progress) : Math.max(5, tk.dur - ((tk.spentToday || 0) + (tk.spentBefore || 0)));
-    if (tk.derivedProgress != null) tk.remaining = Math.max(Math.min(5, tk.dur), tk.remaining);
-  }
-  return { from, available, demand, overflow: Math.max(0, demand - available), unplaced, free: free.map(([a, b]) => [a, b]), eventLeft, queue, suspended };
-}
-function capacity(items, plan, cfg, now, dayRel, bounds = {}) {
-  const S = bounds.start ?? cfg.dayStart * 60, E = bounds.end ?? cfg.dayEnd * 60;
-  const events = items.filter((i) => i.kind === "event");
-  const totalFixed = unionSegs(events.map((e) => [Math.max(e.start, S), Math.min(e.end, E)]).filter(([a, b]) => b > a)).reduce((n, [a, b]) => n + b - a, 0);
-  const totalAvailable = Math.max(0, E - S - totalFixed);
-  const available = plan.available, demand = plan.demand;
-  const overload = Math.max(0, demand - available), free = Math.max(0, available - demand);
-  const unplaced = Math.round(plan.unplaced || 0);
-  const whole = totalAvailable > 0 ? totalAvailable : available;
-  const left = Math.min(100, free > 0 ? Math.max(1, whole > 0 ? Math.round(free / whole * 100) : 0) : 0);
-  const status = overload > 0 ? { key: "overload", label: t("review.overload"), value: overload } : unplaced > 0 ? { key: "fragmented", label: t("review.no_gap_fits"), value: unplaced } : { key: "remaining", label: t("review.spare"), value: free };
-  const tone = overload > 0 || unplaced > 0 ? "warning" : free > 0 ? "positive" : "neutral";
-  const burning = dayRel === 0 && now >= S && now < E ? events.some((e) => e.state !== "done" && now >= e.start && now < e.end) ? "events" : "available" : null;
-  return { available, totalAvailable, fixed: plan.eventLeft, totalFixed, demand, overload, free, unplaced, left, status, tone, burning };
-}
-var capSummary = (c) => t("review.planned_free_tpl", {
-  v0: dur(c.demand),
-  v1: c.status.label,
-  v2: dur(c.status.value),
-  v3: c.left
-});
-function pastGaps(S, E, upto, occupied) {
-  const end = Math.min(E, upto);
-  if (!(end > S)) return [];
-  return subtract([[S, end]], unionSegs(occupied.map(([a, b]) => [Math.max(a, S), Math.min(b, end)]).filter(([a, b]) => b > a)));
-}
-function isAutoKey(key, autoKeys = null) {
-  const k = workKey(key);
-  return Boolean(k && k.startsWith(AUTO_MARK.trim()) || autoKeys && autoKeys.has(k));
-}
-function isAutoTask(tk, autoKeys = null) {
-  if (!tk || tk.kind && tk.kind !== "task") return false;
-  return Boolean(tk.auto || isAutoKey(tk.label, autoKeys));
-}
-function resolveTaskWorkSegments(tk) {
-  if (!tk) return [];
-  const worked = tk.worked || [];
-  return tk.kind === "task" && tk.state === "done" && tk.actual ? [...worked, tk.actual] : [...worked];
-}
-function formatTaskDur(tk, autoKeys = null) {
-  if (!tk) return "";
-  const spent = (tk.spentToday || 0) + (tk.spentBefore || 0);
-  if (isAutoTask(tk, autoKeys) && tk.state === "open" && !tk.explicitDur && tk.progress == null) {
-    return spent >= 1 ? t("review.done_tpl", { v0: dur(Math.max(1, Math.round(spent))) }) : "";
-  }
-  const pct = tk.progress != null ? Math.round(tk.progress * 100) : spent >= 1 ? Math.min(99, Math.round(spent / (spent + tk.remaining) * 100)) : null;
-  return pct == null ? dur(tk.dur) : t("review.left_tpl", { v0: pct, v1: dur(tk.remaining) });
-}
-function formatTaskTip(tk, autoKeys = null) {
-  if (!tk || isAutoTask(tk, autoKeys) && !tk.explicitDur && tk.progress == null) return "";
-  const spent = (tk.spentToday || 0) + (tk.spentBefore || 0);
-  const pct = tk.progress != null ? Math.round(tk.progress * 100) : spent >= 1 ? Math.min(99, Math.round(spent / (spent + tk.remaining) * 100)) : null;
-  const subPart = tk.substeps?.total > 0 ? t("review.substeps_tpl", { v0: tk.substeps.done, v1: tk.substeps.total }) : "";
-  if (pct == null) return subPart;
-  const beforePart = tk.spentBefore >= 1 ? t("review.estimate_before_sub", { v0: dur(tk.spentBefore) }) : "";
-  const donePart = spent >= 1 ? t("review.estimate_done_sub", { v0: dur(spent), v1: dur(tk.spentToday), v2: beforePart }) : "";
-  const progPart = tk.progress != null ? t("review.estimate_prog_sub", { v0: pct }) : "";
-  const base = t("review.estimate_tpl", { v0: dur(tk.dur), v1: donePart, v2: progPart });
-  return subPart ? `${base}
-${subPart}` : base;
-}
-var useClockTotal = (tk) => !tk._hasChildAiWork && !tk.aiSpan && tk.clock && tk.clock.total != null && (!(tk.doing && tk.state === "open") || !tk._workLogSegs?.length) && !(tk.clock.partial && (tk._workLogSegs || []).length) && !/←\s*\S+\s*$/.test(tk.label);
-function resolveTaskActualMinutes(tk, { includeBefore = true, floor = false } = {}) {
-  if (!tk) return 0;
-  const roundFn = floor ? Math.floor : Math.round;
-  const before = includeBefore ? tk.spentBefore || 0 : 0;
-  if (tk.kind === "event") {
-    const base2 = useClockTotal(tk) ? tk.clock.total : tk.spentToday || unionMin(tk.worked || []);
-    return roundFn(base2 + before);
-  }
-  const segs = resolveTaskWorkSegments(tk);
-  const clockTot = useClockTotal(tk);
-  if (!segs.length && !clockTot) return before > 0 ? roundFn(before) : 0;
-  const base = clockTot ? tk.clock.total : tk._hasChildAiWork ? Math.max(tk.spentToday || 0, unionMin(segs)) : unionMin(segs);
-  return roundFn(base + before);
-}
-function resolveDoneTaskActualMinutes(tk, autoKeys = null, { includeBefore = true, floor = false } = {}) {
-  if (!tk || tk.kind !== "task" || tk.state !== "done") return 0;
-  let actual = resolveTaskActualMinutes(tk, { includeBefore, floor });
-  if (!actual && tk.explicitDur === true && !tk.actual && !(tk.est > 0) && !isAutoTask(tk, autoKeys)) {
-    actual = Math.round(tk.dur || 0);
-  }
-  return actual;
-}
-function isUntimedDoneTask(tk, autoKeys = null) {
-  if (!tk || tk.kind !== "task" || tk.state !== "done") return false;
-  if (getHooks().extraReviewParser?.(tk)) return false;
-  return resolveDoneTaskActualMinutes(tk, autoKeys, { includeBefore: true, floor: false }) <= 0;
-}
-function dayReview(items, cfg, { live = false, auto = /* @__PURE__ */ new Set() } = {}) {
-  const isRev = (item) => getHooks().extraReviewParser?.(item) || false;
-  const rows = [];
-  for (const tk of items) {
-    if (tk.kind === "event") {
-      if (!tk.clock && !tk._hasChildAiWork) continue;
-      const planned2 = Math.max(1, Math.round((tk.end || 0) - (tk.start || 0)));
-      const actual2 = resolveTaskActualMinutes(tk, { includeBefore: false, floor: true });
-      if (!(actual2 > 0)) continue;
-      const done2 = tk.state === "done" || !live;
-      const state2 = done2 ? "compared" : tk._childAiDoing ? "live" : "paused";
-      rows.push({ item: tk, label: tk.label, done: done2, state: state2, plannedMinutes: planned2, actualMinutes: actual2, varianceMinutes: state2 === "compared" ? actual2 - planned2 : null });
-      continue;
-    }
-    if (!isScheduledTask(tk) || isRev(tk)) continue;
-    if (tk.game && !(tk.est > 0)) continue;
-    if (isAutoTask(tk, auto)) continue;
-    const done = tk.state === "done";
-    const noPlan = done && !(tk.est > 0) && tk.explicitDur === true && !tk.actual;
-    const planned = noPlan ? null : done ? tk.est > 0 ? tk.est : cfg.defaultDur : tk.dur;
-    const actual = done ? resolveDoneTaskActualMinutes(tk, auto, { includeBefore: false, floor: true }) : resolveTaskActualMinutes(tk, { includeBefore: false, floor: true });
-    const state = done ? actual > 0 ? planned == null ? "no-estimate" : "compared" : "not-tracked" : live && (tk.doing || tk._childAiDoing) && actual > 0 ? "live" : actual > 0 ? "paused" : "not-started";
-    rows.push({ item: tk, label: tk.label, done, state, plannedMinutes: planned, actualMinutes: actual, varianceMinutes: state === "compared" ? actual - planned : null });
-  }
-  const compared = rows.filter((r) => r.state === "compared");
-  const plannedMinutes = compared.reduce((n, r) => n + r.plannedMinutes, 0), actualMinutes = compared.reduce((n, r) => n + r.actualMinutes, 0);
-  return { rows, summary: { totalCount: rows.length, completedCount: rows.filter((r) => r.done).length, comparedCount: compared.length, plannedMinutes, actualMinutes, varianceMinutes: actualMinutes - plannedMinutes } };
-}
-
 // src/core/timing-rules.js
 var CLOCK_WRITE_STATUSES = Object.freeze(
   /* @__PURE__ */ new Set(["DONE", "YES", "PAUSED", "SUSPENDED", "FAILED", "CANCELLED", "CANCELED", "NO"])
@@ -4987,7 +4820,7 @@ function findDroppedTerminalTasks(content, cfg = {}) {
       return;
     }
     const p = parseStatusPrefix(s);
-    if (!p.kwName || !TERMINAL_DROP_KW_RE.test(p.kwName)) return;
+    if (!p.kwName || !classifyTaskKw(p.kwName).isDrop) return;
     let body = p.rest.replace(/^\[#[ABC]\]\s*/i, "");
     body = stripProgress(body);
     body = stripPriorityMarkers(body, prioMatchers);
@@ -5065,7 +4898,7 @@ function reconcileObservedTiming({
     const openSeg = (k) => (work[k] || []).find((x) => x[1] == null);
     const hasClockKeys = /* @__PURE__ */ new Set();
     for (const i of items) {
-      if (i.kind === "task" && i.hasManualClock && !/←\s*\S+\s*$/.test(i.label)) {
+      if (i.kind === "task" && i.hasManualClock && !isCarriedOverLabel(i.label)) {
         hasClockKeys.add(workKey(i.label));
       }
     }
@@ -5304,7 +5137,7 @@ function upsertAutoClockLine(text, key, segs, cfg = {}, { force = false, targetL
   if (existingClockIdx >= 0) {
     hasManualClock = true;
     const mc = parseClock(lines[existingClockIdx].replace(/^\s*[-*+]\s+/, ""), cfg);
-    if (mc && !mc.partial && !/←\s*\S+\s*$/.test(it.label)) {
+    if (mc && !mc.partial && !isCarriedOverLabel(it.label)) {
       if (!(mc.segs || []).length && mc.total > 0) {
         preservedExtraTotal = mc.total;
       } else {
@@ -5355,7 +5188,7 @@ function findManualClockSlot(lines, ownerLine, cfg = {}) {
   let directChildIndent = null;
   let insertAfter = ownerLine;
   for (let i = ownerLine + 1; i < lines.length; i++) {
-    if (!lines[i].trim()) continue;
+    if (!lines[i].trim() || BLOCK_ID_RE.test(lines[i].trim())) continue;
     const rawWs = /^\s*/.exec(lines[i])[0];
     const w = rawWs.replace(/\t/g, "    ").length;
     if (w <= base) break;
@@ -5405,12 +5238,15 @@ function upsertManualActualTimeLine(text, targetLine, parsed, cfg = {}) {
 function settleDoneTasks(items, doneTimesForDay = {}, { playing = false } = {}) {
   for (const tk of items) {
     if (isCountedDoneTask(tk)) {
-      const at = tk.doneAt ?? tk.stamp ?? doneTimesForDay[tk.label];
-      const spent = tk.spentToday + tk.spentBefore;
+      const explicitAt = tk.doneAt;
+      const fallbackAt = tk.stamp ?? doneTimesForDay[tk.label];
+      const spent = resolveTaskSpentMinutes(tk);
       if (!tk.explicitDur && !tk.actual && spent >= 1) tk.dur = Math.round(spent);
       const workedEnd = tk.worked.length ? tk.worked.at(-1)[1] : null;
-      const staleDoneAt = Boolean(!tk.actual && tk.worked.length && at != null && at <= tk.worked[0][0]);
-      tk.doneAt = (!staleDoneAt ? at : null) ?? workedEnd ?? at ?? null;
+      const effClock = resolveEffectiveClock(tk);
+      const clockEnd = effClock?.segs?.length ? effClock.segs.at(-1)[1] : null;
+      const staleExplicit = Boolean(!tk.actual && tk.worked.length && explicitAt != null && explicitAt <= tk.worked[0][0]);
+      tk.doneAt = clockEnd ?? (!staleExplicit ? explicitAt : null) ?? workedEnd ?? fallbackAt ?? null;
       const hasDurationOnlyClock = Boolean(!tk.actual && !tk.worked.length && tk.clock && !tk.clock.segs?.length && tk.clock.total > 0);
       if (tk.actual && tk.worked.length) {
         const all = [...tk.worked, tk.actual].sort((a, b) => a[0] - b[0]);
@@ -5422,7 +5258,7 @@ function settleDoneTasks(items, doneTimesForDay = {}, { playing = false } = {}) 
         }
         tk.dur = Math.round(unionMin(tk.segments) + tk.spentBefore);
       } else {
-        tk.segments = tk.actual ? [tk.actual] : tk.worked.length ? tk.worked : !hasDurationOnlyClock && at != null ? [[Math.max(0, at - tk.dur), at]] : [];
+        tk.segments = tk.actual ? [tk.actual] : tk.worked.length ? tk.worked : !hasDurationOnlyClock && tk.doneAt != null ? [[Math.max(0, tk.doneAt - tk.dur), tk.doneAt]] : [];
       }
       if (playing) tk._fullSegments = (tk.segments || []).map(([a, b]) => [a, b]);
     } else if (playing && tk.worked) {
@@ -5442,7 +5278,7 @@ function isAiSubtreeTask(lines, items, auto = /* @__PURE__ */ new Set()) {
   return (tk) => roots.has(root(tk.line));
 }
 function selectDoingOverflowVictims({ items, lines, prev, work = {}, cfg, auto = /* @__PURE__ */ new Set(), activePomoKey = "" }) {
-  const doing = items.filter((i) => i.kind === "task" && i.state === "open" && i.doing && !isAutoTask(i, auto));
+  const doing = items.filter((i) => isOwnDoingTask(i) && !isAutoTask(i, auto));
   const born = doing.filter((i) => !prev?.get(i.label)?.doing && !prev?.get(i.label)?.agentKw);
   if (!born.length) return { born: [], victims: [] };
   const ai = isAiSubtreeTask(lines, items, auto);
@@ -5457,7 +5293,7 @@ function reconcileStaleDoingTasks({ items, lines, touch = {}, cfg, auto = /* @__
   const stale = [];
   let changed = false;
   for (const tk of items) {
-    if (tk.kind !== "task" || tk.state !== "open" || !tk.doing || isAutoTask(tk, auto)) continue;
+    if (!isOwnDoingTask(tk) || isAutoTask(tk, auto)) continue;
     const k = workKey(tk.label);
     const sig = subtree(lines, tk.line);
     seen.add(k);
@@ -5477,6 +5313,335 @@ function reconcileStaleDoingTasks({ items, lines, touch = {}, cfg, auto = /* @__
     }
   }
   return { stale, changed };
+}
+
+// src/core/schedule.js
+function applyWork(items, cfg, dayKey, now, dayRel, bounds = {}) {
+  const log = cfg.workLog || {};
+  const today = log[dayKey] || {};
+  const E = bounds.end ?? cfg.dayEnd * 60;
+  const sum = (segs) => segs.reduce((n, [a, b]) => n + b - a, 0);
+  const close = (segs, est) => segs.map(([a, b]) => [a, b ?? (dayRel === 0 ? now : Math.min(E, a + est))]).filter(([a, b]) => b > a);
+  const seen = /* @__PURE__ */ new Set();
+  for (const tk of items) {
+    if (tk.kind === "event") {
+      if (tk.clock) {
+        tk.worked = tk.clock.segs.map(([a, b]) => [a, b]);
+        tk.spentToday = tk.clock.total != null ? tk.clock.total : sum(tk.worked);
+        tk._humanSegs = tk.clock.humanSegs || (tk.clock.isAgent ? [] : tk.worked);
+        tk._aiSegs = tk.clock.aiSegs || (tk.clock.isAgent ? tk.worked : []);
+        tk._humanMin = tk.clock.humanMin != null ? tk.clock.humanMin : tk.clock.isAgent ? 0 : tk.spentToday;
+        tk._aiMin = tk.clock.aiMin != null ? tk.clock.aiMin : tk.clock.isAgent ? tk.spentToday : 0;
+        tk._aiTok = tk.clock.tok || 0;
+      } else {
+        tk._humanSegs = [];
+        tk._aiSegs = [];
+        tk._humanMin = 0;
+        tk._aiMin = 0;
+        tk._aiTok = 0;
+      }
+      continue;
+    }
+    if (tk.kind !== "task" || tk.substep) continue;
+    const k = workKey(tk.label);
+    seen.add(k);
+    const wlSegs = close(today[k] || [], tk.dur);
+    tk._workLogSegs = wlSegs;
+    let segs = wlSegs;
+    if (!segs.length && tk.startedAt != null && tk.state === "open") segs = close([[tk.startedAt, null]], tk.dur);
+    const noted = resolveEffectiveClock(tk, wlSegs);
+    if (noted && noted.segs.length) segs = noted.segs.map(([a, b]) => [a, b]);
+    if (tk.aiSpan) segs = [tk.aiSpan];
+    tk.worked = segs;
+    tk.spentToday = tk.aiSpan ? sum(segs) : noted && noted.total != null ? noted.total : sum(segs);
+    if (tk.auto || tk.aiSpan) {
+      tk._humanSegs = [];
+      tk._humanMin = 0;
+      tk._aiSegs = segs;
+      tk._aiMin = tk.spentToday;
+      tk._aiTok = tk.clock?.tok || 0;
+    } else if (noted) {
+      const nHuman = noted.humanSegs || (noted.isAgent ? [] : noted.segs);
+      const nAi = noted.aiSegs || (noted.isAgent ? noted.segs : []);
+      tk._humanSegs = wlSegs.length ? unionSegs([...wlSegs, ...nHuman]) : nHuman;
+      tk._humanMin = wlSegs.length ? Math.round(sum(tk._humanSegs)) : noted.humanMin != null ? noted.humanMin : !noted.isAgent ? noted.total ?? Math.round(sum(nHuman)) : 0;
+      tk._aiSegs = nAi;
+      tk._aiMin = noted.aiMin != null ? noted.aiMin : noted.isAgent ? noted.total ?? Math.round(sum(nAi)) : 0;
+      tk._aiTok = noted.tok || 0;
+    } else {
+      tk._humanSegs = segs;
+      tk._humanMin = tk.spentToday;
+      tk._aiSegs = [];
+      tk._aiMin = 0;
+      tk._aiTok = 0;
+    }
+    tk.spentBefore = 0;
+    for (const d in log) if (d < dayKey && log[d][k]) tk.spentBefore += sum(log[d][k].filter(([, b]) => b != null));
+  }
+  for (let idx = 0; idx < items.length; idx++) {
+    const p = items[idx];
+    if (!(p.kind === "task" && !p.auto && !p.container || p.kind === "event")) continue;
+    const childWork = [];
+    let anyChildDoing = false;
+    for (let j = idx + 1; j < items.length && items[j].indent > p.indent; j++) {
+      const ch = items[j];
+      if (ch.kind !== "task" || !ch.auto) continue;
+      if (ch.doing && ch.state === "open") anyChildDoing = true;
+      const cSegs = ch.worked && ch.worked.length ? ch.worked : ch.clock?.segs || [];
+      const cMin = ch.spentToday > 0 ? ch.spentToday : ch.clock?.total != null ? ch.clock.total : sum(cSegs);
+      const cTok = ch._aiTok || ch.clock?.tok || 0;
+      if (cSegs.length || cMin > 0) childWork.push({ item: ch, segs: cSegs, min: cMin, tok: cTok });
+    }
+    if (!childWork.length) continue;
+    p._hasChildAiWork = true;
+    p._childAiDoing = anyChildDoing;
+    const childSegs = unionSegs(childWork.flatMap((c) => c.segs));
+    let childOverlap = false;
+    outer: for (let a = 0; a < childWork.length; a++) {
+      for (let b = a + 1; b < childWork.length; b++) {
+        for (const [s1, e1] of childWork[a].segs) {
+          for (const [s2, e2] of childWork[b].segs) {
+            if (Math.min(e1, e2) > Math.max(s1, s2)) {
+              childOverlap = true;
+              break outer;
+            }
+          }
+        }
+      }
+    }
+    const childMinutes = !childOverlap && childWork.every((c) => c.min > 0) ? childWork.reduce((acc, c) => acc + c.min, 0) : unionMin(childSegs);
+    const childTokens = childWork.reduce((acc, c) => acc + (c.tok || 0), 0);
+    const ownAiOverlap = (p._aiSegs || []).some(([s1, e1]) => childSegs.some(([s2, e2]) => Math.min(e1, e2) > Math.max(s1, s2)));
+    p._aiSegs = unionSegs([...p._aiSegs || [], ...childSegs]);
+    p._aiMin = !ownAiOverlap ? (p._aiMin || 0) + Math.round(childMinutes) : Math.round(sum(p._aiSegs));
+    p._aiTok = (p._aiTok || 0) + childTokens;
+    const ownSegs = p.worked || [];
+    const ownMin = p.spentToday || 0;
+    const ownOverlapsChild = ownSegs.some(([s1, e1]) => childSegs.some(([s2, e2]) => Math.min(e1, e2) > Math.max(s1, s2)));
+    p.worked = unionSegs([...ownSegs, ...childSegs]);
+    p.spentToday = !ownOverlapsChild ? ownMin + childMinutes : unionMin(p.worked);
+  }
+  return Object.entries(today).filter(([k]) => !seen.has(k)).map(([k, segs]) => ({ label: k, line: 0, segs: close(segs, 30) })).filter((o) => o.segs.length);
+}
+function fill(free, need, min, segs) {
+  if (min === Infinity) {
+    for (let i = 0; i < free.length && need > 0; i++) {
+      const [a, b] = free[i];
+      if (b - a < need) continue;
+      segs.push([a, a + need]);
+      if (a + need >= b) free.splice(i, 1);
+      else free[i] = [a + need, b];
+      return 0;
+    }
+    return need;
+  }
+  for (let i = 0; i < free.length && need > 0; ) {
+    const [a, b] = free[i];
+    let take = Math.min(need, b - a);
+    if (min > 0 && take < need) {
+      if (need - take < min) take = need - min;
+      if (take < min) {
+        i++;
+        continue;
+      }
+    }
+    segs.push([a, a + take]);
+    need -= take;
+    if (a + take >= b) free.splice(i, 1);
+    else {
+      free[i] = [a + take, b];
+      i++;
+    }
+  }
+  return need;
+}
+function fillAfter(free, startAfter, need, min, segs) {
+  if (startAfter == null) return fill(free, need, min, segs);
+  const before = [], after = [];
+  for (const [a, b] of free) {
+    if (b <= startAfter) before.push([a, b]);
+    else if (a >= startAfter) after.push([a, b]);
+    else {
+      if (startAfter > a) before.push([a, startAfter]);
+      if (b > startAfter) after.push([startAfter, b]);
+    }
+  }
+  const rem = fill(after, need, min, segs);
+  const combined = [...before, ...after].sort((u, v) => u[0] - v[0]);
+  const merged = [];
+  for (const iv of combined) {
+    if (iv[1] <= iv[0]) continue;
+    const last = merged[merged.length - 1];
+    if (last && Math.abs(last[1] - iv[0]) < 1e-6) last[1] = iv[1];
+    else merged.push(iv);
+  }
+  free.splice(0, free.length, ...merged);
+  return rem;
+}
+function schedule(items, cfg, now, dayRel, bounds = {}) {
+  const S = bounds.start ?? cfg.dayStart * 60, E = bounds.end ?? cfg.dayEnd * 60;
+  const from = dayRel === 0 ? Math.min(Math.max(now, S), E) : dayRel < 0 ? E : S;
+  const events = items.filter((i) => i.kind === "event");
+  const busy = events.map((e) => [Math.max(e.start, from), Math.min(e.end, E)]).filter(([a, b]) => b > a);
+  const free = subtract([[from, E]], busy);
+  const available = free.reduce((s, [a, b]) => s + b - a, 0);
+  const open = items.filter((i) => isScheduledTask(i) && i.state === "open" && !i.suspended);
+  for (const tk of open) tk.startAfter = null;
+  if (cfg.respectEventOrder === true) {
+    let lastEventEnd = null;
+    for (const it of items.filter((i) => i.line != null && i.line >= 0).sort((a, b) => a.line - b.line)) {
+      if (it.kind === "event") {
+        lastEventEnd = lastEventEnd == null ? it.end : Math.max(lastEventEnd, it.end);
+      } else if (isScheduledTask(it) && it.state === "open" && !it.doing && !it.suspended && lastEventEnd != null) {
+        it.startAfter = lastEventEnd;
+      }
+    }
+  }
+  const isNestedAuto = (tk) => Boolean(tk.auto && tk.indent > 0);
+  const queue = [
+    ...open.filter((tk) => tk.doing && !isNestedAuto(tk)),
+    ...open.filter((tk) => tk.doing && isNestedAuto(tk)),
+    ...open.filter((tk) => !tk.doing && tk.main && !isNestedAuto(tk)),
+    ...open.filter((tk) => !tk.doing && !tk.main && !isNestedAuto(tk)),
+    ...open.filter((tk) => !tk.doing && isNestedAuto(tk))
+  ];
+  let demand = 0;
+  for (const tk of queue) {
+    tk.segments = [];
+    let need = tk.dur;
+    if (tk.worked) {
+      for (const [a, b] of tk.worked) if (b > a) tk.segments.push([a, b]);
+      const spent = resolveTaskSpentMinutes(tk);
+      if (tk.progress == null && spent > 0) need = Math.max(5, tk.dur - spent);
+    } else if (tk.startedAt != null && dayRel === 0 && tk.startedAt < now) {
+      tk.segments.push([tk.startedAt, now]);
+      if (tk.progress == null) need = Math.max(5, tk.dur - (now - tk.startedAt));
+    }
+    if (tk.progress != null) {
+      need = tk.dur * (1 - tk.progress);
+      if (tk.derivedProgress != null) need = Math.max(Math.min(5, tk.dur), need);
+    }
+    tk.workedN = tk.segments.length;
+    tk.remaining = need;
+  }
+  const doing = queue.filter((tk) => tk.doing);
+  const parallel = cfg.parallelDoing !== false && doing.length > 1;
+  if (parallel) {
+    const span = Math.max(...doing.map((tk) => tk.remaining));
+    const win = [];
+    fill(free, span, 0, win);
+    demand += span;
+    doing.forEach((tk, lane) => {
+      tk.lane = lane;
+      let need = tk.remaining;
+      for (const [a, b] of win) {
+        if (need <= 0) break;
+        const take = Math.min(need, b - a);
+        tk.segments.push([a, a + take]);
+        need -= take;
+      }
+      tk.overflow = need;
+    });
+  }
+  for (const tk of queue) {
+    if (parallel && tk.doing) continue;
+    demand += tk.remaining;
+    const chunkMin = tk.doing ? 0 : cfg.splitTasks === false ? Infinity : cfg.minChunk ?? 0;
+    tk.overflow = fillAfter(free, !tk.doing && cfg.respectEventOrder === true ? tk.startAfter : null, tk.remaining, chunkMin, tk.segments);
+  }
+  const eventLeft = unionSegs(busy).reduce((s, [a, b]) => s + b - a, 0);
+  const unplaced = (parallel ? Math.max(...doing.map((tk) => tk.overflow)) : 0) + queue.filter((tk) => !(parallel && tk.doing)).reduce((n, tk) => n + tk.overflow, 0);
+  const suspended = items.filter((i) => isScheduledTask(i) && i.state === "open" && i.suspended);
+  for (const tk of suspended) {
+    tk.remaining = tk.progress != null ? tk.dur * (1 - tk.progress) : Math.max(5, tk.dur - resolveTaskSpentMinutes(tk));
+    if (tk.derivedProgress != null) tk.remaining = Math.max(Math.min(5, tk.dur), tk.remaining);
+  }
+  return { from, available, demand, overflow: Math.max(0, demand - available), unplaced, free: free.map(([a, b]) => [a, b]), eventLeft, queue, suspended };
+}
+function capacity(items, plan, cfg, now, dayRel, bounds = {}) {
+  const S = bounds.start ?? cfg.dayStart * 60, E = bounds.end ?? cfg.dayEnd * 60;
+  const events = items.filter((i) => i.kind === "event");
+  const totalFixed = unionSegs(events.map((e) => [Math.max(e.start, S), Math.min(e.end, E)]).filter(([a, b]) => b > a)).reduce((n, [a, b]) => n + b - a, 0);
+  const totalAvailable = Math.max(0, E - S - totalFixed);
+  const available = plan.available, demand = plan.demand;
+  const overload = Math.max(0, demand - available), free = Math.max(0, available - demand);
+  const unplaced = Math.round(plan.unplaced || 0);
+  const whole = totalAvailable > 0 ? totalAvailable : available;
+  const left = Math.min(100, free > 0 ? Math.max(1, whole > 0 ? Math.round(free / whole * 100) : 0) : 0);
+  const status = overload > 0 ? { key: "overload", label: t("review.overload"), value: overload } : unplaced > 0 ? { key: "fragmented", label: t("review.no_gap_fits"), value: unplaced } : { key: "remaining", label: t("review.spare"), value: free };
+  const tone = overload > 0 || unplaced > 0 ? "warning" : free > 0 ? "positive" : "neutral";
+  const burning = dayRel === 0 && now >= S && now < E ? events.some((e) => e.state !== "done" && now >= e.start && now < e.end) ? "events" : "available" : null;
+  return { available, totalAvailable, fixed: plan.eventLeft, totalFixed, demand, overload, free, unplaced, left, status, tone, burning };
+}
+var capSummary = (c) => t("review.planned_free_tpl", {
+  v0: dur(c.demand),
+  v1: c.status.label,
+  v2: dur(c.status.value),
+  v3: c.left
+});
+function pastGaps(S, E, upto, occupied) {
+  const end = Math.min(E, upto);
+  if (!(end > S)) return [];
+  return subtract([[S, end]], unionSegs(occupied.map(([a, b]) => [Math.max(a, S), Math.min(b, end)]).filter(([a, b]) => b > a)));
+}
+function formatTaskDur(tk, autoKeys = null) {
+  if (!tk) return "";
+  const spent = resolveTaskSpentMinutes(tk);
+  if (isAutoTask(tk, autoKeys) && tk.state === "open" && !tk.explicitDur && tk.progress == null) {
+    return spent >= 1 ? t("review.done_tpl", { v0: dur(Math.max(1, Math.round(spent))) }) : "";
+  }
+  const pct = tk.progress != null ? Math.round(tk.progress * 100) : spent >= 1 ? Math.min(99, Math.round(spent / (spent + tk.remaining) * 100)) : null;
+  return pct == null ? dur(tk.dur) : t("review.left_tpl", { v0: pct, v1: dur(tk.remaining) });
+}
+function formatTaskTip(tk, autoKeys = null) {
+  if (!tk || isAutoTask(tk, autoKeys) && !tk.explicitDur && tk.progress == null) return "";
+  const spent = resolveTaskSpentMinutes(tk);
+  const pct = tk.progress != null ? Math.round(tk.progress * 100) : spent >= 1 ? Math.min(99, Math.round(spent / (spent + tk.remaining) * 100)) : null;
+  const subPart = tk.substeps?.total > 0 ? t("review.substeps_tpl", { v0: tk.substeps.done, v1: tk.substeps.total }) : "";
+  if (pct == null) return subPart;
+  const beforePart = tk.spentBefore >= 1 ? t("review.estimate_before_sub", { v0: dur(tk.spentBefore) }) : "";
+  const donePart = spent >= 1 ? t("review.estimate_done_sub", { v0: dur(spent), v1: dur(tk.spentToday), v2: beforePart }) : "";
+  const progPart = tk.progress != null ? t("review.estimate_prog_sub", { v0: pct }) : "";
+  const base = t("review.estimate_tpl", { v0: dur(tk.dur), v1: donePart, v2: progPart });
+  return subPart ? `${base}
+${subPart}` : base;
+}
+function dayReview(items, cfg, { live = false, auto = /* @__PURE__ */ new Set() } = {}) {
+  const isRev = (item) => getHooks().extraReviewParser?.(item) || false;
+  const rows = [];
+  for (const tk of items) {
+    if (tk.kind === "event") {
+      if (!tk.clock && !tk._hasChildAiWork) continue;
+      const planned2 = Math.max(1, Math.round((tk.end || 0) - (tk.start || 0)));
+      const actual2 = resolveTaskActualMinutes(tk, { includeBefore: false, floor: true });
+      if (!(actual2 > 0)) continue;
+      const done2 = tk.state === "done" || !live;
+      const state2 = done2 ? "compared" : tk._childAiDoing ? "live" : "paused";
+      rows.push({ item: tk, label: tk.label, done: done2, state: state2, plannedMinutes: planned2, actualMinutes: actual2, varianceMinutes: state2 === "compared" ? actual2 - planned2 : null });
+      continue;
+    }
+    if (!isScheduledTask(tk) || isRev(tk)) continue;
+    if (tk.game && !(tk.est > 0)) continue;
+    if (isAutoTask(tk, auto)) continue;
+    const done = tk.state === "done";
+    const noPlan = done && !(tk.est > 0) && tk.explicitDur === true && !tk.actual;
+    const planned = noPlan ? null : done ? tk.est > 0 ? tk.est : cfg.defaultDur : tk.dur;
+    const actual = done ? resolveDoneTaskActualMinutes(tk, auto, { includeBefore: false, floor: true }) : resolveTaskActualMinutes(tk, { includeBefore: false, floor: true });
+    const state = done ? actual > 0 ? planned == null ? "no-estimate" : "compared" : "not-tracked" : live && (tk.doing || tk._childAiDoing) && actual > 0 ? "live" : actual > 0 ? "paused" : "not-started";
+    rows.push({ item: tk, label: tk.label, done, state, plannedMinutes: planned, actualMinutes: actual, varianceMinutes: state === "compared" ? actual - planned : null });
+  }
+  const compared = rows.filter((r) => r.state === "compared");
+  const plannedMinutes = compared.reduce((n, r) => n + r.plannedMinutes, 0), actualMinutes = compared.reduce((n, r) => n + r.actualMinutes, 0);
+  return { rows, summary: { totalCount: rows.length, completedCount: rows.filter((r) => r.done).length, comparedCount: compared.length, plannedMinutes, actualMinutes, varianceMinutes: actualMinutes - plannedMinutes } };
+}
+function clipWorkedToMinute(items, orphans, upto) {
+  for (const tk of items || []) if (tk._fullWorked) {
+    tk.worked = tk._fullWorked.map(([a, b]) => [a, Math.min(b, upto)]).filter(([a, b]) => b > a);
+    tk.spentToday = tk.worked.reduce((k, [a, b]) => k + b - a, 0);
+  }
+  for (const o of orphans || []) if (o._fullSegs) {
+    o.segs = o._fullSegs.map(([a, b]) => [a, Math.min(b, upto)]).filter(([a, b]) => b > a);
+  }
 }
 
 // src/core/spiral-math.js
@@ -8738,8 +8903,8 @@ function registerSpiralEmbedsPlugin(plugin) {
           this.containerEl.setText(t("plugin.use_this_spiral_chart_in"));
           return;
         }
-        const raw = await plugin.readLiveContent(file);
-        const { content, mirrorMap, sig } = await plugin.resolveJournalMirrors(raw, file.path);
+        const eff = typeof plugin.readEffectiveJournal === "function" ? await plugin.readEffectiveJournal(file, { live: true }) : await plugin.resolveJournalMirrors(await plugin.readLiveContent(file), file.path);
+        const { content, mirrorMap, sig } = eff;
         if (seq !== this.seq || plugin._unloaded) return;
         const today = plugin.today();
         const dayRel = Math.sign(date.diff(today, "days"));
@@ -8762,7 +8927,7 @@ function registerSpiralEmbedsPlugin(plugin) {
           pomoSig
         ]);
         if (key === this.key) return;
-        const bounds = cfg.dayBounds[dayKey] || {};
+        const bounds = resolveDayBounds(cfg, dayKey).bounds;
         const data = plugin.prepareSpiralDay(file, date, { content, mirrorMap, dayKey, bounds, now, dayRel, realNow: now, realRel: dayRel });
         drawEmbeddedSpiral(this.containerEl, plugin, file, date, data, {
           now,
@@ -9271,8 +9436,7 @@ var BoundsModal = class extends OB9.Modal {
     const { contentEl } = this;
     const cfg = this.plugin.settings;
     const dayKey = this.date.format(cfg.format);
-    const b = (cfg.dayBounds || {})[dayKey] || {};
-    const S = cfg.dayStart * 60, E = cfg.dayEnd * 60;
+    const { bounds: b, start: S, end: E } = resolveDayBounds(cfg, dayKey);
     const isToday = this.date.isSame(this.plugin.today(), "day");
     contentEl.addClass("naut-bounds-modal");
     contentEl.createEl("h3", { text: t("modals.start_and_end_of_day_tpl", { v0: this.date.format(t("spiral.ddd_mmm_d")) }) });
@@ -9747,14 +9911,28 @@ function buildPeriodReview(daySnapshots = [], cfg = DEFAULTS, opts = {}) {
       }
     }
   };
+  const resolveHumanAiAttribution = (tk, ta, totalMin, preferAiWhenUnassigned = false) => {
+    let hMin = Math.round(tk._humanMin || 0);
+    let aMin = Math.round(tk._aiMin || 0);
+    const aTok = Math.max(tk._aiTok || 0, ta.tokens || 0);
+    if (aMin === 0 && ta.min > 0) aMin = ta.min;
+    if (totalMin > 0 && hMin + aMin === 0) {
+      if (preferAiWhenUnassigned && tk.auto) aMin = totalMin;
+      else hMin = totalMin;
+    }
+    return { hMin, aMin, aTok, aiAssisted: Boolean(ta.aiAssisted || aMin > 0 || aTok > 0) };
+  };
   const isoWeekOf = (snap) => isoWeekFromDayStr(snap.dateStr || snap.dayKey || "", cfg.format || "YYYY_MM_DD");
   for (const snap of daySnapshots) {
     const dayKey = snap.dayKey;
     const dateStr = snap.dateStr || dayKey;
     const content = snap.content || "";
     const bounds = snap.bounds || {};
-    const S1 = bounds.start ?? (cfg.dayStart ?? 8) * 60;
-    const E1 = bounds.end ?? (cfg.dayEnd ?? 32) * 60;
+    const { start: S1, end: E1 } = resolveDayBounds({
+      dayStart: cfg.dayStart ?? 8,
+      dayEnd: cfg.dayEnd ?? 32,
+      dayBounds: { [dayKey]: bounds }
+    }, dayKey);
     const upto = snap.isToday && snap.now != null ? Math.min(Math.max(snap.now, S1), E1) : E1;
     const lines = content ? splitLines(content) : [];
     const items = content ? parseJournal(content, cfg) : [];
@@ -9823,10 +10001,7 @@ function buildPeriodReview(daySnapshots = [], cfg = DEFAULTS, opts = {}) {
         if ((tk.clock || tk._hasChildAiWork) && actual >= 1) {
           const est = Math.max(1, Math.round((tk.end || 0) - (tk.start || 0)));
           const cats2 = extractCats(lines[tk.line] || "");
-          let hMin2 = Math.round(tk._humanMin || 0), aMin2 = Math.round(tk._aiMin || 0);
-          const aTok2 = Math.max(tk._aiTok || 0, ta.tokens || 0);
-          if (aMin2 === 0 && ta.min > 0) aMin2 = ta.min;
-          if (hMin2 + aMin2 === 0) hMin2 = actual;
+          const { hMin: hMin2, aMin: aMin2, aTok: aTok2, aiAssisted: aiAssisted2 } = resolveHumanAiAttribution(tk, ta, actual, false);
           const rk2 = `${dayKey}|${tk.label}`;
           const row = {
             day: dayKey,
@@ -9841,7 +10016,7 @@ function buildPeriodReview(daySnapshots = [], cfg = DEFAULTS, opts = {}) {
             humanMin: hMin2,
             aiMin: aMin2,
             aiTok: aTok2,
-            aiAssisted: Boolean(ta.aiAssisted || aMin2 > 0 || aTok2 > 0),
+            aiAssisted: aiAssisted2,
             aiSessions: ta.sessions,
             aiTurns: ta.turns,
             aiAgents: ta.agents,
@@ -9882,7 +10057,7 @@ function buildPeriodReview(daySnapshots = [], cfg = DEFAULTS, opts = {}) {
           plannedTotal++;
         }
         if (!isAuto && tk.label) {
-          const carryMatch = /\s*←\s*(\S+)\s*$/.exec(tk.label);
+          const carried = isCarriedOverLabel(tk.label);
           const baseKey = workKey(cleanLabel(tk.label));
           if (baseKey) {
             let entry = rolloverMap.get(baseKey);
@@ -9891,7 +10066,7 @@ function buildPeriodReview(daySnapshots = [], cfg = DEFAULTS, opts = {}) {
               rolloverMap.set(baseKey, entry);
             }
             entry.days.add(dayKey);
-            if (carryMatch) entry.explicitCarries++;
+            if (carried) entry.explicitCarries++;
             if (dayKey >= entry.latestDay) {
               entry.latestDay = dayKey;
               entry.latestDateStr = dateStr;
@@ -9902,7 +10077,7 @@ function buildPeriodReview(daySnapshots = [], cfg = DEFAULTS, opts = {}) {
           }
         }
       }
-      const workSegs = unionSegs([...tk.worked || [], ...tk.state === "done" && tk.actual ? [tk.actual] : []]);
+      const workSegs = unionSegs(resolveTaskWorkSegments(tk));
       if (workSegs.length) {
         totalSegs += workSegs.length;
         totalSegMin += unionMin(workSegs);
@@ -9912,20 +10087,11 @@ function buildPeriodReview(daySnapshots = [], cfg = DEFAULTS, opts = {}) {
         if (tk.main || tk.mainA) mainSegs.push(...workSegs);
         else taskSegs.push(...workSegs);
       }
-      const clockTot = useClockTotal(tk);
-      const segs = resolveTaskWorkSegments(tk);
       const spentAny = resolveTaskActualMinutes(tk);
       const cats = extractCats(lines[tk.line] || "");
-      let hMin = Math.round(tk._humanMin || 0), aMin = Math.round(tk._aiMin || 0);
-      const aTok = Math.max(tk._aiTok || 0, ta.tokens || 0);
-      if (aMin === 0 && ta.min > 0) aMin = ta.min;
-      if (spentAny > 0 && hMin + aMin === 0) {
-        if (tk.auto) aMin = spentAny;
-        else hMin = spentAny;
-      }
-      const aiAssisted = Boolean(ta.aiAssisted || aMin > 0 || aTok > 0);
+      const { hMin, aMin, aTok, aiAssisted } = resolveHumanAiAttribution(tk, ta, spentAny, true);
       const rk = `${dayKey}|${tk.label}`;
-      if (!isAuto && tk.state === "done" && tk.est > 0 && (segs.length || clockTot) && spentAny >= 1) {
+      if (!isAuto && isCountedDoneTask(tk) && tk.est > 0 && hasRecordedTaskWork(tk) && spentAny >= 1) {
         const row = {
           day: dayKey,
           dateStr,
@@ -10363,6 +10529,25 @@ function formatReviewMarkdown(review, cfg = DEFAULTS) {
   lines.push(`- ${t("review.what_worked_well")} `);
   lines.push(`- ${t("review.one_adjustment_for_next_period")} `);
   return lines.join("\n");
+}
+function extractEstimateRows(items = [], lines = [], { dayKey = "", path = "", auto = null } = {}) {
+  const fileRows = [];
+  for (const tk of items) {
+    if (tk.kind === "event") {
+      if (!tk.clock && !tk._hasChildAiWork) continue;
+      const est = Math.max(1, Math.round((tk.end || 0) - (tk.start || 0)));
+      const actual2 = resolveTaskActualMinutes(tk);
+      if (actual2 < 1) continue;
+      fileRows.push({ day: dayKey, path, line: tk.line, label: tk.label, est, actual: actual2, cats: extractCats(lines[tk.line] || "") });
+      continue;
+    }
+    if (!isCountedDoneTask(tk) || !(tk.est > 0) || isAutoTask(tk, auto)) continue;
+    if (!hasRecordedTaskWork(tk)) continue;
+    const actual = resolveTaskActualMinutes(tk);
+    if (actual < 1) continue;
+    fileRows.push({ day: dayKey, path, line: tk.line, label: tk.label, est: tk.est, actual, cats: extractCats(lines[tk.line] || "") });
+  }
+  return fileRows;
 }
 function summarizeEstimateRows(rows = [], days = 0) {
   if (!rows.length) return { n: 0, days, catMap: {}, worstUnder: [], worst: [], cats: [] };
@@ -10978,7 +11163,7 @@ var SpiralReviewView = class extends OB12.ItemView {
 };
 
 // src/ui/settings/settings-tab.js
-var OB16 = __toESM(require("obsidian"), 1);
+var OB20 = __toESM(require("obsidian"), 1);
 
 // src/core/update-check.js
 var GITHUB_REPO_URL = "https://github.com/MatsuriMW/nautilus-spiral";
@@ -11122,6 +11307,9 @@ function buildSanitizedDebugInfo({
     stats: stats && typeof stats === "object" ? { ...stats } : {}
   };
 }
+
+// src/ui/modals/journal-setup-modal.js
+var OB13 = __toESM(require("obsidian"), 1);
 
 // src/core/welcome-guide.js
 var WELCOME_GUIDE_FLOOR = "2.6.19";
@@ -11452,6 +11640,259 @@ function buildWelcomeGuideMarkdown({ zh = isZh(), version = WELCOME_GUIDE_FLOOR 
   const body = zh ? [...zhSection, "", "---", "", ...enSection] : [...enSection, "", "---", "", ...zhSection];
   return [...header, ...body, ""].join("\n");
 }
+
+// src/ui/modals/journal-setup-modal.js
+var _fallbackJournalPromptState = {};
+function getSharedJournalPromptState(app) {
+  const host = typeof window !== "undefined" ? window : _fallbackJournalPromptState;
+  const store = host.__obSharedJournalPromptState || (host.__obSharedJournalPromptState = {});
+  const key = app?.vault?.getName?.() || "__default__";
+  return store[key] || (store[key] = { modalPromise: null, dismissedDay: "" });
+}
+var VaultTemplatePickerModal = class extends OB13.FuzzySuggestModal {
+  constructor(app, onChoose) {
+    super(app);
+    this.onChoose = onChoose;
+    this.setPlaceholder(t("modals.type_template_path_or_note"));
+  }
+  getItems() {
+    const files = this.app?.vault?.getMarkdownFiles?.() || [];
+    return [...files].sort((a, b) => a.path.localeCompare(b.path));
+  }
+  getItemText(file) {
+    return file.path;
+  }
+  onChooseItem(file) {
+    this.onChoose?.(file);
+  }
+};
+var SpiralJournalSetupModal = class extends OB13.Modal {
+  constructor(app, plugin, { day = "", targetPath = "", initialPolicy = null, onResolve = null } = {}) {
+    super(app);
+    this.plugin = plugin;
+    this.day = normalizeSpiralPromptDay(day);
+    this.targetPath = targetPath;
+    this.onResolve = onResolve;
+    this._settled = false;
+    this._userPickedPlacement = false;
+    this._headings = [];
+    this._hasAiToken = false;
+    this._headingsReq = 0;
+    const base = initialPolicy || plugin?.getJournalPolicy?.() || {};
+    this.state = normalizeSpiralJournalPolicy(base, { legacyAutoCreate: plugin?.settings?.autoCreateJournal !== false });
+    if (this.state.configured && base?.aiPlacement) this._userPickedPlacement = true;
+  }
+  noteExists() {
+    return Boolean(this.targetPath && this.app?.vault?.getAbstractFileByPath?.(this.targetPath));
+  }
+  onOpen() {
+    this.modalEl?.addClass?.("naut-jsetup");
+    this.render();
+    this.refreshHints();
+  }
+  onClose() {
+    this.contentEl.empty();
+    if (!this._settled) {
+      this._settled = true;
+      const shared = getSharedJournalPromptState(this.app);
+      if (this.day && !this.noteExists()) shared.dismissedDay = this.day;
+      this.onResolve?.({ saved: false, dismissed: true });
+    }
+  }
+  settle(res) {
+    if (this._settled) return;
+    this._settled = true;
+    this.onResolve?.(res);
+    this.close();
+  }
+  async refreshHints({ autoSuggestPlaceholder = true } = {}) {
+    const req = ++this._headingsReq;
+    let raw = "";
+    if (this.state.templateSource === "custom") {
+      raw = this.state.templateText || "";
+    } else if (this.state.templateSource === "file" || this.state.templateSource === "obsidian") {
+      const p = this.state.templateSource === "file" ? this.state.templatePath : detectObsidianDailyTemplatePath(this.app);
+      const f = p ? resolveSpiralTemplateFile(this.app, p) : null;
+      if (f) {
+        try {
+          raw = await this.app.vault.read(f);
+        } catch {
+          raw = "";
+        }
+      }
+    }
+    if (req !== this._headingsReq) return;
+    this._headings = spiralExtractHeadings(raw);
+    this._hasAiToken = /\{\{\s*ai\s*\}\}|<!--\s*agent-deck:ai-anchor\s*-->/i.test(raw);
+    if (autoSuggestPlaceholder && !this._userPickedPlacement && this.state.mode === "auto") {
+      if (this._hasAiToken) this.state.aiPlacement = "placeholder";
+      else if (this.state.aiPlacement === "placeholder") this.state.aiPlacement = "bottom";
+    }
+    this.renderPlacement();
+  }
+  render() {
+    const el = this.contentEl;
+    el.empty();
+    const hasDeck = !!this.plugin?.agentDeck?.();
+    const obsTpl = detectObsidianDailyTemplatePath(this.app);
+    const exists = this.noteExists();
+    const head = el.createDiv({ cls: "naut-jsetup-head" });
+    head.createEl("h3", { text: exists ? t("modals.configure_daily_note_creation") : t("modals.today_s_daily_note_doesn") });
+    head.createEl("p", {
+      cls: "naut-jsetup-why",
+      text: hasDeck ? t("modals.nautilus_spiral_uses_today_s") : t("modals.nautilus_spiral_needs_today_s")
+    });
+    if (this.targetPath) head.createDiv({ cls: "naut-jsetup-path", text: t("modals.today_s_note_path_tpl", { v0: this.targetPath }) });
+    const s1 = el.createDiv({ cls: "naut-jsetup-sec" });
+    s1.createDiv({ cls: "naut-jsetup-lbl", text: t("modals.1_when_today_s_note") });
+    const grid = s1.createDiv({ cls: "naut-jsetup-choices" });
+    const addChoice = (mode, title, desc) => {
+      const b = grid.createEl("button", { cls: "naut-jsetup-choice" + (this.state.mode === mode ? " is-on" : ""), attr: { type: "button" } });
+      b.createDiv({ cls: "naut-jsetup-choice-t", text: title });
+      b.createDiv({ cls: "naut-jsetup-choice-d", text: desc });
+      b.onclick = () => {
+        if (this.state.mode !== mode) {
+          this.state.mode = mode;
+          this.render();
+          this.refreshHints();
+        }
+      };
+    };
+    addChoice("auto", t("modals.create_automatically"), t("modals.create_today_s_note_using"));
+    addChoice("manual", t("modals.i_ll_create_it_manually"), t("modals.don_t_pre_create_a"));
+    if (this.state.mode === "auto") {
+      const s2 = el.createDiv({ cls: "naut-jsetup-sec" });
+      s2.createDiv({ cls: "naut-jsetup-lbl", text: t("modals.2_template_for_auto_created") });
+      const seg = s2.createDiv({ cls: "naut-jsetup-seg" });
+      const opts = [
+        ["obsidian", obsTpl ? t("modals.obsidian_template_tpl", { v0: obsTpl }) : t("modals.obsidian_template_none")],
+        ["file", t("modals.pick_vault_file")],
+        ["custom", t("modals.custom_text")],
+        ["none", t("modals.blank_default")]
+      ];
+      for (const [id, lbl] of opts) {
+        const b = seg.createEl("button", { cls: "naut-jsetup-segbtn" + (this.state.templateSource === id ? " is-on" : ""), text: lbl, attr: { type: "button" } });
+        b.onclick = () => {
+          this.state.templateSource = id;
+          this.render();
+          this.refreshHints();
+        };
+      }
+      if (this.state.templateSource === "obsidian") {
+        s2.createDiv({ cls: "naut-jsetup-hint", text: obsTpl ? t("modals.reads_and_expands_tpl", { v0: obsTpl }) : t("modals.no_daily_notes_or_periodic") });
+      } else if (this.state.templateSource === "file") {
+        const row = s2.createDiv({ cls: "naut-jsetup-filerow" });
+        const inp = row.createEl("input", { type: "text", value: this.state.templatePath, attr: { placeholder: t("modals.template_path_e_g_templates") } });
+        inp.oninput = () => {
+          this.state.templatePath = inp.value.trim();
+          this.refreshHints();
+        };
+        const pick = row.createEl("button", { text: t("modals.choose_file"), attr: { type: "button" } });
+        pick.onclick = () => new VaultTemplatePickerModal(this.app, (f) => {
+          this.state.templatePath = f.path;
+          this.render();
+          this.refreshHints();
+        }).open();
+      } else if (this.state.templateSource === "custom") {
+        const ta = s2.createEl("textarea", { cls: "naut-jsetup-ta", attr: { rows: "5", placeholder: t("modals.date_date_yyyy_mm_dd") } });
+        ta.value = this.state.templateText || "";
+        ta.oninput = () => {
+          this.state.templateText = ta.value;
+          this.refreshHints();
+        };
+        s2.createDiv({ cls: "naut-jsetup-hint", text: t("modals.supports_title_date_date_yyyy") });
+      }
+    }
+    this._placeSec = el.createDiv({ cls: "naut-jsetup-sec" });
+    this.renderPlacement();
+    const foot = el.createDiv({ cls: "naut-jsetup-foot" });
+    const later = foot.createEl("button", { text: exists ? t("modals.cancel") : t("modals.not_today"), attr: { type: "button" } });
+    later.onclick = () => {
+      const shared = getSharedJournalPromptState(this.app);
+      if (this.day && !exists) shared.dismissedDay = this.day;
+      this.settle({ saved: false, dismissed: true });
+    };
+    const ok = foot.createEl("button", {
+      cls: "mod-cta",
+      text: this.state.mode === "auto" ? exists ? t("modals.save_settings") : t("modals.save_create_today_s_note") : t("modals.remember_choice"),
+      attr: { type: "button" }
+    });
+    ok.onclick = async () => {
+      if (this.state.mode === "auto" && this.state.templateSource === "file" && !this.state.templatePath.trim()) this.state.templateSource = "none";
+      const shared = getSharedJournalPromptState(this.app);
+      shared.dismissedDay = "";
+      const saved = await this.plugin?.updateJournalPolicy?.({ ...this.state, configured: true });
+      this.settle({ saved: true, policy: saved || { ...this.state, configured: true } });
+    };
+  }
+  renderPlacement() {
+    const sec = this._placeSec;
+    if (!sec) return;
+    sec.empty();
+    const hasDeck = !!this.plugin?.agentDeck?.();
+    if (!hasDeck) {
+      sec.style.display = "none";
+      return;
+    }
+    sec.style.display = "";
+    const step = this.state.mode === "auto" ? "3" : "2";
+    sec.createDiv({
+      cls: "naut-jsetup-lbl",
+      text: this.state.mode === "auto" ? t("modals.where_should_agent_deck_s_tpl", { v0: step }) : t("modals.where_should_ai_logs_go_tpl", { v0: step })
+    });
+    const seg = sec.createDiv({ cls: "naut-jsetup-seg" });
+    for (const [id, lbl] of [
+      ["bottom", t("modals.bottom")],
+      ["top", t("modals.top")],
+      ["after-heading", t("modals.under_heading")],
+      ["placeholder", this._hasAiToken ? t("modals.at_ai_detected") : t("modals.at_ai")]
+    ]) {
+      const b = seg.createEl("button", { cls: "naut-jsetup-segbtn" + (this.state.aiPlacement === id ? " is-on" : ""), text: lbl, attr: { type: "button" } });
+      b.onclick = () => {
+        this._userPickedPlacement = true;
+        this.state.aiPlacement = id;
+        this.renderPlacement();
+      };
+    }
+    if (this.state.aiPlacement === "after-heading") {
+      if (this._headings.length) {
+        const sel = sec.createEl("select", { cls: "naut-jsetup-select" });
+        if (!this.state.aiAnchorHeading) this.state.aiAnchorHeading = this._headings[0].raw;
+        for (const h of this._headings) {
+          const opt = sel.createEl("option", { value: h.raw, text: h.raw });
+          if (h.raw === this.state.aiAnchorHeading || h.text === this.state.aiAnchorHeading) opt.selected = true;
+        }
+        sel.onchange = () => {
+          this.state.aiAnchorHeading = sel.value;
+        };
+      } else {
+        const inp = sec.createEl("input", { cls: "naut-jsetup-input", type: "text", value: this.state.aiAnchorHeading || "", attr: { placeholder: t("modals.heading_name_e_g_ai") } });
+        inp.oninput = () => {
+          this.state.aiAnchorHeading = inp.value.trim();
+        };
+      }
+      sec.createDiv({ cls: "naut-jsetup-hint", text: t("modals.falls_back_to_the_bottom") });
+    }
+  }
+};
+async function openStandaloneJournalSetupModal(plugin, { day = "", targetPath = "", manualTrigger = false } = {}) {
+  const app = plugin?.app;
+  if (!app) return { saved: false, dismissed: false };
+  const shared = getSharedJournalPromptState(app);
+  if (shared.modalPromise) return shared.modalPromise;
+  const dayKey = normalizeSpiralPromptDay(day);
+  if (!manualTrigger && dayKey && normalizeSpiralPromptDay(shared.dismissedDay) === dayKey) return { saved: false, dismissed: true };
+  const initialPolicy = plugin.getJournalPolicy?.();
+  shared.modalPromise = new Promise((resolve) => {
+    new SpiralJournalSetupModal(app, plugin, { day: dayKey, targetPath, initialPolicy, onResolve: resolve }).open();
+  }).finally(() => {
+    shared.modalPromise = null;
+  });
+  return shared.modalPromise;
+}
+
+// src/ui/settings/activity-section.js
+var OB14 = __toESM(require("obsidian"), 1);
 
 // src/host/unzstd.js
 var dshUnzstd = (() => {
@@ -13111,260 +13552,601 @@ ${curRead.text}` : prevRead.text || curRead.text;
   };
 }
 
-// src/ui/modals/journal-setup-modal.js
-var OB13 = __toESM(require("obsidian"), 1);
-var _fallbackJournalPromptState = {};
-function getSharedJournalPromptState(app) {
-  const host = typeof window !== "undefined" ? window : _fallbackJournalPromptState;
-  const store = host.__obSharedJournalPromptState || (host.__obSharedJournalPromptState = {});
-  const key = app?.vault?.getName?.() || "__default__";
-  return store[key] || (store[key] = { modalPromise: null, dismissedDay: "" });
-}
-var VaultTemplatePickerModal = class extends OB13.FuzzySuggestModal {
-  constructor(app, onChoose) {
-    super(app);
-    this.onChoose = onChoose;
-    this.setPlaceholder(t("modals.type_template_path_or_note"));
-  }
-  getItems() {
-    const files = this.app?.vault?.getMarkdownFiles?.() || [];
-    return [...files].sort((a, b) => a.path.localeCompare(b.path));
-  }
-  getItemText(file) {
-    return file.path;
-  }
-  onChooseItem(file) {
-    this.onChoose?.(file);
-  }
-};
-var SpiralJournalSetupModal = class extends OB13.Modal {
-  constructor(app, plugin, { day = "", targetPath = "", initialPolicy = null, onResolve = null } = {}) {
-    super(app);
-    this.plugin = plugin;
-    this.day = normalizeSpiralPromptDay(day);
-    this.targetPath = targetPath;
-    this.onResolve = onResolve;
-    this._settled = false;
-    this._userPickedPlacement = false;
-    this._headings = [];
-    this._hasAiToken = false;
-    this._headingsReq = 0;
-    const base = initialPolicy || plugin?.getJournalPolicy?.() || {};
-    this.state = normalizeSpiralJournalPolicy(base, { legacyAutoCreate: plugin?.settings?.autoCreateJournal !== false });
-    if (this.state.configured && base?.aiPlacement) this._userPickedPlacement = true;
-  }
-  noteExists() {
-    return Boolean(this.targetPath && this.app?.vault?.getAbstractFileByPath?.(this.targetPath));
-  }
-  onOpen() {
-    this.modalEl?.addClass?.("naut-jsetup");
-    this.render();
-    this.refreshHints();
-  }
-  onClose() {
-    this.contentEl.empty();
-    if (!this._settled) {
-      this._settled = true;
-      const shared = getSharedJournalPromptState(this.app);
-      if (this.day && !this.noteExists()) shared.dismissedDay = this.day;
-      this.onResolve?.({ saved: false, dismissed: true });
-    }
-  }
-  settle(res) {
-    if (this._settled) return;
-    this._settled = true;
-    this.onResolve?.(res);
-    this.close();
-  }
-  async refreshHints({ autoSuggestPlaceholder = true } = {}) {
-    const req = ++this._headingsReq;
-    let raw = "";
-    if (this.state.templateSource === "custom") {
-      raw = this.state.templateText || "";
-    } else if (this.state.templateSource === "file" || this.state.templateSource === "obsidian") {
-      const p = this.state.templateSource === "file" ? this.state.templatePath : detectObsidianDailyTemplatePath(this.app);
-      const f = p ? resolveSpiralTemplateFile(this.app, p) : null;
-      if (f) {
-        try {
-          raw = await this.app.vault.read(f);
-        } catch {
-          raw = "";
-        }
+// src/ui/settings/activity-section.js
+function renderActivitySettings(tab, containerEl) {
+  const s = tab.plugin.settings;
+  const host = tab.plugin.host || defaultHost;
+  const desktop = host.isDesktop();
+  const macOS = host.capabilities.platform === "darwin";
+  containerEl.createEl("h3", { text: t("modals.agent_sessions") });
+  tab.toggleSetting(containerEl, t("settings.show_agent_collaboration"), t("settings.draws_active_agent_segments_on"), "showAi", { defaultOn: true, redraw: true });
+  if (s.showAi !== false) {
+    const deckStore = tab.plugin.deckAiStore();
+    let targetEl = containerEl;
+    if (deckStore) {
+      const count = Array.isArray(deckStore.enabledAgents) ? deckStore.enabledAgents.length : 0;
+      const deckRow = new OB14.Setting(containerEl).setName(t("settings.active_data_source_agent_deck")).setDesc(t("settings.automatically_reusing_agent_deck_s_tpl", { v0: count }));
+      if (typeof tab.app?.setting?.openTabById === "function") {
+        deckRow.addButton((b) => b.setButtonText(t("settings.open_agent_deck_settings")).onClick(() => tab.app.setting.openTabById("agent-deck")));
       }
+      targetEl = tab.advancedSettings(containerEl, t("settings.standalone_fallback_used_only_when"));
+    } else {
+      containerEl.createEl("p", { cls: "setting-item-description", text: t("settings.the_primary_agent_is_tracked") });
     }
-    if (req !== this._headingsReq) return;
-    this._headings = spiralExtractHeadings(raw);
-    this._hasAiToken = /\{\{\s*ai\s*\}\}|<!--\s*agent-deck:ai-anchor\s*-->/i.test(raw);
-    if (autoSuggestPlaceholder && !this._userPickedPlacement && this.state.mode === "auto") {
-      if (this._hasAiToken) this.state.aiPlacement = "placeholder";
-      else if (this.state.aiPlacement === "placeholder") this.state.aiPlacement = "bottom";
-    }
-    this.renderPlacement();
-  }
-  render() {
-    const el = this.contentEl;
-    el.empty();
-    const hasDeck = !!this.plugin?.agentDeck?.();
-    const obsTpl = detectObsidianDailyTemplatePath(this.app);
-    const exists = this.noteExists();
-    const head = el.createDiv({ cls: "naut-jsetup-head" });
-    head.createEl("h3", { text: exists ? t("modals.configure_daily_note_creation") : t("modals.today_s_daily_note_doesn") });
-    head.createEl("p", {
-      cls: "naut-jsetup-why",
-      text: hasDeck ? t("modals.nautilus_spiral_uses_today_s") : t("modals.nautilus_spiral_needs_today_s")
+    const reset = () => {
+      tab.plugin._ai = null;
+      tab.plugin._aiAt = 0;
+      tab.plugin.refresh();
+    };
+    new OB14.Setting(targetEl).setName(t("settings.primary_agent")).setDesc(t("settings.the_one_you_mainly_work")).addDropdown((d) => {
+      for (const [k, n] of Object.entries(AI_AGENTS)) d.addOption(k, n);
+      d.setValue(aiPrimary(s)).onChange(async (v) => {
+        s.aiPrimary = v;
+        await tab.plugin.saveData(s);
+        reset();
+        tab.display();
+      });
     });
-    if (this.targetPath) head.createDiv({ cls: "naut-jsetup-path", text: t("modals.today_s_note_path_tpl", { v0: this.targetPath }) });
-    const s1 = el.createDiv({ cls: "naut-jsetup-sec" });
-    s1.createDiv({ cls: "naut-jsetup-lbl", text: t("modals.1_when_today_s_note") });
-    const grid = s1.createDiv({ cls: "naut-jsetup-choices" });
-    const addChoice = (mode, title, desc) => {
-      const b = grid.createEl("button", { cls: "naut-jsetup-choice" + (this.state.mode === mode ? " is-on" : ""), attr: { type: "button" } });
-      b.createDiv({ cls: "naut-jsetup-choice-t", text: title });
-      b.createDiv({ cls: "naut-jsetup-choice-d", text: desc });
-      b.onclick = () => {
-        if (this.state.mode !== mode) {
-          this.state.mode = mode;
-          this.render();
-          this.refreshHints();
-        }
+    const home = host.homedir();
+    const where = {
+      claude: [".claude/projects", t("settings.claude_code_and_code_sessions")],
+      codex: [".codex/sessions", t("settings.codex_desktop_and_the_codex")],
+      workbuddy: [".workbuddy/projects", t("settings.workbuddy_desktop")],
+      dsh: [".dsh/sessions", t("settings.deepseek_harness_session_logs_dsh")],
+      antigravity: [".gemini/antigravity/brain", t("settings.google_antigravity_session_logs")]
+    };
+    if (!desktop) {
+      targetEl.createEl("p", { cls: "setting-item-description", text: t("settings.local_agent_session_log_scanning") });
+    }
+    for (const k of Object.keys(AI_AGENTS)) {
+      const [dir, what] = where[k];
+      const found = desktop && host.capabilities.localAiScan && home ? host.pathExists(host.pathJoin(k === "codex" ? codexHome(host) : home, k === "codex" ? "sessions" : dir)) : null;
+      const main = k === aiPrimary(s);
+      const missingNote = found === false ? t("settings.this_folder_doesn_t_exist") : "";
+      const desc = k === "dsh" ? t("settings.port_found_automatically_the_plugin_tpl", { v0: what }) : t("settings.logs_in_tpl", { v0: what, v1: dir, v2: missingNote });
+      new OB14.Setting(targetEl).setName(`${AI_AGENTS[k]}${main ? t("settings.primary_tracked_in_full") : t("settings.today_only")}`).setDesc(desc).addToggle((tgl) => tgl.setValue(aiOn(s).includes(k)).setDisabled(main).onChange(async (v) => {
+        s.aiAgents = { ...Object.fromEntries(Object.keys(AI_AGENTS).map((a) => [a, aiOn(s).includes(a)])), [k]: v };
+        await tab.plugin.saveData(s);
+        reset();
+        if (k === "dsh") tab.display();
+      }));
+    }
+    if (aiOn(s).includes("dsh")) {
+      const options = tab.advancedSettings(targetEl, t("settings.deepseek_harness_connection"));
+      new OB14.Setting(options).setName(t("settings.deepseek_harness_api_port")).setDesc(t("settings.0_find_the_port_dsh")).addText((inp) => inp.setValue(String(s.dshApiPort || 0)).onChange(async (v) => {
+        s.dshApiPort = Math.max(0, parseInt(v, 10) || 0);
+        await tab.plugin.saveData(s);
+        reset();
+      }));
+    }
+  }
+  if (host.capabilities.gameTracking) {
+    containerEl.createEl("h3", { text: t("config.gaming") });
+    tab.toggleSetting(containerEl, t("settings.track_gaming_time"), t("settings.optional_macos_only_checks_running"), "trackGames", {
+      redraw: true,
+      after: async (v) => {
+        if (v) await tab.plugin.pollGames?.({ force: true });
+        else tab.plugin.stopGameWatcher?.();
+      }
+    });
+    if (s.trackGames) {
+      const steamStatusEl = containerEl.createDiv({ cls: "setting-item-description" });
+      const updateSteamStatus = () => {
+        const foundRoot = discoverSteamRoot(host, s.steamDir || "");
+        steamStatusEl.setText(foundRoot ? t("settings.steam_status_found_tpl", { v0: foundRoot }) : t("settings.steam_status_not_found"));
       };
-    };
-    addChoice("auto", t("modals.create_automatically"), t("modals.create_today_s_note_using"));
-    addChoice("manual", t("modals.i_ll_create_it_manually"), t("modals.don_t_pre_create_a"));
-    if (this.state.mode === "auto") {
-      const s2 = el.createDiv({ cls: "naut-jsetup-sec" });
-      s2.createDiv({ cls: "naut-jsetup-lbl", text: t("modals.2_template_for_auto_created") });
-      const seg = s2.createDiv({ cls: "naut-jsetup-seg" });
-      const opts = [
-        ["obsidian", obsTpl ? t("modals.obsidian_template_tpl", { v0: obsTpl }) : t("modals.obsidian_template_none")],
-        ["file", t("modals.pick_vault_file")],
-        ["custom", t("modals.custom_text")],
-        ["none", t("modals.blank_default")]
-      ];
-      for (const [id, lbl] of opts) {
-        const b = seg.createEl("button", { cls: "naut-jsetup-segbtn" + (this.state.templateSource === id ? " is-on" : ""), text: lbl, attr: { type: "button" } });
-        b.onclick = () => {
-          this.state.templateSource = id;
-          this.render();
-          this.refreshHints();
-        };
-      }
-      if (this.state.templateSource === "obsidian") {
-        s2.createDiv({ cls: "naut-jsetup-hint", text: obsTpl ? t("modals.reads_and_expands_tpl", { v0: obsTpl }) : t("modals.no_daily_notes_or_periodic") });
-      } else if (this.state.templateSource === "file") {
-        const row = s2.createDiv({ cls: "naut-jsetup-filerow" });
-        const inp = row.createEl("input", { type: "text", value: this.state.templatePath, attr: { placeholder: t("modals.template_path_e_g_templates") } });
-        inp.oninput = () => {
-          this.state.templatePath = inp.value.trim();
-          this.refreshHints();
-        };
-        const pick = row.createEl("button", { text: t("modals.choose_file"), attr: { type: "button" } });
-        pick.onclick = () => new VaultTemplatePickerModal(this.app, (f) => {
-          this.state.templatePath = f.path;
-          this.render();
-          this.refreshHints();
-        }).open();
-      } else if (this.state.templateSource === "custom") {
-        const ta = s2.createEl("textarea", { cls: "naut-jsetup-ta", attr: { rows: "5", placeholder: t("modals.date_date_yyyy_mm_dd") } });
-        ta.value = this.state.templateText || "";
-        ta.oninput = () => {
-          this.state.templateText = ta.value;
-          this.refreshHints();
-        };
-        s2.createDiv({ cls: "naut-jsetup-hint", text: t("modals.supports_title_date_date_yyyy") });
-      }
-    }
-    this._placeSec = el.createDiv({ cls: "naut-jsetup-sec" });
-    this.renderPlacement();
-    const foot = el.createDiv({ cls: "naut-jsetup-foot" });
-    const later = foot.createEl("button", { text: exists ? t("modals.cancel") : t("modals.not_today"), attr: { type: "button" } });
-    later.onclick = () => {
-      const shared = getSharedJournalPromptState(this.app);
-      if (this.day && !exists) shared.dismissedDay = this.day;
-      this.settle({ saved: false, dismissed: true });
-    };
-    const ok = foot.createEl("button", {
-      cls: "mod-cta",
-      text: this.state.mode === "auto" ? exists ? t("modals.save_settings") : t("modals.save_create_today_s_note") : t("modals.remember_choice"),
-      attr: { type: "button" }
-    });
-    ok.onclick = async () => {
-      if (this.state.mode === "auto" && this.state.templateSource === "file" && !this.state.templatePath.trim()) this.state.templateSource = "none";
-      const shared = getSharedJournalPromptState(this.app);
-      shared.dismissedDay = "";
-      const saved = await this.plugin?.updateJournalPolicy?.({ ...this.state, configured: true });
-      this.settle({ saved: true, policy: saved || { ...this.state, configured: true } });
-    };
-  }
-  renderPlacement() {
-    const sec = this._placeSec;
-    if (!sec) return;
-    sec.empty();
-    const hasDeck = !!this.plugin?.agentDeck?.();
-    if (!hasDeck) {
-      sec.style.display = "none";
-      return;
-    }
-    sec.style.display = "";
-    const step = this.state.mode === "auto" ? "3" : "2";
-    sec.createDiv({
-      cls: "naut-jsetup-lbl",
-      text: this.state.mode === "auto" ? t("modals.where_should_agent_deck_s_tpl", { v0: step }) : t("modals.where_should_ai_logs_go_tpl", { v0: step })
-    });
-    const seg = sec.createDiv({ cls: "naut-jsetup-seg" });
-    for (const [id, lbl] of [
-      ["bottom", t("modals.bottom")],
-      ["top", t("modals.top")],
-      ["after-heading", t("modals.under_heading")],
-      ["placeholder", this._hasAiToken ? t("modals.at_ai_detected") : t("modals.at_ai")]
-    ]) {
-      const b = seg.createEl("button", { cls: "naut-jsetup-segbtn" + (this.state.aiPlacement === id ? " is-on" : ""), text: lbl, attr: { type: "button" } });
-      b.onclick = () => {
-        this._userPickedPlacement = true;
-        this.state.aiPlacement = id;
-        this.renderPlacement();
-      };
-    }
-    if (this.state.aiPlacement === "after-heading") {
-      if (this._headings.length) {
-        const sel = sec.createEl("select", { cls: "naut-jsetup-select" });
-        if (!this.state.aiAnchorHeading) this.state.aiAnchorHeading = this._headings[0].raw;
-        for (const h of this._headings) {
-          const opt = sel.createEl("option", { value: h.raw, text: h.raw });
-          if (h.raw === this.state.aiAnchorHeading || h.text === this.state.aiAnchorHeading) opt.selected = true;
+      updateSteamStatus();
+      tab.toggleSetting(containerEl, t("settings.game_auto_log"), t("settings.game_auto_log_desc"), "gameAutoLog", {
+        defaultOn: true,
+        redraw: true,
+        after: async (v) => {
+          if (v) await tab.plugin.pollGames?.({ force: true });
         }
-        sel.onchange = () => {
-          this.state.aiAnchorHeading = sel.value;
-        };
-      } else {
-        const inp = sec.createEl("input", { cls: "naut-jsetup-input", type: "text", value: this.state.aiAnchorHeading || "", attr: { placeholder: t("modals.heading_name_e_g_ai") } });
-        inp.oninput = () => {
-          this.state.aiAnchorHeading = inp.value.trim();
-        };
+      });
+      if (s.gameAutoLog !== false) {
+        tab.numberSetting(containerEl, t("settings.game_auto_log_min"), t("settings.game_auto_log_min_desc"), "gameAutoLogMinMinutes", 1, 240);
       }
-      sec.createDiv({ cls: "naut-jsetup-hint", text: t("modals.falls_back_to_the_bottom") });
+      tab.toggleSetting(containerEl, t("settings.track_non_steam_games"), t("settings.track_non_steam_games_desc"), "trackNonSteamGames", {
+        redraw: true,
+        after: async (v) => {
+          if (v) await tab.plugin.pollGames?.({ force: true });
+        }
+      });
+      if (s.trackNonSteamGames) {
+        tab.chipListSetting(containerEl, t("settings.game_process_keywords"), t("settings.playing_counts_when_a_process"), "gameProcs", {
+          defaultValue: DEFAULTS.gameProcs,
+          placeholder: "Minecraft, Genshin"
+        });
+        if (macOS) {
+          tab.chipListSetting(containerEl, t("settings.apps_that_count_only_in"), t("settings.these_apps_stay_running_in"), "gameFrontApps", {
+            placeholder: "Steam"
+          });
+        }
+      }
+      const options = tab.advancedSettings(containerEl, t("settings.customize_game_detection"));
+      new OB14.Setting(options).setName(t("settings.steam_dir")).setDesc(t("settings.steam_dir_desc")).addText((inp) => {
+        inp.setPlaceholder("~/Library/Application Support/Steam").setValue(s.steamDir || "").onChange(async (v) => {
+          s.steamDir = String(v || "").trim();
+          await tab.plugin.saveData(s);
+          updateSteamStatus();
+        });
+        inp.inputEl.addEventListener("blur", async () => {
+          await tab.plugin.pollGames?.({ force: true });
+          updateSteamStatus();
+        });
+      });
     }
   }
-};
-async function openStandaloneJournalSetupModal(plugin, { day = "", targetPath = "", manualTrigger = false } = {}) {
-  const app = plugin?.app;
-  if (!app) return { saved: false, dismissed: false };
-  const shared = getSharedJournalPromptState(app);
-  if (shared.modalPromise) return shared.modalPromise;
-  const dayKey = normalizeSpiralPromptDay(day);
-  if (!manualTrigger && dayKey && normalizeSpiralPromptDay(shared.dismissedDay) === dayKey) return { saved: false, dismissed: true };
-  const initialPolicy = plugin.getJournalPolicy?.();
-  shared.modalPromise = new Promise((resolve) => {
-    new SpiralJournalSetupModal(app, plugin, { day: dayKey, targetPath, initialPolicy, onResolve: resolve }).open();
-  }).finally(() => {
-    shared.modalPromise = null;
-  });
-  return shared.modalPromise;
 }
 
+// src/ui/settings/calendars-section.js
+var OB15 = __toESM(require("obsidian"), 1);
+function renderCalendarsSettings(tab, containerEl) {
+  const s = tab.plugin.settings;
+  const host = tab.plugin.host || defaultHost;
+  const macOS = host.isMacDesktop();
+  if (macOS) {
+    containerEl.createEl("h3", { text: t("settings.macos_calendar") });
+    new OB15.Setting(containerEl).setName(t("settings.read_macos_calendar")).setDesc(t("settings.place_events_from_the_calendar")).addToggle((tgl) => tgl.setValue(!!s.calendar).onChange(async (v) => {
+      s.calendar = v;
+      tab.plugin.cal.cache.clear();
+      await tab.plugin.saveData(s);
+      tab.plugin.refresh();
+      tab.display();
+    }));
+    if (s.calendar) {
+      const names = new OB15.Setting(containerEl).setName(t("settings.calendars_on_this_mac")).setDesc(t("settings.click_list_to_see_which"));
+      names.addButton((b) => b.setButtonText(t("settings.list")).onClick(async () => {
+        try {
+          const cals = await tab.plugin.cal.call(["--calendars"]);
+          names.setDesc(
+            cals.map((c) => t("settings.msg_tpl", { v0: c.title, v1: c.source })).join(t("spiral.msg_1")) || t("settings.no_calendars_at_all")
+          );
+        } catch (e) {
+          names.setDesc(String(e.message || e));
+        }
+      }));
+    }
+  }
+  containerEl.createEl("h3", { text: t("settings.google_calendar") });
+  containerEl.createEl("p", { cls: "setting-item-description", text: t("settings.place_events_from_google_calendar") });
+  new OB15.Setting(containerEl).setName(t("settings.read_google_calendar")).setDesc(t("settings.reads_the_calendars_checked_in")).addToggle((tgl) => tgl.setValue(!!s.googleCal).onChange(async (v) => {
+    s.googleCal = v;
+    tab.plugin.cal.cache.clear();
+    await tab.plugin.saveData(s);
+    tab.plugin.refresh();
+    tab.display();
+  }));
+  if (s.googleCal) {
+    const g = tab.plugin.gcal;
+    new OB15.Setting(containerEl).setName(t("settings.client_id")).setDesc(t("settings.looks_like_1234567890_xxxx_apps")).addText((inp) => inp.setValue(s.googleClientId || "").onChange(async (v) => {
+      s.googleClientId = v.trim();
+      await tab.plugin.saveData(s);
+    }));
+    new OB15.Setting(containerEl).setName(t("settings.client_secret")).setDesc(tab.plugin.secret("google-secret") ? t("settings.already_saved_enter_it_again") : t("settings.once_entered_it_is_stored")).addText((inp) => {
+      inp.inputEl.type = "password";
+      inp.setPlaceholder(tab.plugin.secret("google-secret") ? "••••••••" : "GOCSPX-…").onChange((v) => {
+        if (v.trim()) tab.plugin.secret("google-secret", v.trim());
+      });
+    });
+    const conn = new OB15.Setting(containerEl).setName(g.connected() ? t("settings.connected") : t("settings.not_connected")).setDesc(g.connected() ? t("settings.the_authorization_is_kept_in") : t("settings.click_connect_to_open_the"));
+    if (g.connected()) {
+      conn.addButton((b) => b.setButtonText(t("settings.list_calendars")).onClick(async () => {
+        try {
+          conn.setDesc(
+            (await g.calendars()).map((c) => `${c.title}${c.shown ? "" : t("settings.not_checked_in_google_calendar")}`).join(t("spiral.msg_1")) || t("settings.no_calendars_at_all")
+          );
+        } catch (e) {
+          conn.setDesc(String(e.message || e));
+        }
+      }));
+      conn.addButton((b) => b.setButtonText(t("settings.disconnect")).onClick(() => {
+        g.disconnect();
+        tab.plugin.cal.cache.clear();
+        tab.plugin.refresh();
+        tab.display();
+      }));
+    } else {
+      conn.addButton((b) => b.setCta().setButtonText(t("settings.connect")).onClick(async () => {
+        b.setDisabled(true).setButtonText(t("settings.waiting_for_authorization_in_the"));
+        try {
+          await g.connect();
+          new OB15.Notice(t("settings.google_calendar_connected"));
+          tab.plugin.cal.cache.clear();
+          tab.plugin.refresh();
+        } catch (e) {
+          new OB15.Notice(t("settings.not_connected_1") + String(e.message || e), 8e3);
+        }
+        tab.display();
+      }));
+    }
+  }
+  if (macOS && s.calendar || s.googleCal) {
+    containerEl.createEl("h3", { text: t("settings.calendar_filters") });
+    tab.chipListSetting(containerEl, t("settings.skip_these_calendars"), t("settings.calendar_names_comma_separated_e"), "calendarSkip", {
+      placeholder: t("settings.add_item_placeholder")
+    });
+  }
+  containerEl.createEl("h3", { text: t("settings.reminders_notifications") });
+  if (host.capabilities.localAudioFile) {
+    if (macOS) {
+      tab.textSetting(containerEl, t("settings.reminder_sound_on_this_mac"), t("settings.a_system_sound_name_pop"), "notifySound");
+    } else {
+      tab.textSetting(containerEl, t("settings.reminder_sound_windows"), t("settings.reminder_sound_windows_desc"), "notifySound");
+    }
+  }
+  const options = tab.advancedSettings(containerEl, t("settings.advanced_reminder_options"));
+  getHooks().renderLocalReminderOptions?.(options, tab);
+  const hasKeychain = typeof tab.app?.secretStorage?.getSecret === "function";
+  const savedWebhook = hasKeychain ? String(tab.plugin.secret("discord-webhook") || "").trim() : "";
+  const webhookDesc = (saved) => !hasKeychain ? t("settings.requires_obsidian_1_11_4") : saved ? t("settings.saved_in_system_keychain_not") : t("settings.optional_paste_a_discord_channel");
+  let webhookText = null, clearBtn = null;
+  const webhookSetting = new OB15.Setting(options).setName(t("settings.discord_webhook_reminders")).setDesc(webhookDesc(Boolean(savedWebhook)));
+  const syncWebhookUi = (saved) => {
+    webhookSetting.setDesc(webhookDesc(saved));
+    webhookText?.setPlaceholder(saved ? "••••••••" : "https://discord.com/api/webhooks/…");
+    if (clearBtn?.buttonEl) clearBtn.buttonEl.style.display = hasKeychain && saved ? "" : "none";
+  };
+  webhookSetting.addText((inp) => {
+    webhookText = inp;
+    inp.inputEl.type = "password";
+    inp.setPlaceholder(savedWebhook ? "••••••••" : "https://discord.com/api/webhooks/…");
+    inp.setDisabled(!hasKeychain);
+    inp.onChange((v) => {
+      if (!hasKeychain) return;
+      const next = v.trim();
+      if (!next) {
+        inp.inputEl.removeClass("naut-bad-input");
+        tab.plugin.secret("discord-webhook", "");
+        syncWebhookUi(false);
+        return;
+      }
+      const ok = isValidDiscordWebhook(next);
+      inp.inputEl.toggleClass("naut-bad-input", !ok);
+      if (ok) {
+        tab.plugin.secret("discord-webhook", next);
+        syncWebhookUi(true);
+      }
+    });
+  }).addButton((b) => {
+    b.setButtonText(t("settings.test")).setDisabled(!hasKeychain).onClick(async () => {
+      if (!hasKeychain || !isValidDiscordWebhook(tab.plugin.secret("discord-webhook"))) {
+        new OB15.Notice(t("settings.enter_a_valid_discord_webhook"));
+        return;
+      }
+      const ok = await tab.plugin.toDiscord(t("settings.nautilus_spiral_test_reminder_discord"));
+      new OB15.Notice(ok ? t("settings.sent_test_message_to_discord") : t("settings.send_failed_check_your_webhook"));
+    });
+  }).addButton((b) => {
+    clearBtn = b;
+    b.setButtonText(t("settings.clear")).onClick(() => {
+      tab.plugin.secret("discord-webhook", "");
+      if (webhookText) {
+        webhookText.setValue("");
+        webhookText.inputEl.removeClass("naut-bad-input");
+      }
+      syncWebhookUi(false);
+    });
+  });
+  syncWebhookUi(Boolean(savedWebhook));
+  getHooks().renderLocalDiscordOption?.(options, tab);
+}
+
+// src/ui/settings/controls.js
+var OB16 = __toESM(require("obsidian"), 1);
+function renderSettingsToc(containerEl, toc, header, headings, scrollTop) {
+  if (!headings.length) {
+    toc.style.display = "none";
+    containerEl.scrollTop = scrollTop;
+    return null;
+  }
+  toc.style.display = "";
+  let active = -1;
+  let lastJumpTop = null;
+  const setActive = (index) => {
+    if (index === active) return;
+    buttons[active]?.removeAttribute("aria-current");
+    buttons[index]?.setAttribute("aria-current", "location");
+    active = index;
+  };
+  const buttons = headings.map((heading, index) => {
+    const button = toc.createEl("button", { text: heading.textContent, attr: { type: "button" } });
+    button.onclick = () => {
+      const offset = containerEl.getBoundingClientRect().top + containerEl.clientTop + header.offsetHeight + 10;
+      containerEl.scrollTop = index === 0 ? 0 : containerEl.scrollTop + heading.getBoundingClientRect().top - offset;
+      lastJumpTop = containerEl.scrollTop;
+      setActive(index);
+    };
+    return button;
+  });
+  const onScroll = () => {
+    const top = containerEl.scrollTop;
+    if (lastJumpTop !== null && Math.abs(top - lastJumpTop) < 1) return;
+    lastJumpTop = null;
+    if (top > 1 && top + containerEl.clientHeight >= containerEl.scrollHeight - 1) {
+      setActive(headings.length - 1);
+      return;
+    }
+    const threshold = header.getBoundingClientRect().bottom + 16;
+    let index = 0;
+    while (index + 1 < headings.length && headings[index + 1].getBoundingClientRect().top <= threshold) index++;
+    setActive(index);
+  };
+  containerEl.scrollTop = scrollTop;
+  onScroll();
+  containerEl.addEventListener("scroll", onScroll, { passive: true });
+  return () => containerEl.removeEventListener("scroll", onScroll);
+}
+function createAdvancedSection(containerEl, label) {
+  const details = containerEl.createEl("details", { cls: "naut-settings-advanced" });
+  details.createEl("summary", { text: label });
+  return details;
+}
+function addTextSetting(plugin, containerEl, name, desc, key) {
+  const s = plugin.settings;
+  return new OB16.Setting(containerEl).setName(name).setDesc(desc).addText((inp) => inp.setValue(s[key]).onChange(async (v) => {
+    s[key] = v.trim();
+    await plugin.saveData(s);
+    plugin.refresh();
+  }));
+}
+function addValidatedTextSetting(containerEl, { name, desc, placeholder = "", format, parse, onValid }) {
+  return new OB16.Setting(containerEl).setName(name).setDesc(desc).addText((inp) => {
+    if (placeholder) inp.setPlaceholder(placeholder);
+    inp.setValue(format()).onChange(async (v) => {
+      const parsed = parse(v);
+      const ok = parsed != null;
+      inp.inputEl.toggleClass("naut-bad-input", !ok);
+      if (!ok) return;
+      await onValid(parsed);
+    });
+    inp.inputEl.addEventListener("blur", () => {
+      inp.inputEl.removeClass("naut-bad-input");
+      inp.setValue(format());
+    });
+  });
+}
+function addNumberSetting(plugin, containerEl, name, desc, key, min, max, { after = null } = {}) {
+  const s = plugin.settings;
+  return addValidatedTextSetting(containerEl, {
+    name,
+    desc,
+    format: () => String(s[key]),
+    parse: (v) => {
+      const n = Number(v);
+      return Number.isFinite(n) && n >= min && n <= max ? n : null;
+    },
+    onValid: async (n) => {
+      s[key] = n;
+      await plugin.saveData(s);
+      if (after) await after(n);
+      plugin.refresh();
+    }
+  });
+}
+function addToggleSetting(tab, containerEl, name, desc, key, { defaultOn = false, redraw = false, after } = {}) {
+  const s = tab.plugin.settings;
+  return new OB16.Setting(containerEl).setName(name).setDesc(desc).addToggle((tgl) => tgl.setValue(defaultOn ? s[key] !== false : !!s[key]).onChange(async (v) => {
+    s[key] = v;
+    await tab.plugin.saveData(s);
+    if (after) await after(v);
+    tab.plugin.refresh();
+    if (redraw) tab.display();
+  }));
+}
+function addChipListSetting(plugin, containerEl, name, desc, key, {
+  tone = "",
+  placeholder = "",
+  defaultValue,
+  validate = null,
+  normalize: normalize2 = null,
+  after = null
+} = {}) {
+  const s = plugin.settings;
+  const setting = new OB16.Setting(containerEl).setName(name).setDesc(desc);
+  const settingEl = setting.settingEl || setting.el;
+  const controlEl = setting.controlEl || settingEl;
+  settingEl.addClass?.("naut-setting-chips");
+  const box = controlEl.createDiv({ cls: "naut-chips-box" });
+  const listEl = box.createSpan({ cls: "naut-chips-list" });
+  const inputEl = box.createEl("input", {
+    cls: "naut-chips-input",
+    attr: { type: "text", placeholder: placeholder || t("settings.add_item_placeholder") }
+  });
+  const hasDefault = defaultValue !== void 0;
+  const defaultNorm = hasDefault ? formatChipList(splitList(defaultValue)) : "";
+  let resetBtn = null;
+  if (hasDefault) {
+    resetBtn = controlEl.createEl("button", {
+      cls: "naut-chips-reset clickable-icon",
+      attr: { type: "button", "aria-label": t("settings.restore_default"), title: t("settings.restore_default") }
+    });
+    if (typeof OB16.setIcon === "function") OB16.setIcon(resetBtn, "rotate-ccw");
+    else resetBtn.textContent = "↺";
+  }
+  let items = splitList(s[key]);
+  let composing = false;
+  const setBad = (bad) => {
+    if (typeof box.toggleClass === "function") box.toggleClass("naut-bad-input", bad);
+    else box.classList?.toggle?.("naut-bad-input", bad);
+  };
+  const syncResetBtn = () => {
+    if (!resetBtn) return;
+    resetBtn.style.display = formatChipList(items) === defaultNorm ? "none" : "";
+  };
+  const persist = async (nextItems) => {
+    items = nextItems;
+    s[key] = formatChipList(items);
+    renderChips();
+    await plugin.saveData(s);
+    if (after) await after(s[key]);
+    plugin.refresh();
+  };
+  const renderChips = () => {
+    listEl.empty();
+    items.forEach((token, idx) => {
+      const chip = listEl.createSpan({ cls: `naut-chip${tone ? ` is-${tone}` : ""}` });
+      if (tone === "prio") chip.createSpan({ cls: "naut-chip-dot", attr: { "aria-hidden": "true" } });
+      chip.createSpan({ cls: "naut-chip-text", text: token });
+      const rm = chip.createEl("button", {
+        cls: "naut-chip-x",
+        text: "×",
+        attr: { type: "button", "aria-label": t("settings.remove_item_tpl", { v0: token }) }
+      });
+      rm.onclick = (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        persist(items.filter((_, j) => j !== idx));
+      };
+    });
+    syncResetBtn();
+  };
+  const commitTokens = (raw) => {
+    const tokens = parseChipTokens(raw);
+    if (!tokens.length) {
+      setBad(false);
+      return true;
+    }
+    if (validate && tokens.some((tok) => !validate(tok))) {
+      setBad(true);
+      return false;
+    }
+    const normalized = normalize2 ? tokens.map((tok) => normalize2(tok)) : tokens;
+    setBad(false);
+    const merged = mergeChipValues(items, normalized);
+    inputEl.value = "";
+    if (merged.changed) persist(merged.items);
+    return true;
+  };
+  inputEl.addEventListener("compositionstart", () => {
+    composing = true;
+  });
+  inputEl.addEventListener("compositionend", () => {
+    composing = false;
+  });
+  inputEl.addEventListener("keydown", (e) => {
+    if (composing) return;
+    if (e.key === "Enter") {
+      e.preventDefault();
+      commitTokens(inputEl.value);
+    } else if (e.key === "Backspace" && !inputEl.value && items.length) {
+      e.preventDefault();
+      persist(items.slice(0, -1));
+    }
+  });
+  inputEl.addEventListener("input", () => {
+    if (composing) return;
+    const val = inputEl.value;
+    setBad(false);
+    const sepMatch = /^(.*)([,，\r\n])([^,，\r\n]*)$/.exec(val);
+    if (!sepMatch) return;
+    const head = sepMatch[1];
+    const tail = sepMatch[3];
+    const tokens = parseChipTokens(head);
+    if (validate && tokens.some((tok) => !validate(tok))) {
+      setBad(true);
+      return;
+    }
+    const normalized = normalize2 ? tokens.map((tok) => normalize2(tok)) : tokens;
+    const merged = mergeChipValues(items, normalized);
+    inputEl.value = tail;
+    if (merged.changed) persist(merged.items);
+  });
+  inputEl.addEventListener("blur", () => {
+    if (!inputEl.value.trim()) {
+      inputEl.value = "";
+      setBad(false);
+      return;
+    }
+    if (!commitTokens(inputEl.value)) {
+      inputEl.value = "";
+      setBad(false);
+    }
+  });
+  box.addEventListener?.("click", (e) => {
+    if (e.target?.tagName !== "BUTTON") inputEl.focus?.();
+  });
+  if (resetBtn) {
+    resetBtn.onclick = (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      inputEl.value = "";
+      setBad(false);
+      persist(splitList(defaultValue));
+    };
+  }
+  renderChips();
+  return setting;
+}
+
+// src/ui/settings/review-section.js
+var OB17 = __toESM(require("obsidian"), 1);
+function renderReviewSettings(tab, containerEl) {
+  const s = tab.plugin.settings;
+  const refreshReview = () => {
+    tab.plugin._review = null;
+    tab.plugin.refreshReviewViews?.();
+  };
+  containerEl.createEl("h3", { text: t("settings.review_sidebar_timing") });
+  new OB17.Setting(containerEl).setName(t("settings.review_open_full")).setDesc(t("settings.review_open_full_desc")).addButton((b) => b.setButtonText(t("settings.review_open_full_btn")).setCta().onClick(() => {
+    tab.app?.setting?.close?.();
+    tab.plugin.openReviewView?.({ offset: 0 });
+  }));
+  tab.toggleSetting(containerEl, t("settings.estimate_vs_actual"), t("settings.at_the_bottom_of_the"), "showReview", { defaultOn: true });
+  tab.toggleSetting(containerEl, t("settings.day_review"), t("settings.today_s_review_in_the"), "showDayReview", { defaultOn: true });
+  tab.toggleSetting(containerEl, t("settings.write_actual_time_into_the"), t("settings.when_a_task_you_did"), "clockToNote", { defaultOn: true });
+  {
+    const options = tab.advancedSettings(containerEl, t("settings.estimate_calibration_range"));
+    tab.numberSetting(options, t("settings.review_the_last_n_days"), t("settings.the_plugin_keeps_its_own"), "reviewDays", 7, 365, { after: refreshReview });
+  }
+  containerEl.createEl("h3", { text: t("settings.review_full_view") });
+  new OB17.Setting(containerEl).setName(t("settings.review_default_mode")).setDesc(t("settings.review_default_mode_desc")).addDropdown((d) => d.addOption("day", t("settings.review_mode_day")).addOption("week", t("settings.review_mode_week")).addOption("month", t("settings.review_mode_month")).setValue(["day", "week", "month"].includes(s.reviewDefaultMode) ? s.reviewDefaultMode : "week").onChange(async (v) => {
+    s.reviewDefaultMode = v;
+    await tab.plugin.saveData(s);
+    tab.plugin.refresh();
+  }));
+  tab.toggleSetting(containerEl, t("settings.review_show_trend"), t("settings.review_show_trend_desc"), "reviewShowTrend", { defaultOn: true, after: refreshReview });
+  tab.toggleSetting(containerEl, t("settings.review_show_rhythm"), t("settings.review_show_rhythm_desc"), "reviewShowRhythm", { defaultOn: true, after: refreshReview });
+  tab.toggleSetting(containerEl, t("settings.review_show_ai_synergy"), t("settings.review_show_ai_synergy_desc"), "reviewShowAiSynergy", { defaultOn: true, after: refreshReview });
+  containerEl.createEl("h3", { text: t("settings.review_reasons_ai") });
+  const builtInReasons = getReviewReasons().map((r) => r.label).join(t("settings.list_sep"));
+  tab.chipListSetting(
+    containerEl,
+    t("settings.review_custom_reasons"),
+    t("settings.review_custom_reasons_desc_tpl", { v0: builtInReasons }),
+    "reviewCustomReasons",
+    {
+      defaultValue: "",
+      placeholder: t("settings.review_custom_reasons_placeholder"),
+      after: refreshReview
+    }
+  );
+  let promptTa = null;
+  const promptSetting = new OB17.Setting(containerEl).setName(t("settings.review_ai_prompt")).setDesc(t("settings.review_ai_prompt_desc"));
+  promptSetting.addTextArea((ta) => {
+    promptTa = ta;
+    ta.setPlaceholder(defaultReviewAiPrompt());
+    ta.setValue(s.reviewAiPrompt || "");
+    ta.inputEl.rows = 5;
+    ta.inputEl.addClass("naut-jpolicy-ta");
+    ta.onChange(async (v) => {
+      s.reviewAiPrompt = v;
+      await tab.plugin.saveData(s);
+    });
+  });
+  promptSetting.addExtraButton((b) => b.setIcon("rotate-ccw").setTooltip(t("settings.restore_default")).onClick(async () => {
+    s.reviewAiPrompt = "";
+    promptTa?.setValue("");
+    await tab.plugin.saveData(s);
+  }));
+}
+
+// src/ui/settings/schedule-section.js
+var OB19 = __toESM(require("obsidian"), 1);
+
 // src/ui/modals/schedule-preset-modal.js
-var OB14 = __toESM(require("obsidian"), 1);
-var SchedulePresetModal = class extends OB14.Modal {
+var OB18 = __toESM(require("obsidian"), 1);
+var SchedulePresetModal = class extends OB18.Modal {
   constructor(app, plugin, onDone = null) {
     super(app);
     this.plugin = plugin;
@@ -13495,70 +14277,190 @@ var SchedulePresetModal = class extends OB14.Modal {
   }
 };
 
-// src/ui/settings/review-section.js
-var OB15 = __toESM(require("obsidian"), 1);
-function renderReviewSettings(tab, containerEl) {
+// src/ui/settings/schedule-section.js
+function renderScheduleSettings(tab, containerEl) {
   const s = tab.plugin.settings;
-  const refreshReview = () => {
-    tab.plugin._review = null;
-    tab.plugin.refreshReviewViews?.();
+  containerEl.createEl("h3", { text: t("settings.schedule") });
+  let warnEl = null;
+  const updateWarn = () => {
+    if (!warnEl) return;
+    const msg = scheduleConflictHint(s);
+    warnEl.setText(msg);
+    warnEl.style.display = msg ? "" : "none";
   };
-  containerEl.createEl("h3", { text: t("settings.review_sidebar_timing") });
-  new OB15.Setting(containerEl).setName(t("settings.review_open_full")).setDesc(t("settings.review_open_full_desc")).addButton((b) => b.setButtonText(t("settings.review_open_full_btn")).setCta().onClick(() => {
-    tab.app?.setting?.close?.();
-    tab.plugin.openReviewView?.({ offset: 0 });
-  }));
-  tab.toggleSetting(containerEl, t("settings.estimate_vs_actual"), t("settings.at_the_bottom_of_the"), "showReview", { defaultOn: true });
-  tab.toggleSetting(containerEl, t("settings.day_review"), t("settings.today_s_review_in_the"), "showDayReview", { defaultOn: true });
-  tab.toggleSetting(containerEl, t("settings.write_actual_time_into_the"), t("settings.when_a_task_you_did"), "clockToNote", { defaultOn: true });
-  {
-    const options = tab.advancedSettings(containerEl, t("settings.estimate_calibration_range"));
-    tab.numberSetting(options, t("settings.review_the_last_n_days"), t("settings.the_plugin_keeps_its_own"), "reviewDays", 7, 365, { after: refreshReview });
+  const presetRow = new OB19.Setting(containerEl).setName(t("settings.schedule_preset")).setDesc(t("settings.presets_only_set_your_default"));
+  const presetBtns = [];
+  const syncPresetBtns = () => {
+    const cur = matchSchedulePreset(s);
+    for (const { p, btn } of presetBtns) {
+      if (cur?.id === p.id) btn.setCta();
+      else btn.removeCta();
+    }
+  };
+  for (const p of allSchedulePresets(s)) {
+    presetRow.addButton((b) => {
+      b.setButtonText(p.name).setTooltip(p.desc || formatScheduleDesc(p));
+      presetBtns.push({ p, btn: b });
+      b.onClick(async () => {
+        await tab.plugin.applySchedule(p);
+        tab.display();
+      });
+    });
   }
-  containerEl.createEl("h3", { text: t("settings.review_full_view") });
-  new OB15.Setting(containerEl).setName(t("settings.review_default_mode")).setDesc(t("settings.review_default_mode_desc")).addDropdown((d) => d.addOption("day", t("settings.review_mode_day")).addOption("week", t("settings.review_mode_week")).addOption("month", t("settings.review_mode_month")).setValue(["day", "week", "month"].includes(s.reviewDefaultMode) ? s.reviewDefaultMode : "week").onChange(async (v) => {
-    s.reviewDefaultMode = v;
+  presetRow.addButton((b) => {
+    b.setButtonText(t("settings.custom")).setTooltip(t("settings.custom_schedule_manage_presets")).onClick(() => new SchedulePresetModal(tab.app, tab.plugin, () => tab.display()).open());
+  });
+  syncPresetBtns();
+  const fmtBoundHour = (h) => Math.abs(h - Math.round(h)) < 1e-6 ? String(Math.round(h)) : fmtScheduleHour(h);
+  const schedHour = (name, desc, key, min, max, check) => addValidatedTextSetting(containerEl, {
+    name,
+    desc,
+    format: () => fmtBoundHour(s[key]),
+    parse: (v) => {
+      const n = parseScheduleHour(v, { min, max });
+      return n != null && (!check || check(n)) ? n : null;
+    },
+    onValid: async (n) => {
+      s[key] = n;
+      tab.plugin.pastDayCache?.clear();
+      await tab.plugin.saveData(s);
+      syncPresetBtns();
+      updateWarn();
+      tab.plugin.refresh();
+    }
+  });
+  schedHour(t("settings.day_starts_at"), t("settings.default_spiral_start_0_23"), "dayStart", 0, 23.99, (n) => n < (Number(s.dayEnd) || 24));
+  schedHour(t("settings.day_ends_at"), t("settings.default_spiral_end_supports_24"), "dayEnd", 1, 36, (n) => n > (Number(s.dayStart) || 0));
+  addValidatedTextSetting(containerEl, {
+    name: t("settings.daily_note_cutoff"),
+    desc: t("settings.before_this_time_it_still"),
+    placeholder: "00:00",
+    format: () => fmtHourClock(s.dayCutoff ?? 0),
+    parse: (v) => parseHourClock(v),
+    onValid: async (h) => {
+      if (s.dayCutoff === h) return;
+      s.dayCutoff = h;
+      tab.plugin.pastDayCache?.clear();
+      await tab.plugin.saveData(s);
+      syncPresetBtns();
+      updateWarn();
+      tab.plugin.app.workspace.trigger("nautilus-spiral:day-cutoff-changed");
+      tab.plugin.refresh();
+    }
+  });
+  warnEl = containerEl.createDiv({ cls: "naut-proj-note naut-setting-warn" });
+  updateWarn();
+  containerEl.createEl("h3", { text: t("settings.daily_notes") });
+  const det = tab.plugin.journalDetect();
+  const auto = s.journalAuto !== false;
+  new OB19.Setting(containerEl).setName(t("settings.find_today_s_daily_note")).setDesc(t("settings.follows_obsidian_s_daily_notes_tpl", {
+    v0: det.folder ? det.folder + "/" : t("settings.vault_root"),
+    v1: det.format,
+    v2: det.from
+  })).addToggle((tgl) => tgl.setValue(auto).onChange(async (v) => {
+    s.journalAuto = v;
+    if (v) {
+      const d2 = tab.plugin.journalDetect();
+      s.folder = d2.folder;
+      s.format = d2.format;
+    }
     await tab.plugin.saveData(s);
     tab.plugin.refresh();
+    tab.display();
   }));
-  tab.toggleSetting(containerEl, t("settings.review_show_trend"), t("settings.review_show_trend_desc"), "reviewShowTrend", { defaultOn: true, after: refreshReview });
-  tab.toggleSetting(containerEl, t("settings.review_show_rhythm"), t("settings.review_show_rhythm_desc"), "reviewShowRhythm", { defaultOn: true, after: refreshReview });
-  tab.toggleSetting(containerEl, t("settings.review_show_ai_synergy"), t("settings.review_show_ai_synergy_desc"), "reviewShowAiSynergy", { defaultOn: true, after: refreshReview });
-  containerEl.createEl("h3", { text: t("settings.review_reasons_ai") });
-  const builtInReasons = getReviewReasons().map((r) => r.label).join(t("settings.list_sep"));
-  tab.chipListSetting(
-    containerEl,
-    t("settings.review_custom_reasons"),
-    t("settings.review_custom_reasons_desc_tpl", { v0: builtInReasons }),
-    "reviewCustomReasons",
-    {
-      defaultValue: "",
-      placeholder: t("settings.review_custom_reasons_placeholder"),
-      after: refreshReview
-    }
-  );
-  let promptTa = null;
-  const promptSetting = new OB15.Setting(containerEl).setName(t("settings.review_ai_prompt")).setDesc(t("settings.review_ai_prompt_desc"));
-  promptSetting.addTextArea((ta) => {
-    promptTa = ta;
-    ta.setPlaceholder(defaultReviewAiPrompt());
-    ta.setValue(s.reviewAiPrompt || "");
-    ta.inputEl.rows = 5;
-    ta.inputEl.addClass("naut-jpolicy-ta");
-    ta.onChange(async (v) => {
-      s.reviewAiPrompt = v;
-      await tab.plugin.saveData(s);
-    });
-  });
-  promptSetting.addExtraButton((b) => b.setIcon("rotate-ccw").setTooltip(t("settings.restore_default")).onClick(async () => {
-    s.reviewAiPrompt = "";
-    promptTa?.setValue("");
+  const jt = (name, desc, key) => new OB19.Setting(containerEl).setName(name).setDesc(desc).addText((inp) => inp.setValue(s[key]).onChange(async (v) => {
+    s[key] = v.trim();
+    s.journalAuto = false;
     await tab.plugin.saveData(s);
+    tab.plugin.refresh();
+    tab.display();
   }));
+  jt(t("settings.daily_note_folder"), t("settings.filled_in_stop_auto_detecting"), "folder");
+  jt(t("settings.daily_note_file_name_format"), t("settings.moment_js_format_e_g"), "format");
+  const jp = tab.plugin.getJournalPolicy();
+  const hasDeck = !!tab.plugin.agentDeck?.();
+  const obsTpl = detectObsidianDailyTemplatePath(tab.app);
+  new OB19.Setting(containerEl).setName(t("settings.daily_note_creation")).setDesc(hasDeck ? t("settings.shared_with_agent_deck_manual") : t("settings.what_to_do_when_today")).addDropdown((d) => d.addOption("auto", t("settings.auto_create")).addOption("manual", t("settings.create_manually")).setValue(jp.mode === "manual" ? "manual" : "auto").onChange(async (v) => {
+    await tab.plugin.updateJournalPolicy({ mode: v, configured: true });
+    tab.display();
+  })).addButton((b) => b.setButtonText(t("settings.open_setup_wizard")).onClick(async () => {
+    const res = await tab.plugin.promptJournalPolicyIfNeeded({ manualTrigger: true });
+    if (res?.saved && res?.policy?.mode === "auto") {
+      const d = tab.plugin.today();
+      const path = tab.plugin.journalPath(d);
+      if (!tab.app.vault.getAbstractFileByPath(path)) {
+        await tab.plugin.openToday(true);
+      }
+    }
+    tab.display();
+  }));
+  if (jp.mode !== "manual") {
+    new OB19.Setting(containerEl).setName(t("settings.daily_note_template")).setDesc(t("settings.template_used_when_auto_creating")).addDropdown((d) => d.addOption("obsidian", obsTpl ? t("settings.follow_obsidian_template_tpl", { v0: obsTpl }) : t("settings.follow_obsidian_template_none")).addOption("file", t("settings.vault_template_file")).addOption("custom", t("settings.custom_template_text")).addOption("none", t("settings.blank_default_frontmatter")).setValue(jp.templateSource || "obsidian").onChange(async (v) => {
+      await tab.plugin.updateJournalPolicy({ templateSource: v, configured: true });
+      tab.display();
+    }));
+    if (jp.templateSource === "file") {
+      new OB19.Setting(containerEl).setName(t("settings.template_file_path")).setDesc(t("settings.choose_a_markdown_file_in")).addText((inp) => inp.setPlaceholder("Templates/Daily.md").setValue(jp.templatePath || "").onChange(async (v) => {
+        await tab.plugin.updateJournalPolicy({ templatePath: v.trim(), configured: true });
+      })).addButton((b) => b.setButtonText(t("modals.choose_file")).onClick(() => new VaultTemplatePickerModal(tab.app, async (f) => {
+        await tab.plugin.updateJournalPolicy({ templatePath: f.path, configured: true });
+        tab.display();
+      }).open()));
+    } else if (jp.templateSource === "custom") {
+      const taSetting = new OB19.Setting(containerEl).setName(t("settings.template_content")).setDesc(t("settings.enter_template_body_supports_title"));
+      taSetting.addTextArea((ta) => {
+        ta.setPlaceholder(t("settings.date_date_yyyy_mm_dd"));
+        ta.setValue(jp.templateText || "");
+        ta.inputEl.rows = 4;
+        ta.inputEl.addClass("naut-jpolicy-ta");
+        ta.onChange(async (v) => {
+          await tab.plugin.updateJournalPolicy({ templateText: v, configured: true });
+        });
+      });
+    }
+  }
+  if (hasDeck) {
+    new OB19.Setting(containerEl).setName(t("settings.ai_auto_log_placement")).setDesc(t("settings.where_agent_deck_inserts_its")).addDropdown((d) => d.addOption("bottom", t("settings.bottom_of_note_default")).addOption("top", t("settings.top_of_note_below_frontmatter")).addOption("after-heading", t("settings.under_a_heading")).addOption("placeholder", t("settings.at_template_ai_placeholder")).setValue(jp.aiPlacement || "bottom").onChange(async (v) => {
+      await tab.plugin.updateJournalPolicy({ aiPlacement: v, configured: true });
+      tab.display();
+    }));
+    if (jp.aiPlacement === "after-heading") {
+      new OB19.Setting(containerEl).setName(t("settings.target_heading")).setDesc(t("settings.heading_from_your_template_e")).addText((inp) => inp.setPlaceholder(t("settings.ai_log")).setValue(jp.aiAnchorHeading || "").onChange(async (v) => {
+        await tab.plugin.updateJournalPolicy({ aiAnchorHeading: v.trim(), configured: true });
+      }));
+    }
+  }
+  containerEl.createEl("h3", { text: t("settings.task_scheduling") });
+  tab.numberSetting(containerEl, t("settings.default_task_length_minutes"), t("settings.used_for_tasks_without_a"), "defaultDur", 1, 240);
+  tab.toggleSetting(containerEl, t("settings.run_doing_tasks_in_parallel"), t("settings.several_doing_tasks_all_start"), "parallelDoing", { defaultOn: true });
+  tab.toggleSetting(containerEl, t("settings.split_tasks_across_events"), t("settings.split_tasks_across_events_desc"), "splitTasks", {
+    defaultOn: true,
+    redraw: true,
+    after: () => {
+      tab.plugin.pastDayCache?.clear();
+      tab.plugin.refreshCapacity();
+    }
+  });
+  if (s.splitTasks !== false) {
+    tab.numberSetting(containerEl, t("settings.shortest_chunk_minutes"), t("settings.when_events_split_a_task"), "minChunk", 0, 240);
+  }
+  tab.toggleSetting(containerEl, t("settings.top_level_budget_only"), t("settings.top_level_budget_only_desc"), "topLevelBudgetOnly", {
+    after: () => {
+      tab.plugin.pastDayCache?.clear();
+      tab.plugin.spiralJournalCache?.clear?.();
+      tab.plugin.refreshCapacity();
+    }
+  });
+  tab.toggleSetting(containerEl, t("settings.respect_journal_event_order"), t("settings.when_on_open_to_dos"), "respectEventOrder", {
+    after: () => tab.plugin.pastDayCache?.clear()
+  });
+  containerEl.createEl("h3", { text: t("settings.hard_rules_today_s_note") });
+  tab.numberSetting(containerEl, t("settings.max_doing_at_once"), t("settings.when_one_more_starts_the"), "doingLimit", 0, 20);
+  tab.numberSetting(containerEl, t("settings.pause_doing_after_idle_hours"), t("settings.if_neither_the_line_nor"), "staleHours", 0, 48);
 }
 
 // src/ui/settings/settings-tab.js
-var SpiralSettings = class extends OB16.PluginSettingTab {
+var SpiralSettings = class extends OB20.PluginSettingTab {
   constructor(app, plugin) {
     super(app, plugin);
     this.plugin = plugin;
@@ -13612,567 +14514,34 @@ var SpiralSettings = class extends OB16.PluginSettingTab {
     this.renderToc(toc, header, [...body.querySelectorAll(":scope > h3")], scrollTop);
   }
   renderToc(toc, header, headings, scrollTop) {
-    const { containerEl } = this;
-    if (!headings.length) {
-      toc.style.display = "none";
-      containerEl.scrollTop = scrollTop;
-      this.removeTocScroll = null;
-      return;
-    }
-    toc.style.display = "";
-    let active = -1;
-    let lastJumpTop = null;
-    const setActive = (index) => {
-      if (index === active) return;
-      buttons[active]?.removeAttribute("aria-current");
-      buttons[index]?.setAttribute("aria-current", "location");
-      active = index;
-    };
-    const buttons = headings.map((heading, index) => {
-      const button = toc.createEl("button", { text: heading.textContent, attr: { type: "button" } });
-      button.onclick = () => {
-        const offset = containerEl.getBoundingClientRect().top + containerEl.clientTop + header.offsetHeight + 10;
-        containerEl.scrollTop = index === 0 ? 0 : containerEl.scrollTop + heading.getBoundingClientRect().top - offset;
-        lastJumpTop = containerEl.scrollTop;
-        setActive(index);
-      };
-      return button;
-    });
-    const onScroll = () => {
-      const top = containerEl.scrollTop;
-      if (lastJumpTop !== null && Math.abs(top - lastJumpTop) < 1) return;
-      lastJumpTop = null;
-      if (top > 1 && top + containerEl.clientHeight >= containerEl.scrollHeight - 1) {
-        setActive(headings.length - 1);
-        return;
-      }
-      const threshold = header.getBoundingClientRect().bottom + 16;
-      let index = 0;
-      while (index + 1 < headings.length && headings[index + 1].getBoundingClientRect().top <= threshold) index++;
-      setActive(index);
-    };
-    containerEl.scrollTop = scrollTop;
-    onScroll();
-    containerEl.addEventListener("scroll", onScroll, { passive: true });
-    this.removeTocScroll = () => containerEl.removeEventListener("scroll", onScroll);
+    this.removeTocScroll = renderSettingsToc(this.containerEl, toc, header, headings, scrollTop);
   }
   advancedSettings(containerEl, label) {
-    const details = containerEl.createEl("details", { cls: "naut-settings-advanced" });
-    details.createEl("summary", { text: label });
-    return details;
+    return createAdvancedSection(containerEl, label);
   }
   textSetting(containerEl, name, desc, key) {
-    const s = this.plugin.settings;
-    return new OB16.Setting(containerEl).setName(name).setDesc(desc).addText((inp) => inp.setValue(s[key]).onChange(async (v) => {
-      s[key] = v.trim();
-      await this.plugin.saveData(s);
-      this.plugin.refresh();
-    }));
+    return addTextSetting(this.plugin, containerEl, name, desc, key);
   }
-  chipListSetting(containerEl, name, desc, key, {
-    tone = "",
-    placeholder = "",
-    defaultValue,
-    validate = null,
-    normalize: normalize2 = null,
-    after = null
-  } = {}) {
-    const s = this.plugin.settings;
-    const setting = new OB16.Setting(containerEl).setName(name).setDesc(desc);
-    const settingEl = setting.settingEl || setting.el;
-    const controlEl = setting.controlEl || settingEl;
-    settingEl.addClass?.("naut-setting-chips");
-    const box = controlEl.createDiv({ cls: "naut-chips-box" });
-    const listEl = box.createSpan({ cls: "naut-chips-list" });
-    const inputEl = box.createEl("input", {
-      cls: "naut-chips-input",
-      attr: { type: "text", placeholder: placeholder || t("settings.add_item_placeholder") }
-    });
-    const hasDefault = defaultValue !== void 0;
-    const defaultNorm = hasDefault ? formatChipList(splitList(defaultValue)) : "";
-    let resetBtn = null;
-    if (hasDefault) {
-      resetBtn = controlEl.createEl("button", {
-        cls: "naut-chips-reset clickable-icon",
-        attr: { type: "button", "aria-label": t("settings.restore_default"), title: t("settings.restore_default") }
-      });
-      if (typeof OB16.setIcon === "function") OB16.setIcon(resetBtn, "rotate-ccw");
-      else resetBtn.textContent = "↺";
-    }
-    let items = splitList(s[key]);
-    let composing = false;
-    const setBad = (bad) => {
-      if (typeof box.toggleClass === "function") box.toggleClass("naut-bad-input", bad);
-      else box.classList?.toggle?.("naut-bad-input", bad);
-    };
-    const syncResetBtn = () => {
-      if (!resetBtn) return;
-      resetBtn.style.display = formatChipList(items) === defaultNorm ? "none" : "";
-    };
-    const persist = async (nextItems) => {
-      items = nextItems;
-      s[key] = formatChipList(items);
-      renderChips();
-      await this.plugin.saveData(s);
-      if (after) await after(s[key]);
-      this.plugin.refresh();
-    };
-    const renderChips = () => {
-      listEl.empty();
-      items.forEach((token, idx) => {
-        const chip = listEl.createSpan({ cls: `naut-chip${tone ? ` is-${tone}` : ""}` });
-        if (tone === "prio") chip.createSpan({ cls: "naut-chip-dot", attr: { "aria-hidden": "true" } });
-        chip.createSpan({ cls: "naut-chip-text", text: token });
-        const rm = chip.createEl("button", {
-          cls: "naut-chip-x",
-          text: "×",
-          attr: { type: "button", "aria-label": t("settings.remove_item_tpl", { v0: token }) }
-        });
-        rm.onclick = (e) => {
-          e.preventDefault();
-          e.stopPropagation();
-          persist(items.filter((_, j) => j !== idx));
-        };
-      });
-      syncResetBtn();
-    };
-    const commitTokens = (raw) => {
-      const tokens = parseChipTokens(raw);
-      if (!tokens.length) {
-        setBad(false);
-        return true;
-      }
-      if (validate && tokens.some((tok) => !validate(tok))) {
-        setBad(true);
-        return false;
-      }
-      const normalized = normalize2 ? tokens.map((tok) => normalize2(tok)) : tokens;
-      setBad(false);
-      const merged = mergeChipValues(items, normalized);
-      inputEl.value = "";
-      if (merged.changed) persist(merged.items);
-      return true;
-    };
-    inputEl.addEventListener("compositionstart", () => {
-      composing = true;
-    });
-    inputEl.addEventListener("compositionend", () => {
-      composing = false;
-    });
-    inputEl.addEventListener("keydown", (e) => {
-      if (composing) return;
-      if (e.key === "Enter") {
-        e.preventDefault();
-        commitTokens(inputEl.value);
-      } else if (e.key === "Backspace" && !inputEl.value && items.length) {
-        e.preventDefault();
-        persist(items.slice(0, -1));
-      }
-    });
-    inputEl.addEventListener("input", () => {
-      if (composing) return;
-      const val = inputEl.value;
-      setBad(false);
-      const sepMatch = /^(.*)([,，\r\n])([^,，\r\n]*)$/.exec(val);
-      if (!sepMatch) return;
-      const head = sepMatch[1];
-      const tail = sepMatch[3];
-      const tokens = parseChipTokens(head);
-      if (validate && tokens.some((tok) => !validate(tok))) {
-        setBad(true);
-        return;
-      }
-      const normalized = normalize2 ? tokens.map((tok) => normalize2(tok)) : tokens;
-      const merged = mergeChipValues(items, normalized);
-      inputEl.value = tail;
-      if (merged.changed) persist(merged.items);
-    });
-    inputEl.addEventListener("blur", () => {
-      if (!inputEl.value.trim()) {
-        inputEl.value = "";
-        setBad(false);
-        return;
-      }
-      if (!commitTokens(inputEl.value)) {
-        inputEl.value = "";
-        setBad(false);
-      }
-    });
-    box.addEventListener?.("click", (e) => {
-      if (e.target?.tagName !== "BUTTON") inputEl.focus?.();
-    });
-    if (resetBtn) {
-      resetBtn.onclick = (e) => {
-        e.preventDefault();
-        e.stopPropagation();
-        inputEl.value = "";
-        setBad(false);
-        persist(splitList(defaultValue));
-      };
-    }
-    renderChips();
-    return setting;
+  chipListSetting(containerEl, name, desc, key, opts = {}) {
+    return addChipListSetting(this.plugin, containerEl, name, desc, key, opts);
   }
-  numberSetting(containerEl, name, desc, key, min, max, { after = null } = {}) {
-    const s = this.plugin.settings;
-    return new OB16.Setting(containerEl).setName(name).setDesc(desc).addText((inp) => {
-      inp.setValue(String(s[key])).onChange(async (v) => {
-        const n = Number(v);
-        const ok = Number.isFinite(n) && n >= min && n <= max;
-        inp.inputEl.toggleClass("naut-bad-input", !ok);
-        if (!ok) return;
-        s[key] = n;
-        await this.plugin.saveData(s);
-        if (after) await after(n);
-        this.plugin.refresh();
-      });
-      inp.inputEl.addEventListener("blur", () => {
-        inp.inputEl.removeClass("naut-bad-input");
-        inp.setValue(String(s[key]));
-      });
-    });
+  numberSetting(containerEl, name, desc, key, min, max, opts = {}) {
+    return addNumberSetting(this.plugin, containerEl, name, desc, key, min, max, opts);
   }
-  toggleSetting(containerEl, name, desc, key, { defaultOn = false, redraw = false, after } = {}) {
-    const s = this.plugin.settings;
-    return new OB16.Setting(containerEl).setName(name).setDesc(desc).addToggle((tgl) => tgl.setValue(defaultOn ? s[key] !== false : !!s[key]).onChange(async (v) => {
-      s[key] = v;
-      await this.plugin.saveData(s);
-      if (after) await after(v);
-      this.plugin.refresh();
-      if (redraw) this.display();
-    }));
+  toggleSetting(containerEl, name, desc, key, opts = {}) {
+    return addToggleSetting(this, containerEl, name, desc, key, opts);
   }
   renderSchedule(containerEl) {
-    const s = this.plugin.settings;
-    containerEl.createEl("h3", { text: t("settings.schedule") });
-    let warnEl = null;
-    const updateWarn = () => {
-      if (!warnEl) return;
-      const msg = scheduleConflictHint(s);
-      warnEl.setText(msg);
-      warnEl.style.display = msg ? "" : "none";
-    };
-    const presetRow = new OB16.Setting(containerEl).setName(t("settings.schedule_preset")).setDesc(t("settings.presets_only_set_your_default"));
-    const presetBtns = [];
-    const syncPresetBtns = () => {
-      const cur = matchSchedulePreset(s);
-      for (const { p, btn } of presetBtns) {
-        if (cur?.id === p.id) btn.setCta();
-        else btn.removeCta();
-      }
-    };
-    for (const p of allSchedulePresets(s)) {
-      presetRow.addButton((b) => {
-        b.setButtonText(p.name).setTooltip(p.desc || formatScheduleDesc(p));
-        presetBtns.push({ p, btn: b });
-        b.onClick(async () => {
-          await this.plugin.applySchedule(p);
-          this.display();
-        });
-      });
-    }
-    presetRow.addButton((b) => {
-      b.setButtonText(t("settings.custom")).setTooltip(t("settings.custom_schedule_manage_presets")).onClick(() => new SchedulePresetModal(this.app, this.plugin, () => this.display()).open());
-    });
-    syncPresetBtns();
-    const fmtBoundHour = (h) => Math.abs(h - Math.round(h)) < 1e-6 ? String(Math.round(h)) : fmtScheduleHour(h);
-    const schedHour = (name, desc, key, min, max, check) => new OB16.Setting(containerEl).setName(name).setDesc(desc).addText((inp) => {
-      inp.setValue(fmtBoundHour(s[key])).onChange(async (v) => {
-        const n = parseScheduleHour(v, { min, max });
-        const ok = n != null && (!check || check(n));
-        inp.inputEl.toggleClass("naut-bad-input", !ok);
-        if (!ok) return;
-        s[key] = n;
-        this.plugin.pastDayCache?.clear();
-        await this.plugin.saveData(s);
-        syncPresetBtns();
-        updateWarn();
-        this.plugin.refresh();
-      });
-      inp.inputEl.addEventListener("blur", () => {
-        inp.inputEl.removeClass("naut-bad-input");
-        inp.setValue(fmtBoundHour(s[key]));
-      });
-    });
-    schedHour(t("settings.day_starts_at"), t("settings.default_spiral_start_0_23"), "dayStart", 0, 23.99, (n) => n < (Number(s.dayEnd) || 24));
-    schedHour(t("settings.day_ends_at"), t("settings.default_spiral_end_supports_24"), "dayEnd", 1, 36, (n) => n > (Number(s.dayStart) || 0));
-    new OB16.Setting(containerEl).setName(t("settings.daily_note_cutoff")).setDesc(t("settings.before_this_time_it_still")).addText((inp) => {
-      inp.setPlaceholder("00:00").setValue(fmtHourClock(s.dayCutoff ?? 0)).onChange(async (v) => {
-        const h = parseHourClock(v);
-        inp.inputEl.toggleClass("naut-bad-input", h == null);
-        if (h == null || s.dayCutoff === h) return;
-        s.dayCutoff = h;
-        this.plugin.pastDayCache?.clear();
-        await this.plugin.saveData(s);
-        syncPresetBtns();
-        updateWarn();
-        this.plugin.app.workspace.trigger("nautilus-spiral:day-cutoff-changed");
-        this.plugin.refresh();
-      });
-      inp.inputEl.addEventListener("blur", () => {
-        inp.inputEl.removeClass("naut-bad-input");
-        inp.setValue(fmtHourClock(s.dayCutoff ?? 0));
-      });
-    });
-    warnEl = containerEl.createDiv({ cls: "naut-proj-note naut-setting-warn" });
-    updateWarn();
-    containerEl.createEl("h3", { text: t("settings.daily_notes") });
-    const det = this.plugin.journalDetect();
-    const auto = s.journalAuto !== false;
-    new OB16.Setting(containerEl).setName(t("settings.find_today_s_daily_note")).setDesc(t("settings.follows_obsidian_s_daily_notes_tpl", {
-      v0: det.folder ? det.folder + "/" : t("settings.vault_root"),
-      v1: det.format,
-      v2: det.from
-    })).addToggle((tgl) => tgl.setValue(auto).onChange(async (v) => {
-      s.journalAuto = v;
-      if (v) {
-        const d2 = this.plugin.journalDetect();
-        s.folder = d2.folder;
-        s.format = d2.format;
-      }
-      await this.plugin.saveData(s);
-      this.plugin.refresh();
-      this.display();
-    }));
-    const jt = (name, desc, key) => new OB16.Setting(containerEl).setName(name).setDesc(desc).addText((inp) => inp.setValue(s[key]).onChange(async (v) => {
-      s[key] = v.trim();
-      s.journalAuto = false;
-      await this.plugin.saveData(s);
-      this.plugin.refresh();
-      this.display();
-    }));
-    jt(t("settings.daily_note_folder"), t("settings.filled_in_stop_auto_detecting"), "folder");
-    jt(t("settings.daily_note_file_name_format"), t("settings.moment_js_format_e_g"), "format");
-    const jp = this.plugin.getJournalPolicy();
-    const hasDeck = !!this.plugin.agentDeck?.();
-    const obsTpl = detectObsidianDailyTemplatePath(this.app);
-    new OB16.Setting(containerEl).setName(t("settings.daily_note_creation")).setDesc(hasDeck ? t("settings.shared_with_agent_deck_manual") : t("settings.what_to_do_when_today")).addDropdown((d) => d.addOption("auto", t("settings.auto_create")).addOption("manual", t("settings.create_manually")).setValue(jp.mode === "manual" ? "manual" : "auto").onChange(async (v) => {
-      await this.plugin.updateJournalPolicy({ mode: v, configured: true });
-      this.display();
-    })).addButton((b) => b.setButtonText(t("settings.open_setup_wizard")).onClick(async () => {
-      const res = await this.plugin.promptJournalPolicyIfNeeded({ manualTrigger: true });
-      if (res?.saved && res?.policy?.mode === "auto") {
-        const d = this.plugin.today();
-        const path = this.plugin.journalPath(d);
-        if (!this.app.vault.getAbstractFileByPath(path)) {
-          await this.plugin.openToday(true);
-        }
-      }
-      this.display();
-    }));
-    if (jp.mode !== "manual") {
-      new OB16.Setting(containerEl).setName(t("settings.daily_note_template")).setDesc(t("settings.template_used_when_auto_creating")).addDropdown((d) => d.addOption("obsidian", obsTpl ? t("settings.follow_obsidian_template_tpl", { v0: obsTpl }) : t("settings.follow_obsidian_template_none")).addOption("file", t("settings.vault_template_file")).addOption("custom", t("settings.custom_template_text")).addOption("none", t("settings.blank_default_frontmatter")).setValue(jp.templateSource || "obsidian").onChange(async (v) => {
-        await this.plugin.updateJournalPolicy({ templateSource: v, configured: true });
-        this.display();
-      }));
-      if (jp.templateSource === "file") {
-        new OB16.Setting(containerEl).setName(t("settings.template_file_path")).setDesc(t("settings.choose_a_markdown_file_in")).addText((inp) => inp.setPlaceholder("Templates/Daily.md").setValue(jp.templatePath || "").onChange(async (v) => {
-          await this.plugin.updateJournalPolicy({ templatePath: v.trim(), configured: true });
-        })).addButton((b) => b.setButtonText(t("modals.choose_file")).onClick(() => new VaultTemplatePickerModal(this.app, async (f) => {
-          await this.plugin.updateJournalPolicy({ templatePath: f.path, configured: true });
-          this.display();
-        }).open()));
-      } else if (jp.templateSource === "custom") {
-        const taSetting = new OB16.Setting(containerEl).setName(t("settings.template_content")).setDesc(t("settings.enter_template_body_supports_title"));
-        taSetting.addTextArea((ta) => {
-          ta.setPlaceholder(t("settings.date_date_yyyy_mm_dd"));
-          ta.setValue(jp.templateText || "");
-          ta.inputEl.rows = 4;
-          ta.inputEl.addClass("naut-jpolicy-ta");
-          ta.onChange(async (v) => {
-            await this.plugin.updateJournalPolicy({ templateText: v, configured: true });
-          });
-        });
-      }
-    }
-    if (hasDeck) {
-      new OB16.Setting(containerEl).setName(t("settings.ai_auto_log_placement")).setDesc(t("settings.where_agent_deck_inserts_its")).addDropdown((d) => d.addOption("bottom", t("settings.bottom_of_note_default")).addOption("top", t("settings.top_of_note_below_frontmatter")).addOption("after-heading", t("settings.under_a_heading")).addOption("placeholder", t("settings.at_template_ai_placeholder")).setValue(jp.aiPlacement || "bottom").onChange(async (v) => {
-        await this.plugin.updateJournalPolicy({ aiPlacement: v, configured: true });
-        this.display();
-      }));
-      if (jp.aiPlacement === "after-heading") {
-        new OB16.Setting(containerEl).setName(t("settings.target_heading")).setDesc(t("settings.heading_from_your_template_e")).addText((inp) => inp.setPlaceholder(t("settings.ai_log")).setValue(jp.aiAnchorHeading || "").onChange(async (v) => {
-          await this.plugin.updateJournalPolicy({ aiAnchorHeading: v.trim(), configured: true });
-        }));
-      }
-    }
-    containerEl.createEl("h3", { text: t("settings.task_scheduling") });
-    this.numberSetting(containerEl, t("settings.default_task_length_minutes"), t("settings.used_for_tasks_without_a"), "defaultDur", 1, 240);
-    this.toggleSetting(containerEl, t("settings.run_doing_tasks_in_parallel"), t("settings.several_doing_tasks_all_start"), "parallelDoing", { defaultOn: true });
-    this.toggleSetting(containerEl, t("settings.split_tasks_across_events"), t("settings.split_tasks_across_events_desc"), "splitTasks", {
-      defaultOn: true,
-      redraw: true,
-      after: () => {
-        this.plugin.pastDayCache?.clear();
-        this.plugin.refreshCapacity();
-      }
-    });
-    if (s.splitTasks !== false) {
-      this.numberSetting(containerEl, t("settings.shortest_chunk_minutes"), t("settings.when_events_split_a_task"), "minChunk", 0, 240);
-    }
-    this.toggleSetting(containerEl, t("settings.top_level_budget_only"), t("settings.top_level_budget_only_desc"), "topLevelBudgetOnly", {
-      after: () => {
-        this.plugin.pastDayCache?.clear();
-        this.plugin.spiralJournalCache?.clear?.();
-        this.plugin.refreshCapacity();
-      }
-    });
-    this.toggleSetting(containerEl, t("settings.respect_journal_event_order"), t("settings.when_on_open_to_dos"), "respectEventOrder", {
-      after: () => this.plugin.pastDayCache?.clear()
-    });
-    containerEl.createEl("h3", { text: t("settings.hard_rules_today_s_note") });
-    this.numberSetting(containerEl, t("settings.max_doing_at_once"), t("settings.when_one_more_starts_the"), "doingLimit", 0, 20);
-    this.numberSetting(containerEl, t("settings.pause_doing_after_idle_hours"), t("settings.if_neither_the_line_nor"), "staleHours", 0, 48);
+    renderScheduleSettings(this, containerEl);
   }
   renderCalendars(containerEl) {
-    const s = this.plugin.settings;
-    const host = this.plugin.host || defaultHost;
-    const macOS = host.isMacDesktop();
-    if (macOS) {
-      containerEl.createEl("h3", { text: t("settings.macos_calendar") });
-      new OB16.Setting(containerEl).setName(t("settings.read_macos_calendar")).setDesc(t("settings.place_events_from_the_calendar")).addToggle((tgl) => tgl.setValue(!!s.calendar).onChange(async (v) => {
-        s.calendar = v;
-        this.plugin.cal.cache.clear();
-        await this.plugin.saveData(s);
-        this.plugin.refresh();
-        this.display();
-      }));
-      if (s.calendar) {
-        const names = new OB16.Setting(containerEl).setName(t("settings.calendars_on_this_mac")).setDesc(t("settings.click_list_to_see_which"));
-        names.addButton((b) => b.setButtonText(t("settings.list")).onClick(async () => {
-          try {
-            const cals = await this.plugin.cal.call(["--calendars"]);
-            names.setDesc(
-              cals.map((c) => t("settings.msg_tpl", { v0: c.title, v1: c.source })).join(t("spiral.msg_1")) || t("settings.no_calendars_at_all")
-            );
-          } catch (e) {
-            names.setDesc(String(e.message || e));
-          }
-        }));
-      }
-    }
-    containerEl.createEl("h3", { text: t("settings.google_calendar") });
-    containerEl.createEl("p", { cls: "setting-item-description", text: t("settings.place_events_from_google_calendar") });
-    new OB16.Setting(containerEl).setName(t("settings.read_google_calendar")).setDesc(t("settings.reads_the_calendars_checked_in")).addToggle((tgl) => tgl.setValue(!!s.googleCal).onChange(async (v) => {
-      s.googleCal = v;
-      this.plugin.cal.cache.clear();
-      await this.plugin.saveData(s);
-      this.plugin.refresh();
-      this.display();
-    }));
-    if (s.googleCal) {
-      const g = this.plugin.gcal;
-      new OB16.Setting(containerEl).setName(t("settings.client_id")).setDesc(t("settings.looks_like_1234567890_xxxx_apps")).addText((inp) => inp.setValue(s.googleClientId || "").onChange(async (v) => {
-        s.googleClientId = v.trim();
-        await this.plugin.saveData(s);
-      }));
-      new OB16.Setting(containerEl).setName(t("settings.client_secret")).setDesc(this.plugin.secret("google-secret") ? t("settings.already_saved_enter_it_again") : t("settings.once_entered_it_is_stored")).addText((inp) => {
-        inp.inputEl.type = "password";
-        inp.setPlaceholder(this.plugin.secret("google-secret") ? "••••••••" : "GOCSPX-…").onChange((v) => {
-          if (v.trim()) this.plugin.secret("google-secret", v.trim());
-        });
-      });
-      const conn = new OB16.Setting(containerEl).setName(g.connected() ? t("settings.connected") : t("settings.not_connected")).setDesc(g.connected() ? t("settings.the_authorization_is_kept_in") : t("settings.click_connect_to_open_the"));
-      if (g.connected()) {
-        conn.addButton((b) => b.setButtonText(t("settings.list_calendars")).onClick(async () => {
-          try {
-            conn.setDesc(
-              (await g.calendars()).map((c) => `${c.title}${c.shown ? "" : t("settings.not_checked_in_google_calendar")}`).join(t("spiral.msg_1")) || t("settings.no_calendars_at_all")
-            );
-          } catch (e) {
-            conn.setDesc(String(e.message || e));
-          }
-        }));
-        conn.addButton((b) => b.setButtonText(t("settings.disconnect")).onClick(() => {
-          g.disconnect();
-          this.plugin.cal.cache.clear();
-          this.plugin.refresh();
-          this.display();
-        }));
-      } else {
-        conn.addButton((b) => b.setCta().setButtonText(t("settings.connect")).onClick(async () => {
-          b.setDisabled(true).setButtonText(t("settings.waiting_for_authorization_in_the"));
-          try {
-            await g.connect();
-            new OB16.Notice(t("settings.google_calendar_connected"));
-            this.plugin.cal.cache.clear();
-            this.plugin.refresh();
-          } catch (e) {
-            new OB16.Notice(t("settings.not_connected_1") + String(e.message || e), 8e3);
-          }
-          this.display();
-        }));
-      }
-    }
-    if (macOS && s.calendar || s.googleCal) {
-      containerEl.createEl("h3", { text: t("settings.calendar_filters") });
-      this.chipListSetting(containerEl, t("settings.skip_these_calendars"), t("settings.calendar_names_comma_separated_e"), "calendarSkip", {
-        placeholder: t("settings.add_item_placeholder")
-      });
-    }
-    containerEl.createEl("h3", { text: t("settings.reminders_notifications") });
-    if (host.capabilities.localAudioFile) {
-      if (macOS) {
-        this.textSetting(containerEl, t("settings.reminder_sound_on_this_mac"), t("settings.a_system_sound_name_pop"), "notifySound");
-      } else {
-        this.textSetting(containerEl, t("settings.reminder_sound_windows"), t("settings.reminder_sound_windows_desc"), "notifySound");
-      }
-    }
-    const options = this.advancedSettings(containerEl, t("settings.advanced_reminder_options"));
-    getHooks().renderLocalReminderOptions?.(options, this);
-    const hasKeychain = typeof this.app?.secretStorage?.getSecret === "function";
-    const savedWebhook = hasKeychain ? String(this.plugin.secret("discord-webhook") || "").trim() : "";
-    const webhookDesc = (saved) => !hasKeychain ? t("settings.requires_obsidian_1_11_4") : saved ? t("settings.saved_in_system_keychain_not") : t("settings.optional_paste_a_discord_channel");
-    let webhookText = null, clearBtn = null;
-    const webhookSetting = new OB16.Setting(options).setName(t("settings.discord_webhook_reminders")).setDesc(webhookDesc(Boolean(savedWebhook)));
-    const syncWebhookUi = (saved) => {
-      webhookSetting.setDesc(webhookDesc(saved));
-      webhookText?.setPlaceholder(saved ? "••••••••" : "https://discord.com/api/webhooks/…");
-      if (clearBtn?.buttonEl) clearBtn.buttonEl.style.display = hasKeychain && saved ? "" : "none";
-    };
-    webhookSetting.addText((inp) => {
-      webhookText = inp;
-      inp.inputEl.type = "password";
-      inp.setPlaceholder(savedWebhook ? "••••••••" : "https://discord.com/api/webhooks/…");
-      inp.setDisabled(!hasKeychain);
-      inp.onChange((v) => {
-        if (!hasKeychain) return;
-        const next = v.trim();
-        if (!next) {
-          inp.inputEl.removeClass("naut-bad-input");
-          this.plugin.secret("discord-webhook", "");
-          syncWebhookUi(false);
-          return;
-        }
-        const ok = isValidDiscordWebhook(next);
-        inp.inputEl.toggleClass("naut-bad-input", !ok);
-        if (ok) {
-          this.plugin.secret("discord-webhook", next);
-          syncWebhookUi(true);
-        }
-      });
-    }).addButton((b) => {
-      b.setButtonText(t("settings.test")).setDisabled(!hasKeychain).onClick(async () => {
-        if (!hasKeychain || !isValidDiscordWebhook(this.plugin.secret("discord-webhook"))) {
-          new OB16.Notice(t("settings.enter_a_valid_discord_webhook"));
-          return;
-        }
-        const ok = await this.plugin.toDiscord(t("settings.nautilus_spiral_test_reminder_discord"));
-        new OB16.Notice(ok ? t("settings.sent_test_message_to_discord") : t("settings.send_failed_check_your_webhook"));
-      });
-    }).addButton((b) => {
-      clearBtn = b;
-      b.setButtonText(t("settings.clear")).onClick(() => {
-        this.plugin.secret("discord-webhook", "");
-        if (webhookText) {
-          webhookText.setValue("");
-          webhookText.inputEl.removeClass("naut-bad-input");
-        }
-        syncWebhookUi(false);
-      });
-    });
-    syncWebhookUi(Boolean(savedWebhook));
-    getHooks().renderLocalDiscordOption?.(options, this);
+    renderCalendarsSettings(this, containerEl);
+  }
+  renderReview(containerEl) {
+    renderReviewSettings(this, containerEl);
+  }
+  renderActivity(containerEl) {
+    renderActivitySettings(this, containerEl);
   }
   renderDisplay(containerEl) {
     const s = this.plugin.settings;
@@ -14186,7 +14555,7 @@ var SpiralSettings = class extends OB16.PluginSettingTab {
       for (const { p, btn } of expBtns) cur?.id === p.id ? btn.setCta() : btn.removeCta();
     };
     {
-      const expRow = new OB16.Setting(containerEl).setName(t("settings.experience_preset")).setDesc(t("settings.experience_preset_desc"));
+      const expRow = new OB20.Setting(containerEl).setName(t("settings.experience_preset")).setDesc(t("settings.experience_preset_desc"));
       for (const preset of EXPERIENCE_PRESETS) {
         expRow.addButton((b) => {
           b.setButtonText(preset.name).setTooltip(preset.desc);
@@ -14207,7 +14576,7 @@ var SpiralSettings = class extends OB16.PluginSettingTab {
     this.toggleSetting(containerEl, t("settings.show_unrecorded_time"), t("settings.past_time_with_no_event"), "showUnrecorded", { defaultOn: true, after: syncExpBtns });
     {
       const options = this.advancedSettings(containerEl, t("settings.progress_shortcuts"));
-      new OB16.Setting(options).setName(t("settings.progress_quick_step")).setDesc(t("settings.percentage_step_for_shift_click")).addDropdown((d) => d.addOption("25", t("settings.25_4_steps")).addOption("10", t("settings.10_10_steps")).setValue(String(s.progressStep || 25)).onChange(async (v) => {
+      new OB20.Setting(options).setName(t("settings.progress_quick_step")).setDesc(t("settings.percentage_step_for_shift_click")).addDropdown((d) => d.addOption("25", t("settings.25_4_steps")).addOption("10", t("settings.10_10_steps")).setValue(String(s.progressStep || 25)).onChange(async (v) => {
         s.progressStep = Number(v) || 25;
         await this.plugin.saveData(s);
         this.plugin.refresh();
@@ -14235,7 +14604,7 @@ var SpiralSettings = class extends OB16.PluginSettingTab {
           this.plugin.applyColors(containerEl.ownerDocument);
         }
       };
-      new OB16.Setting(containerEl).setName(name).setDesc(colorDesc[k]).addColorPicker((c) => c.setValue((s.colors || {})[k] || d).onChange(set)).addExtraButton((b) => b.setIcon("rotate-ccw").setTooltip(t("settings.restore_default")).onClick(async () => {
+      new OB20.Setting(containerEl).setName(name).setDesc(colorDesc[k]).addColorPicker((c) => c.setValue((s.colors || {})[k] || d).onChange(set)).addExtraButton((b) => b.setIcon("rotate-ccw").setTooltip(t("settings.restore_default")).onClick(async () => {
         await set("");
         this.display();
       }));
@@ -14289,7 +14658,7 @@ var SpiralSettings = class extends OB16.PluginSettingTab {
     this.toggleSetting(containerEl, t("settings.show_nautilus_spiral_in_the"), t("settings.expands_the_left_sidebar_and"), "revealOnStartup", { defaultOn: true });
     if (desktop) {
       containerEl.createEl("h3", { text: macOS ? t("settings.macos_widgets_client_bridge") : t("settings.external_client_data_bridge") });
-      new OB16.Setting(containerEl).setName(t("settings.export_data_for_widgets_external")).setDesc(macOS ? t("settings.exports_widgets_json_and_watches") : t("settings.exports_widgets_json_and_watches_1")).addToggle((tgl) => tgl.setValue(!!s.widgets).onChange(async (v) => {
+      new OB20.Setting(containerEl).setName(t("settings.export_data_for_widgets_external")).setDesc(macOS ? t("settings.exports_widgets_json_and_watches") : t("settings.exports_widgets_json_and_watches_1")).addToggle((tgl) => tgl.setValue(!!s.widgets).onChange(async (v) => {
         s.widgets = v;
         this.plugin._widgetText = "";
         this.plugin._widgetUsageCache = null;
@@ -14301,7 +14670,7 @@ var SpiralSettings = class extends OB16.PluginSettingTab {
         this.display();
       }));
       if (s.widgets) {
-        new OB16.Setting(containerEl).setName(t("settings.plan_note")).setDesc(t("settings.which_note_the_gantt_chart")).addText((inp) => inp.setPlaceholder(t("config.plan_md")).setValue(s.widgetPlan).onChange(async (v) => {
+        new OB20.Setting(containerEl).setName(t("settings.plan_note")).setDesc(t("settings.which_note_the_gantt_chart")).addText((inp) => inp.setPlaceholder(t("config.plan_md")).setValue(s.widgetPlan).onChange(async (v) => {
           s.widgetPlan = v.trim();
           await this.plugin.saveData(s);
           this.plugin.refresh();
@@ -14311,134 +14680,6 @@ var SpiralSettings = class extends OB16.PluginSettingTab {
           this.plugin.refresh();
           this.display();
         }).open()));
-      }
-    }
-  }
-  renderReview(containerEl) {
-    renderReviewSettings(this, containerEl);
-  }
-  renderActivity(containerEl) {
-    const s = this.plugin.settings;
-    const host = this.plugin.host || defaultHost;
-    const desktop = host.isDesktop();
-    const macOS = host.capabilities.platform === "darwin";
-    containerEl.createEl("h3", { text: t("modals.agent_sessions") });
-    this.toggleSetting(containerEl, t("settings.show_agent_collaboration"), t("settings.draws_active_agent_segments_on"), "showAi", { defaultOn: true, redraw: true });
-    if (s.showAi !== false) {
-      const deckStore = this.plugin.deckAiStore();
-      let targetEl = containerEl;
-      if (deckStore) {
-        const count = Array.isArray(deckStore.enabledAgents) ? deckStore.enabledAgents.length : 0;
-        const deckRow = new OB16.Setting(containerEl).setName(t("settings.active_data_source_agent_deck")).setDesc(t("settings.automatically_reusing_agent_deck_s_tpl", { v0: count }));
-        if (typeof this.app?.setting?.openTabById === "function") {
-          deckRow.addButton((b) => b.setButtonText(t("settings.open_agent_deck_settings")).onClick(() => this.app.setting.openTabById("agent-deck")));
-        }
-        targetEl = this.advancedSettings(containerEl, t("settings.standalone_fallback_used_only_when"));
-      } else {
-        containerEl.createEl("p", { cls: "setting-item-description", text: t("settings.the_primary_agent_is_tracked") });
-      }
-      const reset = () => {
-        this.plugin._ai = null;
-        this.plugin._aiAt = 0;
-        this.plugin.refresh();
-      };
-      new OB16.Setting(targetEl).setName(t("settings.primary_agent")).setDesc(t("settings.the_one_you_mainly_work")).addDropdown((d) => {
-        for (const [k, n] of Object.entries(AI_AGENTS)) d.addOption(k, n);
-        d.setValue(aiPrimary(s)).onChange(async (v) => {
-          s.aiPrimary = v;
-          await this.plugin.saveData(s);
-          reset();
-          this.display();
-        });
-      });
-      const home = host.homedir();
-      const where = {
-        claude: [".claude/projects", t("settings.claude_code_and_code_sessions")],
-        codex: [".codex/sessions", t("settings.codex_desktop_and_the_codex")],
-        workbuddy: [".workbuddy/projects", t("settings.workbuddy_desktop")],
-        dsh: [".dsh/sessions", t("settings.deepseek_harness_session_logs_dsh")],
-        antigravity: [".gemini/antigravity/brain", t("settings.google_antigravity_session_logs")]
-      };
-      if (!desktop) {
-        targetEl.createEl("p", { cls: "setting-item-description", text: t("settings.local_agent_session_log_scanning") });
-      }
-      for (const k of Object.keys(AI_AGENTS)) {
-        const [dir, what] = where[k];
-        const found = desktop && host.capabilities.localAiScan && home ? host.pathExists(host.pathJoin(k === "codex" ? codexHome(host) : home, k === "codex" ? "sessions" : dir)) : null;
-        const main = k === aiPrimary(s);
-        const missingNote = found === false ? t("settings.this_folder_doesn_t_exist") : "";
-        const desc = k === "dsh" ? t("settings.port_found_automatically_the_plugin_tpl", { v0: what }) : t("settings.logs_in_tpl", { v0: what, v1: dir, v2: missingNote });
-        new OB16.Setting(targetEl).setName(`${AI_AGENTS[k]}${main ? t("settings.primary_tracked_in_full") : t("settings.today_only")}`).setDesc(desc).addToggle((tgl) => tgl.setValue(aiOn(s).includes(k)).setDisabled(main).onChange(async (v) => {
-          s.aiAgents = { ...Object.fromEntries(Object.keys(AI_AGENTS).map((a) => [a, aiOn(s).includes(a)])), [k]: v };
-          await this.plugin.saveData(s);
-          reset();
-          if (k === "dsh") this.display();
-        }));
-      }
-      if (aiOn(s).includes("dsh")) {
-        const options = this.advancedSettings(targetEl, t("settings.deepseek_harness_connection"));
-        new OB16.Setting(options).setName(t("settings.deepseek_harness_api_port")).setDesc(t("settings.0_find_the_port_dsh")).addText((inp) => inp.setValue(String(s.dshApiPort || 0)).onChange(async (v) => {
-          s.dshApiPort = Math.max(0, parseInt(v, 10) || 0);
-          await this.plugin.saveData(s);
-          reset();
-        }));
-      }
-    }
-    if (host.capabilities.gameTracking) {
-      containerEl.createEl("h3", { text: t("config.gaming") });
-      this.toggleSetting(containerEl, t("settings.track_gaming_time"), t("settings.optional_macos_only_checks_running"), "trackGames", {
-        redraw: true,
-        after: async (v) => {
-          if (v) await this.plugin.pollGames?.({ force: true });
-          else this.plugin.stopGameWatcher?.();
-        }
-      });
-      if (s.trackGames) {
-        const steamStatusEl = containerEl.createDiv({ cls: "setting-item-description" });
-        const updateSteamStatus = () => {
-          const foundRoot = discoverSteamRoot(host, s.steamDir || "");
-          steamStatusEl.setText(foundRoot ? t("settings.steam_status_found_tpl", { v0: foundRoot }) : t("settings.steam_status_not_found"));
-        };
-        updateSteamStatus();
-        this.toggleSetting(containerEl, t("settings.game_auto_log"), t("settings.game_auto_log_desc"), "gameAutoLog", {
-          defaultOn: true,
-          redraw: true,
-          after: async (v) => {
-            if (v) await this.plugin.pollGames?.({ force: true });
-          }
-        });
-        if (s.gameAutoLog !== false) {
-          this.numberSetting(containerEl, t("settings.game_auto_log_min"), t("settings.game_auto_log_min_desc"), "gameAutoLogMinMinutes", 1, 240);
-        }
-        this.toggleSetting(containerEl, t("settings.track_non_steam_games"), t("settings.track_non_steam_games_desc"), "trackNonSteamGames", {
-          redraw: true,
-          after: async (v) => {
-            if (v) await this.plugin.pollGames?.({ force: true });
-          }
-        });
-        if (s.trackNonSteamGames) {
-          this.chipListSetting(containerEl, t("settings.game_process_keywords"), t("settings.playing_counts_when_a_process"), "gameProcs", {
-            defaultValue: DEFAULTS.gameProcs,
-            placeholder: "Minecraft, Genshin"
-          });
-          if (macOS) {
-            this.chipListSetting(containerEl, t("settings.apps_that_count_only_in"), t("settings.these_apps_stay_running_in"), "gameFrontApps", {
-              placeholder: "Steam"
-            });
-          }
-        }
-        const options = this.advancedSettings(containerEl, t("settings.customize_game_detection"));
-        new OB16.Setting(options).setName(t("settings.steam_dir")).setDesc(t("settings.steam_dir_desc")).addText((inp) => {
-          inp.setPlaceholder("~/Library/Application Support/Steam").setValue(s.steamDir || "").onChange(async (v) => {
-            s.steamDir = String(v || "").trim();
-            await this.plugin.saveData(s);
-            updateSteamStatus();
-          });
-          inp.inputEl.addEventListener("blur", async () => {
-            await this.plugin.pollGames?.({ force: true });
-            updateSteamStatus();
-          });
-        });
       }
     }
   }
@@ -14463,7 +14704,7 @@ var SpiralSettings = class extends OB16.PluginSettingTab {
       updBtn.onclick = () => host.openExternalUrl(latestInfo.url);
     }
     if (standaloneUpdates) {
-      new OB16.Setting(support).setName(t("settings.auto_check_updates")).setDesc(t("settings.auto_check_updates_desc")).addToggle((tgl) => tgl.setValue(s.updateCheck !== false).onChange(async (v) => {
+      new OB20.Setting(support).setName(t("settings.auto_check_updates")).setDesc(t("settings.auto_check_updates_desc")).addToggle((tgl) => tgl.setValue(s.updateCheck !== false).onChange(async (v) => {
         s.updateCheck = v;
         await this.plugin.saveData(s);
       }));
@@ -14503,7 +14744,7 @@ var SpiralSettings = class extends OB16.PluginSettingTab {
 };
 
 // src/ui/spiral/view.js
-var OB22 = __toESM(require("obsidian"), 1);
+var OB26 = __toESM(require("obsidian"), 1);
 
 // src/ui/spiral/capacity-bar.js
 function renderCapacitySection({
@@ -14656,7 +14897,7 @@ function renderCapacitySection({
 }
 
 // src/ui/spiral/header.js
-var OB17 = __toESM(require("obsidian"), 1);
+var OB21 = __toESM(require("obsidian"), 1);
 function renderSpiralHeader({ root, view, plugin, file, date, dayKey, cfg, labelPolicy, playing }) {
   const head = root.createDiv({ cls: "naut-head" });
   const prev = head.createEl("button", { text: "‹" });
@@ -14668,7 +14909,7 @@ function renderSpiralHeader({ root, view, plugin, file, date, dayKey, cfg, label
   todayBtn.onclick = () => view.go(0);
   todayBtn.disabled = view.offset === 0;
   {
-    const b = (cfg.dayBounds || {})[date.format(cfg.format)] || {};
+    const b = resolveDayBounds(cfg, date.format(cfg.format)).bounds;
     const set = b.start != null || b.end != null;
     const curPreset = matchSchedulePreset(cfg);
     const schedPrefix = `${curPreset ? curPreset.name : t("spiral.custom_schedule")}（${formatScheduleDesc(cfg)}）`;
@@ -14680,9 +14921,9 @@ function renderSpiralHeader({ root, view, plugin, file, date, dayKey, cfg, label
       cls: "naut-playback naut-head-btn naut-schedule-btn" + (set ? " is-on" : ""),
       attr: { "aria-label": schedPrefix + schedSuffix }
     });
-    if (OB17.setIcon) {
-      OB17.setIcon(schedBtn, "sun-moon");
-      if (!schedBtn.querySelector("svg")) OB17.setIcon(schedBtn, "clock");
+    if (OB21.setIcon) {
+      OB21.setIcon(schedBtn, "sun-moon");
+      if (!schedBtn.querySelector("svg")) OB21.setIcon(schedBtn, "clock");
     } else {
       schedBtn.setText("☀");
     }
@@ -14699,7 +14940,7 @@ function renderSpiralHeader({ root, view, plugin, file, date, dayKey, cfg, label
       "aria-label": cfg.hideDoneOnSpiral ? t("spiral.show_completed_segments_on_spiral") : t("spiral.hide_completed_segments_on_spiral")
     }
   });
-  if (OB17.setIcon) OB17.setIcon(hideDoneBtn, cfg.hideDoneOnSpiral ? "eye-off" : "eye");
+  if (OB21.setIcon) OB21.setIcon(hideDoneBtn, cfg.hideDoneOnSpiral ? "eye-off" : "eye");
   else hideDoneBtn.setText(cfg.hideDoneOnSpiral ? "🙈" : "👁");
   hideDoneBtn.onclick = () => {
     cfg.hideDoneOnSpiral = !cfg.hideDoneOnSpiral;
@@ -14724,19 +14965,19 @@ function renderSpiralHeader({ root, view, plugin, file, date, dayKey, cfg, label
     on: t("spiral.outer_labels_all_including_done_1"),
     off: t("spiral.outer_labels_off")
   };
-  if (OB17.setIcon) OB17.setIcon(labelBtn, "tag");
+  if (OB21.setIcon) OB21.setIcon(labelBtn, "tag");
   else labelBtn.setText("🏷");
   labelBtn.onclick = () => {
     const nextMode = modeNext[curMode] || "auto";
     cfg.showSpiralLabels = nextMode;
     plugin.saveSoon();
-    new OB17.Notice(shortNotice[nextMode] || shortNotice.auto, 1600);
+    new OB21.Notice(shortNotice[nextMode] || shortNotice.auto, 1600);
     view.render({ force: true });
   };
   labelBtn.oncontextmenu = (e) => {
     e.preventDefault();
     e.stopPropagation();
-    const menu = new OB17.Menu();
+    const menu = new OB21.Menu();
     for (const [id, title] of [
       ["auto", t("spiral.auto_all_on_wide_active")],
       ["active", t("spiral.active_events_only_hide_done")],
@@ -14761,7 +15002,7 @@ function renderSpiralHeader({ root, view, plugin, file, date, dayKey, cfg, label
       "aria-label": cfg.spiralCollapsed ? t("spiral.expand_spiral_chart") : t("spiral.collapse_spiral_chart_keeps_capacity")
     }
   });
-  if (OB17.setIcon) OB17.setIcon(collapseBtn, cfg.spiralCollapsed ? "chevron-right" : "chevron-down");
+  if (OB21.setIcon) OB21.setIcon(collapseBtn, cfg.spiralCollapsed ? "chevron-right" : "chevron-down");
   else collapseBtn.setText(cfg.spiralCollapsed ? "▸" : "▾");
   collapseBtn.onclick = () => {
     cfg.spiralCollapsed = !cfg.spiralCollapsed;
@@ -14772,7 +15013,7 @@ function renderSpiralHeader({ root, view, plugin, file, date, dayKey, cfg, label
     cls: "naut-playback",
     attr: { "aria-label": t("spiral.open_full_review_day_week") }
   });
-  if (OB17.setIcon) OB17.setIcon(rvBtn, "bar-chart-2");
+  if (OB21.setIcon) OB21.setIcon(rvBtn, "bar-chart-2");
   else rvBtn.setText("📊");
   rvBtn.onclick = () => plugin.openReviewView(view.offset ? { mode: "day", offset: view.offset } : { offset: 0 });
   const pb = head.createEl("button", {
@@ -14781,18 +15022,18 @@ function renderSpiralHeader({ root, view, plugin, file, date, dayKey, cfg, label
       "aria-label": playing ? t("spiral.stop_playback") : t("spiral.play_back_the_whole_day")
     }
   });
-  if (OB17.setIcon) OB17.setIcon(pb, "play");
+  if (OB21.setIcon) OB21.setIcon(pb, "play");
   else pb.setText("⏵");
   pb.onclick = () => view.play();
   return { missingFile: false };
 }
 
 // src/ui/spiral/menus.js
-var OB19 = __toESM(require("obsidian"), 1);
+var OB23 = __toESM(require("obsidian"), 1);
 
 // src/ui/modals/actual-time-modal.js
-var OB18 = __toESM(require("obsidian"), 1);
-var ActualTimeModal = class extends OB18.Modal {
+var OB22 = __toESM(require("obsidian"), 1);
+var ActualTimeModal = class extends OB22.Modal {
   constructor(app, plugin, { item, onSaved }) {
     super(app);
     this.plugin = plugin;
@@ -14857,7 +15098,7 @@ var ActualTimeModal = class extends OB18.Modal {
       try {
         await this.onSaved?.(parsed);
         const msg = parsed.kind === "range" ? `⏱ ${clockRange(parsed.start, parsed.end)} · ${dur(parsed.minutes)}` : `⏱ ${dur(parsed.minutes)}`;
-        new OB18.Notice(msg);
+        new OB22.Notice(msg);
         this.close();
       } finally {
         saving = false;
@@ -14898,7 +15139,7 @@ function bindInteractiveItemEvents({ target, item, header, view, plugin, file, d
     handleItemActivateClick(e, { item, view, plugin, file, dayKey, autoKeys, pStep });
   });
   if (item.kind === "task" && item.state === "open" && !item.container && item.line != null) {
-    const prioLine = item.inheritedFrom != null ? item.inheritedFrom : item.line;
+    const prioLine = resolveTaskOwner(item).line;
     const curPrio = item.inheritedFrom != null ? taskPriority(journalLines[prioLine]) : item.priority || taskPriority(journalLines[prioLine]);
     target.addEventListener("contextmenu", (e) => view.openUpNextMenu(e, file, dayKey, item, curPrio, { header }));
   } else if (item.kind === "event") {
@@ -14909,12 +15150,13 @@ function bindInteractiveItemEvents({ target, item, header, view, plugin, file, d
 }
 async function mutateUpNextLine(view, file, dayKey, item, mutate) {
   const plugin = view.plugin;
-  let targetLine = item?.inheritedFrom ?? item?.line;
+  const owner = resolveTaskOwner(item);
+  let targetLine = owner.line;
   const mirror = item?.mirror?.path && item?.mirror?.blockId && item?.inheritedFrom == null ? item.mirror : null;
   if (!file && !mirror || targetLine == null || view._upNextBusy) return;
   view._upNextBusy = true;
   try {
-    const targetKey = workKey(item?.inheritedFrom != null ? item?.inheritedLabel || item?.label : item?.label);
+    const targetKey = owner.key;
     let beforeRaw = null, out = null;
     let soundPath = file?.path || mirror?.path;
     let changed = false;
@@ -14923,19 +15165,7 @@ async function mutateUpNextLine(view, file, dayKey, item, mutate) {
       if (!isVaultFile(srcFile)) return;
       soundPath = srcFile.path;
       const applyMirrorLinesMut = (lines) => {
-        const escId = mirror.blockId.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-        const idRe = new RegExp(`\\^${escId}\\s*$`);
-        let inCode = false, srcIdx = -1;
-        for (let i = 0; i < lines.length; i++) {
-          if (/^\s*```/.test(lines[i])) {
-            inCode = !inCode;
-            continue;
-          }
-          if (!inCode && idRe.test(lines[i].trimEnd())) {
-            srcIdx = i;
-            break;
-          }
-        }
+        const srcIdx = findBlockIdLine(lines, mirror.blockId);
         if (srcIdx < 0) return 0;
         const curItems = parseJournal(lines.join("\n"), plugin.settings);
         const hit = curItems.find((tk) => tk.line === srcIdx) || null;
@@ -14967,10 +15197,10 @@ async function mutateUpNextLine(view, file, dayKey, item, mutate) {
         const curItems = parseJournal(lines.join("\n"), plugin.settings);
         let hit = null;
         if (targetKey) {
-          const hits = curItems.filter((tk) => tk.kind === "task" && workKey(tk.inheritedFrom != null ? tk.inheritedLabel || tk.label : tk.label) === targetKey);
+          const hits = curItems.filter((tk) => tk.kind === "task" && resolveTaskOwner(tk).key === targetKey);
           if (hits.length) {
-            hit = hits.find((tk) => (tk.inheritedFrom != null ? tk.inheritedFrom : tk.line) === targetLine) || hits.find((tk) => tk.state === "open") || hits[0];
-            targetLine = hit.inheritedFrom != null ? hit.inheritedFrom : hit.line;
+            hit = hits.find((tk) => resolveTaskOwner(tk).line === targetLine) || hits.find((tk) => tk.state === "open") || hits[0];
+            targetLine = resolveTaskOwner(hit).line;
           }
         }
         if (targetLine < 0 || targetLine >= lines.length) return 0;
@@ -15012,9 +15242,9 @@ function singleOpenSinceOf(plugin, dayKey, targetKey) {
   return end == null && Number.isFinite(start) ? clock(start) : "";
 }
 function advanceUpNextProgress(view, file, dayKey, item, delta = 25) {
-  const targetKey = workKey(item?.inheritedFrom != null ? item?.inheritedLabel || item?.label : item?.label);
+  const targetKey = resolveTaskOwner(item).key;
   return mutateUpNextLine(view, file, dayKey, item, (cur, targetLine, hit) => {
-    const res = stepProgressLine(cur, delta, OB19.moment().format("HH:mm"), {
+    const res = stepProgressLine(cur, delta, OB23.moment().format("HH:mm"), {
       hasClock: !!hit?.clock,
       since: singleOpenSinceOf(view.plugin, dayKey, targetKey)
     });
@@ -15029,6 +15259,20 @@ function advanceUpNextProgress(view, file, dayKey, item, delta = 25) {
     };
   });
 }
+function createContextMenu(view, e, headerText = "") {
+  e?.preventDefault?.();
+  e?.stopPropagation?.();
+  view._hideDotTip?.();
+  const menu = new OB23.Menu();
+  if (headerText) {
+    menu.addItem((mi) => {
+      mi.setTitle(headerText);
+      if (typeof mi.setDisabled === "function") mi.setDisabled(true);
+    });
+    menu.addSeparator();
+  }
+  return menu;
+}
 function cycleUpNext(view, file, dayKey, item, rowIdx = 0) {
   if (!view._upNextHold) view._upNextHold = /* @__PURE__ */ new Map();
   let hold = view._upNextHold.get(dayKey);
@@ -15036,11 +15280,11 @@ function cycleUpNext(view, file, dayKey, item, rowIdx = 0) {
     hold = /* @__PURE__ */ new Map();
     view._upNextHold.set(dayKey, hold);
   }
-  const key = workKey(item.inheritedFrom != null ? item.inheritedLabel || item.label : item.label);
+  const key = resolveTaskOwner(item).key;
   return mutateUpNextLine(view, file, dayKey, item, (cur, targetLine, hit) => {
     const rawPrev = hold.get(targetLine);
     const prev = rawPrev && (!rawPrev.lastRaw || rawPrev.lastRaw === cur) ? rawPrev : null;
-    const res = cycleUpNextStatus(cur, prev?.origRaw ?? null, OB19.moment().format("HH:mm"), {
+    const res = cycleUpNextStatus(cur, prev?.origRaw ?? null, OB23.moment().format("HH:mm"), {
       hasClock: !!hit?.clock,
       since: singleOpenSinceOf(view.plugin, dayKey, key)
     });
@@ -15056,9 +15300,9 @@ function cycleUpNext(view, file, dayKey, item, rowIdx = 0) {
 }
 function setUpNextKeyword(view, file, dayKey, item, kw) {
   const target = String(kw || "TODO").toUpperCase();
-  const targetKey = workKey(item?.inheritedFrom != null ? item?.inheritedLabel || item?.label : item?.label);
+  const targetKey = resolveTaskOwner(item).key;
   return mutateUpNextLine(view, file, dayKey, item, (cur, targetLine, hit) => ({
-    nextRaw: toKeyword(cur, target, OB19.moment().format("HH:mm"), {
+    nextRaw: toKeyword(cur, target, OB23.moment().format("HH:mm"), {
       hasClock: !!hit?.clock,
       since: singleOpenSinceOf(view.plugin, dayKey, targetKey)
     }),
@@ -15077,23 +15321,13 @@ function setUpNextPriority(view, file, dayKey, item, prio) {
   }));
 }
 function openUpNextMenu(view, e, file, dayKey, item, curPrio = "", opts = {}) {
-  e.preventDefault();
-  e.stopPropagation();
-  view._hideDotTip();
   const plugin = view.plugin;
-  const menu = new OB19.Menu();
   const headerText = opts?.header || (item.inheritedFrom != null && item.inheritedLabel ? t("spiral.controlled_by_tpl", { v0: truncText(item.inheritedLabel, 20) }) : "");
-  if (headerText) {
-    menu.addItem((mi) => {
-      mi.setTitle(headerText);
-      if (typeof mi.setDisabled === "function") mi.setDisabled(true);
-    });
-    menu.addSeparator();
-  }
+  const menu = createContextMenu(view, e, headerText);
   const isToday = dayKey === plugin.today().format(plugin.settings.format);
   const isAuto = isAutoTask(item, plugin.autoKeys(dayKey));
   if (isToday && item.state !== "done") {
-    const targetKey = workKey(item.inheritedFrom != null ? item.inheritedLabel || item.label : item.label);
+    const targetKey = resolveTaskOwner(item).key;
     const active = plugin.settings.pomodoro?.active;
     const isCurrentPomo = Boolean(active && active.dayKey === dayKey && active.task?.key && active.task.key === targetKey);
     if (isCurrentPomo) {
@@ -15172,18 +15406,8 @@ function openUpNextMenu(view, e, file, dayKey, item, curPrio = "", opts = {}) {
   menu.showAtMouseEvent(e);
 }
 function openEventMenu(view, e, file, dayKey, item, opts = {}) {
-  e.preventDefault();
-  e.stopPropagation();
-  view._hideDotTip();
   const plugin = view.plugin;
-  const menu = new OB19.Menu();
-  if (opts?.header) {
-    menu.addItem((mi) => {
-      mi.setTitle(opts.header);
-      if (typeof mi.setDisabled === "function") mi.setDisabled(true);
-    });
-    menu.addSeparator();
-  }
+  const menu = createContextMenu(view, e, opts?.header || "");
   const isToday = dayKey === plugin.today().format(plugin.settings.format);
   const evLabel = workKey(item.label);
   const active = plugin.settings.pomodoro?.active;
@@ -15234,20 +15458,7 @@ async function recordDoneActualTime(view, file, dayKey, item, parsed) {
     const changed = await plugin.editFile(targetFile, (lines) => {
       let at = targetLine;
       if (mirror) {
-        const escId = mirror.blockId.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-        const idRe = new RegExp(`\\^${escId}\\s*$`);
-        let inCode = false;
-        at = -1;
-        for (let i = 0; i < lines.length; i++) {
-          if (/^\s*```/.test(lines[i])) {
-            inCode = !inCode;
-            continue;
-          }
-          if (!inCode && idRe.test(lines[i].trimEnd())) {
-            at = i;
-            break;
-          }
-        }
+        at = findBlockIdLine(lines, mirror.blockId);
       } else if (targetKey) {
         const curItems = parseJournal(lines.join("\n"), plugin.settings);
         const hits = curItems.filter((tk) => tk.kind === "task" && tk.state === "done" && workKey(tk.label) === targetKey);
@@ -15271,17 +15482,7 @@ async function recordDoneActualTime(view, file, dayKey, item, parsed) {
   }
 }
 function openDoneMenu(view, e, file, item, opts = {}) {
-  e.preventDefault();
-  e.stopPropagation();
-  view._hideDotTip();
-  const menu = new OB19.Menu();
-  if (opts?.header) {
-    menu.addItem((mi) => {
-      mi.setTitle(opts.header);
-      if (typeof mi.setDisabled === "function") mi.setDisabled(true);
-    });
-    menu.addSeparator();
-  }
+  const menu = createContextMenu(view, e, opts?.header || "");
   if (item?.kind === "task" && item.state === "done" && item.line != null && !isReviewItem(item) && !item.game) {
     const autoKeys = opts?.autoKeys || (opts?.dayKey ? view.plugin.autoKeys?.(opts.dayKey) : null);
     const untimed = isUntimedDoneTask(item, autoKeys);
@@ -15303,20 +15504,17 @@ function openDoneMenu(view, e, file, item, opts = {}) {
   menu.showAtMouseEvent(e);
 }
 function openActivePomoMenu(view, e, activePomo = view.plugin?.settings?.pomodoro?.active) {
-  e.preventDefault();
-  e.stopPropagation();
-  view._hideDotTip();
-  if (!activePomo) return;
+  if (!activePomo) {
+    e?.preventDefault?.();
+    e?.stopPropagation?.();
+    view._hideDotTip?.();
+    return;
+  }
   const plugin = view.plugin;
-  const menu = new OB19.Menu();
   const baseTitle = activePomo.task?.label || activePomo.label || t("spiral.pomodoro_reservation_1");
   const shortTitle = baseTitle.length > 24 ? baseTitle.slice(0, 23) + "…" : baseTitle;
   const leftMin = Math.max(0, Math.ceil((activePomo.end - Date.now()) / 6e4));
-  menu.addItem((mi) => {
-    mi.setTitle(`🍅 ${shortTitle} · ${t("spiral.left_tpl", { v0: dur(leftMin) })}`);
-    if (typeof mi.setDisabled === "function") mi.setDisabled(true);
-  });
-  menu.addSeparator();
+  const menu = createContextMenu(view, e, `🍅 ${shortTitle} · ${t("spiral.left_tpl", { v0: dur(leftMin) })}`);
   menu.addItem((mi) => {
     mi.setTitle(t("spiral.stop_current_pomodoro"));
     mi.onClick(() => plugin.stopPomodoro(false, { ask: true }));
@@ -15330,14 +15528,11 @@ function openActivePomoMenu(view, e, activePomo = view.plugin?.settings?.pomodor
   menu.showAtMouseEvent(e);
 }
 function openScheduleMenu(view, e, date, dayKey, anchorEl = null) {
-  if (e?.preventDefault) e.preventDefault();
-  if (e?.stopPropagation) e.stopPropagation();
-  view._hideDotTip();
+  const menu = createContextMenu(view, e);
   const plugin = view.plugin;
   const cfg = plugin.settings;
-  const b = (cfg.dayBounds || {})[dayKey] || {};
+  const b = resolveDayBounds(cfg, dayKey).bounds;
   const set = b.start != null || b.end != null;
-  const menu = new OB19.Menu();
   const todayText = set ? t("spiral.actual_edit_tpl", {
     v0: b.start != null ? clockDay(b.start) : "--:--",
     v1: b.end != null ? clockDay(b.end) : "--:--"
@@ -15379,7 +15574,7 @@ function openScheduleMenu(view, e, date, dayKey, anchorEl = null) {
 }
 
 // src/ui/spiral/pomo-bar.js
-var OB20 = __toESM(require("obsidian"), 1);
+var OB24 = __toESM(require("obsidian"), 1);
 function renderPomodoroBar({ root, view, plugin, dayKey, cfg }) {
   const pomo = plugin.ensurePomodoro();
   const hist = cfg.pomodoroHistory && cfg.pomodoroHistory[dayKey] || [];
@@ -15451,7 +15646,7 @@ function renderPomodoroBar({ root, view, plugin, dayKey, cfg }) {
       "aria-label": t("spiral.start_pomodoro")
     }
   });
-  if (OB20.setIcon) OB20.setIcon(go, "play");
+  if (OB24.setIcon) OB24.setIcon(go, "play");
   else go.setText("▶");
   go.onclick = () => plugin.startPomodoro();
   if (hist.length) {
@@ -15465,8 +15660,8 @@ function renderPomodoroBar({ root, view, plugin, dayKey, cfg }) {
 }
 
 // src/ui/modals/ai-sessions-modal.js
-var OB21 = __toESM(require("obsidian"), 1);
-var AiSessionsModal = class extends OB21.Modal {
+var OB25 = __toESM(require("obsidian"), 1);
+var AiSessionsModal = class extends OB25.Modal {
   constructor(plugin, title, groups) {
     super(plugin.app);
     this.plugin = plugin;
@@ -15535,7 +15730,7 @@ var AiSessionsModal = class extends OB21.Modal {
     const copyText = async (text) => {
       try {
         if (!await this.plugin.host.writeClipboard(text)) throw new Error("clipboard unavailable");
-        new OB21.Notice(t("modals.copied") + text);
+        new OB25.Notice(t("modals.copied") + text);
       } catch (e) {
         console.error("[nautilus-spiral] clipboard copy failed", e);
       }
@@ -16394,7 +16589,7 @@ function renderTaskSectionsInto({
       const pStep = Number(plugin.settings.progressStep) || 25;
       row.onclick = (e) => handleItemActivateClick(e, { item: r.item, view, plugin, file, dayKey, autoKeys, pStep, playing });
       if (r.upNext || r.canMenu) {
-        const prioLine = r.item.inheritedFrom != null ? r.item.inheritedFrom : r.item.line;
+        const prioLine = resolveTaskOwner(r.item).line;
         const curPrio = r.item.inheritedFrom != null ? r.taskPriority(journalLines[prioLine]) : r.item.priority || r.taskPriority(journalLines[prioLine]);
         row.oncontextmenu = (e) => view.openUpNextMenu(e, file, dayKey, r.item, curPrio);
       } else if (r.canEventMenu) {
@@ -16543,7 +16738,7 @@ ${note}` : note;
       item: tk,
       canDoneMenu: !playing && tk.line != null,
       cls: (rev ? "is-done is-review" : "is-done") + (untimed ? " is-untimed" : ""),
-      time: tk.actual ? clockRange(tk.actual[0], tk.actual[1]) : tk.doneAt != null ? clockDay(tk.doneAt) : "—",
+      time: formatDoneTaskTime(tk),
       dur: untimed ? t("spiral.not_timed") : !rev && actualMin > 0 ? dur(actualMin) : dur(tk.dur),
       tip: untimed ? t("spiral.right_click_to_record_actual") : ""
     };
@@ -16742,7 +16937,7 @@ function renderReviewSection({ list, view, plugin }) {
 }
 
 // src/ui/spiral/view.js
-var SpiralView = class extends OB22.ItemView {
+var SpiralView = class extends OB26.ItemView {
   constructor(leaf, plugin) {
     super(leaf);
     this.plugin = plugin;
@@ -16797,9 +16992,7 @@ var SpiralView = class extends OB22.ItemView {
       return;
     }
     const cfg = this.plugin.settings;
-    const b = (cfg.dayBounds || {})[this.date().format(cfg.format)] || {};
-    const S = b.start ?? cfg.dayStart * 60;
-    const E = b.end ?? cfg.dayEnd * 60;
+    const { start: S, end: E } = resolveDayBounds(cfg, this.date().format(cfg.format));
     const ease = (p) => 0.35 * p + 0.65 * (0.5 - 0.5 * Math.cos(Math.PI * p));
     this._play = S;
     this.plugin.sound("play");
@@ -16891,11 +17084,18 @@ var SpiralView = class extends OB22.ItemView {
     if (seq !== this._renderSeq) return;
     const gameLog = cfg.trackGames ? await this.plugin.gameLog() : null;
     if (seq !== this._renderSeq) return;
-    const content = isVaultFile(file) ? await this.plugin.readLiveContent(file) : null;
-    if (seq !== this._renderSeq) return;
-    const mirrored = content != null && isVaultFile(file) ? await this.plugin.resolveJournalMirrors(content, file.path) : null;
-    if (seq !== this._renderSeq) return;
-    const effContent = mirrored ? mirrored.content : content;
+    let mirrored = null;
+    if (isVaultFile(file)) {
+      if (typeof this.plugin.readEffectiveJournal === "function") {
+        mirrored = await this.plugin.readEffectiveJournal(file, { live: true });
+      } else {
+        const raw = await this.plugin.readLiveContent(file);
+        if (seq !== this._renderSeq) return;
+        mirrored = raw != null ? await this.plugin.resolveJournalMirrors(raw, file.path) : null;
+      }
+      if (seq !== this._renderSeq) return;
+    }
+    const effContent = mirrored ? mirrored.content : null;
     const mirrorMap = mirrored ? mirrored.mirrorMap : /* @__PURE__ */ new Map();
     const calSnap = isVaultFile(file) ? this.plugin.calendarFor(date) : null;
     const aiDayRaw = aiStore?.days?.[dayKey] || null;
@@ -16934,11 +17134,11 @@ var SpiralView = class extends OB22.ItemView {
     root.removeClass("naut-has-hot");
     const hdr = renderSpiralHeader({ root, view: this, plugin: this.plugin, file, date, dayKey, cfg, labelPolicy, playing });
     if (hdr.missingFile) return;
-    const nowM = OB22.moment();
+    const nowM = OB26.moment();
     const realNow = normalize(nowM.hours() * 60 + nowM.minutes(), cfg);
     const now = playing ? this._play : realNow;
     const dayRel = playing ? 0 : realRel;
-    const bounds = (cfg.dayBounds || {})[dayKey] || {};
+    const bounds = resolveDayBounds(cfg, dayKey).bounds;
     let items, M, cal, orphans, plan;
     const cachedDay = isPastStatic && !force && computeSig != null ? this.plugin.pastDayCache?.get(dayKey) : null;
     if (cachedDay && cachedDay.sig === computeSig) {
@@ -17138,13 +17338,7 @@ var SpiralView = class extends OB22.ItemView {
     if (playing) {
       let lastMin = Math.floor(now), lastListBucket = Math.floor(now / 10);
       this._playStep = (simNow) => {
-        for (const tk of items) if (tk._fullWorked) {
-          tk.worked = tk._fullWorked.map(([a, b]) => [a, Math.min(b, simNow)]).filter(([a, b]) => b > a);
-          tk.spentToday = tk.worked.reduce((k, [a, b]) => k + b - a, 0);
-        }
-        for (const o of orphans) if (o._fullSegs) {
-          o.segs = o._fullSegs.map(([a, b]) => [a, Math.min(b, simNow)]).filter(([a, b]) => b > a);
-        }
+        clipWorkedToMinute(items, orphans, simNow);
         const curPlan = schedule(items, cfg, simNow, dayRel, bounds);
         const tot = Math.max(curPlan.available, curPlan.demand) || 1;
         const f = Math.min(curPlan.demand, curPlan.available);
@@ -17240,7 +17434,7 @@ var SpiralView = class extends OB22.ItemView {
 };
 
 // src/plugin/journal-service.js
-var OB23 = __toESM(require("obsidian"), 1);
+var OB27 = __toESM(require("obsidian"), 1);
 function getParsedSpiralJournal(plugin, path, content, cfg = plugin.settings) {
   const cache = plugin.spiralJournalCache || (plugin.spiralJournalCache = /* @__PURE__ */ new Map());
   const sig = JSON.stringify([cfg.dayStart, cfg.dayEnd, cfg.dayCutoff, cfg.defaultDur, cfg.priorityMarkers, cfg.showMain !== false, !!cfg.topLevelBudgetOnly]);
@@ -17268,14 +17462,67 @@ function prepareSpiralDayData(plugin, file, date, { content, mirrorMap, dayKey, 
   settleDoneTasks(items, done, { playing });
   if (playing) {
     for (const o of orphans) o._fullSegs = o.segs.map(([a, b]) => [a, b]);
-    for (const tk of items) if (tk._fullWorked) {
-      tk.worked = tk._fullWorked.map(([a, b]) => [a, Math.min(b, now)]).filter(([a, b]) => b > a);
-      tk.spentToday = tk.worked.reduce((k, [a, b]) => k + b - a, 0);
-    }
-    for (const o of orphans) if (o._fullSegs) o.segs = o._fullSegs.map(([a, b]) => [a, Math.min(b, now)]).filter(([a, b]) => b > a);
+    clipWorkedToMinute(items, orphans, now);
   }
   const plan = schedule(items, cfg, now, dayRel, bounds);
   return { items, M: parsed.M, cal, orphans, plan };
+}
+function resolveJournalDayKey(plugin, file) {
+  if (!file) return "";
+  return (typeof plugin?.journalKey === "function" ? plugin.journalKey(file) : "") || file.basename || "";
+}
+async function evaluateJournalDay(plugin, {
+  file = void 0,
+  date = null,
+  live = true,
+  includeMirrors = true,
+  includeCapacity = true,
+  now = null,
+  dayRel = 0
+} = {}) {
+  const cfg = plugin.settings;
+  const targetDate = date || plugin.today();
+  const targetFile = file !== void 0 ? file : typeof plugin.todayFile === "function" ? plugin.todayFile() : plugin.app?.vault?.getAbstractFileByPath?.(plugin.journalPath(targetDate));
+  const dayKey = isVaultFile(targetFile) ? resolveJournalDayKey(plugin, targetFile) : targetDate.format(cfg.format);
+  const nowMin = now != null ? now : (() => {
+    const m = OB27.moment();
+    return normalize(m.hours() * 60 + m.minutes(), cfg);
+  })();
+  const { bounds, start: S, end: E } = resolveDayBounds(cfg, dayKey);
+  if (!isVaultFile(targetFile)) {
+    return {
+      file: null,
+      date: targetDate,
+      dayKey,
+      now: nowMin,
+      bounds,
+      S,
+      E,
+      raw: "",
+      content: "",
+      mirrorMap: /* @__PURE__ */ new Map(),
+      items: [],
+      M: null,
+      cal: null,
+      orphans: [],
+      plan: null,
+      C: null
+    };
+  }
+  let raw = "", content = "", mirrorMap = /* @__PURE__ */ new Map();
+  if (includeMirrors) {
+    const eff = typeof plugin.readEffectiveJournal === "function" ? await plugin.readEffectiveJournal(targetFile, { live }) : await readEffectiveJournalContent(plugin, targetFile, { live });
+    raw = eff.raw;
+    content = eff.content;
+    mirrorMap = eff.mirrorMap;
+  } else {
+    raw = live ? typeof plugin.readLiveContent === "function" ? await plugin.readLiveContent(targetFile) : await readLiveJournalContent(plugin, targetFile) : await plugin.app.vault.read(targetFile);
+    content = raw;
+  }
+  const dayOpts = { content, mirrorMap, dayKey, realNow: nowMin, realRel: dayRel, now: nowMin, dayRel, bounds, playing: false };
+  const prep = typeof plugin.prepareSpiralDay === "function" ? plugin.prepareSpiralDay(targetFile, targetDate, dayOpts) : prepareSpiralDayData(plugin, targetFile, targetDate, dayOpts);
+  const C = includeCapacity ? capacity(prep.items, prep.plan, cfg, nowMin, dayRel, bounds) : null;
+  return { file: targetFile, date: targetDate, dayKey, now: nowMin, bounds, S, E, raw, content, mirrorMap, ...prep, C };
 }
 async function resolveJournalMirrorLines(plugin, content, sourcePath = "") {
   const lines = splitLines(content);
@@ -17313,15 +17560,7 @@ async function resolveJournalMirrorLines(plugin, content, sourcePath = "") {
             textCache.set(dest.path, txt);
           }
           const srcLines = splitLines(txt);
-          const idRe = new RegExp(`\\^${m.blockId.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\s*$`);
-          let srcCode = false;
-          const found = srcLines.findIndex((l) => {
-            if (/^\s*```/.test(l)) {
-              srcCode = !srcCode;
-              return false;
-            }
-            return !srcCode && idRe.test(l.trimEnd());
-          });
+          const found = findBlockIdLine(srcLines, m.blockId);
           if (found >= 0) rec = { path: dest.path, line: found, blockId: m.blockId, rawLine: srcLines[found] };
         } catch {
         }
@@ -17349,7 +17588,8 @@ function openSpiralItem(plugin, file, item, leaf) {
 }
 async function readLiveJournalContent(plugin, file) {
   const view = findJournalSourceView(plugin, file);
-  return view ? view.editor.getValue() : plugin.app.vault.cachedRead(file);
+  if (view) return view.editor.getValue();
+  return typeof plugin.app.vault.cachedRead === "function" ? plugin.app.vault.cachedRead(file) : plugin.app.vault.read(file);
 }
 async function readEffectiveJournalContent(plugin, file, { live = true } = {}) {
   const raw = live ? await readLiveJournalContent(plugin, file) : await plugin.app.vault.read(file);
@@ -17433,7 +17673,7 @@ async function applyDaySchedule(plugin, next, label = "") {
   if (cutoffChanged) plugin.app.workspace.trigger("nautilus-spiral:day-cutoff-changed");
   plugin.refresh();
   plugin.refreshCapacity();
-  if (label) new OB23.Notice(t("plugin.schedule_switched_tpl", { v0: label }));
+  if (label) new OB27.Notice(t("plugin.schedule_switched_tpl", { v0: label }));
 }
 function findJournalSourceView(plugin, file) {
   if (!plugin.app?.workspace?.iterateAllLeaves) return null;
@@ -17468,7 +17708,7 @@ async function writeJournalContent(plugin, file, base, next) {
   return plugin.journalQueue.enqueue(file, () => writeJournalUnlocked(plugin, file, base, next), { tag: "write-journal" });
 }
 function getTodayMoment(plugin) {
-  const m = OB23.moment();
+  const m = OB27.moment();
   const cutoff = journalDayCutoff(plugin.settings);
   if (m.hours() * 60 + m.minutes() < cutoff * 60) m.subtract(1, "day");
   return m.startOf("day");
@@ -17624,7 +17864,7 @@ async function ensureOrCreateTodayJournal(plugin, {
     }
     if (!isVaultFile(file)) {
       if (!policy.configured || policy.mode !== "auto") {
-        if (missingNoticeKey) new OB23.Notice(t(missingNoticeKey));
+        if (missingNoticeKey) new OB27.Notice(t(missingNoticeKey));
         return null;
       }
       const dir = path.includes("/") ? path.slice(0, path.lastIndexOf("/")) : "";
@@ -17751,7 +17991,7 @@ function mergeCalendarItems(plugin, items, date) {
 }
 
 // src/plugin/doing-controller.js
-var OB24 = __toESM(require("obsidian"), 1);
+var OB28 = __toESM(require("obsidian"), 1);
 function touchDoingKey(plugin, key) {
   var _a;
   const all = (_a = plugin.settings).doingTouch || (_a.doingTouch = {});
@@ -17770,7 +18010,7 @@ async function enforceDoingLimit(plugin, file, content, prev) {
   const cfg = plugin.settings;
   if (!prev || file.path !== plugin.todayFile()?.path) return;
   const lines = splitLines(content);
-  const dayKey = plugin.journalKey(file) || file.basename;
+  const dayKey = resolveJournalDayKey(plugin, file);
   const auto = plugin.autoKeys(dayKey);
   const items = parseJournal(content, cfg);
   const work = (cfg.workLog || {})[dayKey] || {};
@@ -17814,7 +18054,7 @@ async function checkStaleDoing(plugin) {
   const text = await plugin.readLiveContent(file);
   const lines = splitLines(text);
   const touch = cfg.doingTouch || (cfg.doingTouch = {});
-  const auto = plugin.autoKeys(plugin.journalKey(file));
+  const auto = plugin.autoKeys(resolveJournalDayKey(plugin, file));
   const items = parseJournal(text, cfg);
   const activePomoKey = cfg.pomodoro?.active?.task?.key || "";
   const { stale, changed } = reconcileStaleDoingTasks({ items, lines, touch, cfg, auto, activePomoKey });
@@ -17844,7 +18084,7 @@ async function checkStaleDoing(plugin) {
     {
       [t("plugin.still_working_back_to_doing")]: async () => {
         for (const k of keys) plugin.touch(k);
-        const nowStr = OB24.moment().format("HH:mm");
+        const nowStr = OB28.moment().format("HH:mm");
         await plugin.editTasks(file.path, keys, (line) => toDoing(line, nowStr));
       }
     }
@@ -17865,7 +18105,7 @@ async function flushClockWriteback(plugin, file, tries = 0) {
   plugin._clockKeys = /* @__PURE__ */ new Set();
   plugin._clockHints = {};
   const wrote = await plugin.journalQueue.enqueue(file, async () => {
-    const dayKey = plugin.journalKey(file) || file.basename;
+    const dayKey = resolveJournalDayKey(plugin, file);
     const work = (plugin.settings.workLog || {})[dayKey] || {};
     const auto = plugin.autoKeys(dayKey);
     const base = await plugin.readJournal(file);
@@ -17916,9 +18156,9 @@ async function handleJournalFileChange(plugin, f) {
 function observeJournalTiming(plugin, file, content, record) {
   var _a, _b;
   const prev = plugin.states.get(file.path);
-  const nowM = OB24.moment();
+  const nowM = OB28.moment();
   const now = normalize(nowM.hours() * 60 + nowM.minutes(), plugin.settings);
-  const dayKey = plugin.journalKey(file) || file.basename;
+  const dayKey = resolveJournalDayKey(plugin, file);
   const isToday = dayKey === plugin.today().format(plugin.settings.format);
   const activePomo = plugin.settings.pomodoro?.active;
   const liveView = isToday && activePomo && activePomo.dayKey === dayKey && activePomo.task?.key && typeof plugin.journalView === "function" ? plugin.journalView(file) : null;
@@ -17952,11 +18192,11 @@ function observeJournalTiming(plugin, file, content, record) {
 }
 
 // src/plugin/status-main-controller.js
-var OB26 = __toESM(require("obsidian"), 1);
+var OB30 = __toESM(require("obsidian"), 1);
 
 // src/ui/modals/goal-modal.js
-var OB25 = __toESM(require("obsidian"), 1);
-var GoalModal = class extends OB25.Modal {
+var OB29 = __toESM(require("obsidian"), 1);
+var GoalModal = class extends OB29.Modal {
   constructor(app, label, done) {
     super(app);
     this.label = label;
@@ -18023,7 +18263,7 @@ function tickStatusBar(plugin) {
   el.toggle(cfg.statusBar !== false);
   if (cfg.statusBar === false) return;
   const dayKey = plugin.today().format(cfg.format);
-  const base = OB26.moment(dayKey, cfg.format).valueOf();
+  const base = OB30.moment(dayKey, cfg.format).valueOf();
   const over = (ms, min) => min > 0 && ms >= min * 6e4;
   const open = Object.entries((cfg.workLog || {})[dayKey] || {}).map(([k, segs]) => [k, (segs.find((s) => s[1] == null) || [])[0]]).filter(([, a]) => a != null).sort((x, y) => y[1] - x[1]);
   let text, overdue = false, forgotten = false, warning = false;
@@ -18077,23 +18317,19 @@ async function refreshStatusCapacity(plugin, opts = {}) {
   }
   try {
     const cfg = plugin.settings;
-    const file = plugin.todayFile();
-    if (!file || cfg.statusBar === false) {
+    if (cfg.statusBar === false) {
       plugin._capText = "";
       plugin._capWarn = false;
       return;
     }
-    const dayKey = plugin.journalKey(file) || file.basename;
-    const { content } = await plugin.readEffectiveJournal(file, { live: true });
-    const items = parseJournal(content, cfg);
-    plugin.withCalendar(items, plugin.today());
-    const m = OB26.moment();
-    const now = normalize(m.hours() * 60 + m.minutes(), cfg);
-    const bounds = (cfg.dayBounds || {})[dayKey] || {};
-    applyWork(items, cfg, dayKey, now, 0, bounds);
-    const C = capacity(items, schedule(items, cfg, now, 0, bounds), cfg, now, 0, bounds);
-    plugin._capText = capSummary(C);
-    plugin._capWarn = C.tone === "warning";
+    const day = await evaluateJournalDay(plugin, { live: true, includeMirrors: true, includeCapacity: true });
+    if (!day.file || !day.C) {
+      plugin._capText = "";
+      plugin._capWarn = false;
+      return;
+    }
+    plugin._capText = capSummary(day.C);
+    plugin._capWarn = day.C.tone === "warning";
   } catch (e) {
     console.error("[螺旋日程] 状态栏容量", e);
   }
@@ -18102,7 +18338,7 @@ async function handleStatusBarClick(plugin, ev) {
   if (!ev.altKey && !ev.shiftKey) return plugin.activate();
   const file = plugin.todayFile();
   if (!file) {
-    new OB26.Notice(t("plugin.no_daily_note_for_today"));
+    new OB30.Notice(t("plugin.no_daily_note_for_today"));
     return;
   }
   let line = 0;
@@ -18170,7 +18406,7 @@ function nudgeMainline(plugin, file, M, key) {
   const cfg = plugin.settings;
   const times = String(cfg.mainNudge || "").split(/[,，、\s]+/).map((x) => parseHourClock(x)).filter((h) => h != null).map((h) => normalize(Math.round(h * 60), cfg));
   if (!times.length) return;
-  const m = OB26.moment(), now = normalize(m.hours() * 60 + m.minutes(), cfg);
+  const m = OB30.moment(), now = normalize(m.hours() * 60 + m.minutes(), cfg);
   const nudged = cfg.mainNudged || (cfg.mainNudged = {});
   for (const k of Object.keys(nudged)) if (k !== key) delete nudged[k];
   const sent = nudged[key] || (nudged[key] = []);
@@ -18194,10 +18430,10 @@ function nudgeMainline(plugin, file, M, key) {
 function checkMainlineGoals(plugin, file, content, M = mainOf(content)) {
   if (plugin.settings.showMain === false || plugin.settings.requireMainGoal === false || !M.tasks.length) return;
   const lines = splitLines(content), items = parseJournal(content, plugin.settings), A = new Set(M.tasks.map((x) => x.line));
-  const ai = plugin.aiWork(lines, items, plugin.autoKeys(plugin.journalKey(file)));
+  const ai = plugin.aiWork(lines, items, plugin.autoKeys(resolveJournalDayKey(plugin, file)));
   const activePomoKey = plugin.settings.pomodoro?.active?.task?.key || "";
   for (const tk of items) {
-    if (tk.kind === "task" && tk.state === "open" && tk.doing && A.has(tk.line) && !ai(tk) && !(activePomoKey && workKey(tk.label) === activePomoKey) && !goalUnder(lines, tk.line)) {
+    if (isOwnDoingTask(tk) && A.has(tk.line) && !ai(tk) && !(activePomoKey && workKey(tk.label) === activePomoKey) && !goalUnder(lines, tk.line)) {
       plugin.askGoal(file, tk.label, tk.line);
     }
   }
@@ -18207,24 +18443,27 @@ function promptMainlineGoal(plugin, file, label, line = null) {
   if (asking.has(key)) return;
   asking.add(key);
   new GoalModal(plugin.app, label, async (goal) => {
-    asking.delete(key);
-    if (!goal) {
-      await plugin.editTasks(file.path, [key], toTodo, { filter: (i) => i.doing, hint: line });
-      new OB26.Notice(t("plugin.mainline_task_has_no_goal_tpl", { v0: label.slice(0, 24) }));
-      return;
-    }
-    await plugin.journalQueue.enqueue(file, async () => {
-      for (let tries = 0; tries < 3; tries++) {
-        const base = await plugin.readJournal(file), lines = splitLines(base), eol = base.includes("\r\n") ? "\r\n" : "\n";
-        const tk = parseJournal(base, plugin.settings).find((i) => i.kind === "task" && workKey(i.label) === key);
-        if (!tk || goalUnder(lines, tk.line)) return;
-        lines.splice(tk.line + 1, 0, t("plugin.goal_tpl", { v0: /^\s*/.exec(lines[tk.line])[0], v1: goal }));
-        if (await plugin._writeJournalUnlocked(file, base, lines.join(eol))) {
-          plugin.sound("tick");
-          return;
-        }
+    try {
+      if (!goal) {
+        await plugin.editTasks(file.path, [key], toTodo, { filter: (i) => i.doing && i.inheritedFrom == null, hint: line });
+        new OB30.Notice(t("plugin.mainline_task_has_no_goal_tpl", { v0: label.slice(0, 24) }));
+        return;
       }
-    }, { tag: "ask-goal" });
+      await plugin.journalQueue.enqueue(file, async () => {
+        for (let tries = 0; tries < 3; tries++) {
+          const base = await plugin.readJournal(file), lines = splitLines(base), eol = base.includes("\r\n") ? "\r\n" : "\n";
+          const matches = parseJournal(base, plugin.settings).filter((i) => i.kind === "task" && workKey(i.label) === key);
+          const tk = (line != null ? matches.find((i) => i.line === line && i.state === "open") : null) || matches.find((i) => i.state === "open" && i.doing && !goalUnder(lines, i.line)) || matches.find((i) => i.state === "open" && !goalUnder(lines, i.line)) || matches[0];
+          if (!tk || !insertGoalLine(lines, tk.line, goal)) return;
+          if (await plugin._writeJournalUnlocked(file, base, lines.join(eol))) {
+            plugin.sound("tick");
+            return;
+          }
+        }
+      }, { tag: "ask-goal" });
+    } finally {
+      asking.delete(key);
+    }
   }).open();
 }
 function getMainlineHistory(plugin, date) {
@@ -18237,7 +18476,7 @@ function getMainlineHistory(plugin, date) {
 }
 
 // src/plugin/lifecycle-tools.js
-var OB27 = __toESM(require("obsidian"), 1);
+var OB31 = __toESM(require("obsidian"), 1);
 function accessPluginSecret(plugin, id, value) {
   var _a;
   const key = `nautilus-spiral-${id}`;
@@ -18322,8 +18561,8 @@ async function checkPluginUpdates(plugin, { manual = false } = {}) {
   if (plugin._updateCheckPromise) return plugin._updateCheckPromise;
   const run2 = (async () => {
     const fetchJson = async (url) => {
-      if (typeof OB27.requestUrl === "function") {
-        const res2 = await OB27.requestUrl({
+      if (typeof OB31.requestUrl === "function") {
+        const res2 = await OB31.requestUrl({
           url,
           headers: { Accept: "application/vnd.github+json", "User-Agent": "nautilus-spiral" }
         });
@@ -18346,12 +18585,12 @@ async function checkPluginUpdates(plugin, { manual = false } = {}) {
       if (shouldPromptUpdate(info.latestVersion, info.currentVersion, plugin.settings, { manual })) {
         plugin.promptUpdate(info);
       } else if (manual) {
-        new OB27.Notice(t("plugin.already_latest_version_tpl", { v0: info.currentVersion || plugin.manifest?.version || "" }), 4e3);
+        new OB31.Notice(t("plugin.already_latest_version_tpl", { v0: info.currentVersion || plugin.manifest?.version || "" }), 4e3);
       }
       return info;
     } catch (e) {
       if (manual && !plugin._unloaded) {
-        new OB27.Notice(t("plugin.update_check_failed_tpl", { v0: String(e?.message || e) }), 6e3);
+        new OB31.Notice(t("plugin.update_check_failed_tpl", { v0: String(e?.message || e) }), 6e3);
       }
       return null;
     }
@@ -18404,7 +18643,7 @@ function showUpdatePrompt(plugin, info) {
   });
   wrap.appendChild(bar);
   frag.appendChild(wrap);
-  noticeEl = new OB27.Notice(frag, 2e4);
+  noticeEl = new OB31.Notice(frag, 2e4);
 }
 function buildPluginDebugInfo(plugin) {
   return buildSanitizedDebugInfo({
@@ -18412,7 +18651,7 @@ function buildPluginDebugInfo(plugin) {
     schemaVersion: SETTINGS_SCHEMA_VERSION,
     platform: plugin.host.platform(),
     locale: getLocale(),
-    obsidianVersion: OB27.apiVersion || "",
+    obsidianVersion: OB31.apiVersion || "",
     hasAgentDeck: Boolean(plugin.agentDeck?.()),
     capabilities: plugin.host.capabilities,
     config: plugin.store.config,
@@ -18427,7 +18666,7 @@ async function copyPluginDebugInfo(plugin) {
   const info = typeof plugin.getDebugInfo === "function" ? plugin.getDebugInfo() : buildPluginDebugInfo(plugin);
   const text = JSON.stringify(info, null, 2);
   const ok = await plugin.host.writeClipboard(text);
-  new OB27.Notice(t(ok ? "settings.debug_info_copied" : "settings.debug_info_copy_failed"));
+  new OB31.Notice(t(ok ? "settings.debug_info_copied" : "settings.debug_info_copy_failed"));
   return ok;
 }
 function pruneStoredLogs(plugin) {
@@ -18439,36 +18678,26 @@ function pruneStoredLogs(plugin) {
     [cfg.pomodoroInterrupted || (cfg.pomodoroInterrupted = {}), 45],
     [cfg.mainLog || (cfg.mainLog = {}), 90]
   ]) {
-    const cutoff = OB27.moment().subtract(days, "days");
+    const cutoff = OB31.moment().subtract(days, "days");
     for (const k of Object.keys(store)) {
-      const d = OB27.moment(k, cfg.format, true);
+      const d = OB31.moment(k, cfg.format, true);
       if (!d.isValid() || d.isBefore(cutoff) || !Object.keys(store[k]).length) delete store[k];
     }
   }
-  const reasonCutoff = OB27.moment().subtract(180, "days");
+  const reasonCutoff = OB31.moment().subtract(180, "days");
   for (const rk of Object.keys(cfg.reviewReasons || (cfg.reviewReasons = {}))) {
     const dayPart = rk.split("|")[0] || "";
-    const d = OB27.moment(dayPart, [cfg.format, "YYYY-MM-DD", "YYYY_MM_DD"], true);
+    const d = OB31.moment(dayPart, [cfg.format, "YYYY-MM-DD", "YYYY_MM_DD"], true);
     if (d.isValid() && d.isBefore(reasonCutoff, "day")) delete cfg.reviewReasons[rk];
   }
 }
 
 // src/plugin/notifier.js
-var OB28 = __toESM(require("obsidian"), 1);
+var OB32 = __toESM(require("obsidian"), 1);
 async function buildCapacityText(plugin) {
-  const cfg = plugin.settings;
-  const date = plugin.today();
-  const dayKey = date.format(cfg.format);
-  const file = plugin.app.vault.getAbstractFileByPath(plugin.journalPath(date));
-  if (!isVaultFile(file)) return t("modals.no_daily_note_for_today_tpl", { v0: dayKey });
-  const items = parseJournal(await plugin.app.vault.read(file), cfg);
-  plugin.withCalendar(items, date);
-  const nowM = OB28.moment();
-  const now = normalize(nowM.hours() * 60 + nowM.minutes(), cfg);
-  const bounds = (cfg.dayBounds || {})[dayKey] || {};
-  applyWork(items, cfg, dayKey, now, 0, bounds);
-  const plan = schedule(items, cfg, now, 0, bounds);
-  const C = capacity(items, plan, cfg, now, 0, bounds);
+  const day = await evaluateJournalDay(plugin, { live: true, includeMirrors: true, includeCapacity: true });
+  if (!day.file || !day.C) return t("modals.no_daily_note_for_today_tpl", { v0: day.dayKey });
+  const { dayKey, items, plan, C, M } = day;
   const lines = [
     `${C.tone === "warning" ? "⚠️ " : ""}${capSummary(C)}`,
     t("plugin.schedulable_events_tpl", {
@@ -18493,16 +18722,14 @@ async function buildCapacityText(plugin) {
   const over = plan.queue.filter((tk) => tk.overflow);
   if (over.length) lines.push("", t("plugin.won_t_fit"), ...over.map((tk) => `· ${tk.label}`));
   if (plan.suspended.length) lines.push("", t("plugin.on_hold") + plan.suspended.map((tk) => tk.label).join(t("modals.list_sep")));
-  const tail = await buildDayTail(plugin, dayKey, items);
+  const tail = await buildDayTail(plugin, dayKey, items, M);
   if (tail.length) lines.push("", ...tail);
   return lines.join("\n");
 }
 async function buildTelegramReport(plugin, title = t("ai.nautilus_spiral")) {
-  const cfg = plugin.settings;
   const date = plugin.today();
-  const dayKey = date.format(cfg.format);
   const H = (s) => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
-  const nowM = OB28.moment();
+  const nowM = OB32.moment();
   const weekdayNames = "日一二三四五六";
   const head = t("plugin.b_b_tpl", {
     v0: H(title),
@@ -18510,16 +18737,9 @@ async function buildTelegramReport(plugin, title = t("ai.nautilus_spiral")) {
     v2: weekdayNames[date.day()],
     v3: nowM.format("HH:mm")
   });
-  const file = plugin.app.vault.getAbstractFileByPath(plugin.journalPath(date));
-  if (!isVaultFile(file)) return t("plugin.no_daily_note_for_today_tpl", { v0: head });
-  const items = parseJournal(await plugin.app.vault.read(file), cfg);
-  plugin.withCalendar(items, date);
-  const now = normalize(nowM.hours() * 60 + nowM.minutes(), cfg);
-  const bounds = (cfg.dayBounds || {})[dayKey] || {};
-  applyWork(items, cfg, dayKey, now, 0, bounds);
-  const plan = schedule(items, cfg, now, 0, bounds);
-  const S = bounds.start ?? cfg.dayStart * 60;
-  const E = bounds.end ?? cfg.dayEnd * 60;
+  const day = await evaluateJournalDay(plugin, { date, live: true, includeMirrors: true, includeCapacity: true });
+  if (!day.file || !day.C) return t("plugin.no_daily_note_for_today_tpl", { v0: head });
+  const { dayKey, now, S, E, items, plan, C, M } = day;
   const bar = (p, n = 10) => {
     const k = Math.round(Math.max(0, Math.min(1, p)) * n);
     return "▓".repeat(k) + "░".repeat(n - k);
@@ -18535,7 +18755,7 @@ async function buildTelegramReport(plugin, title = t("ai.nautilus_spiral")) {
     if ([...s].length > n) s = [...s].slice(0, n).join("") + "…";
     return (tk.prio ? "‼️ " : "") + H(s);
   };
-  const spent = (tk) => (tk.spentToday || 0) + (tk.spentBefore || 0);
+  const spent = resolveTaskSpentMinutes;
   const lines = [head, "━━━━━━━━━━━━━━━"];
   const goneFrac = (now - S) / (E - S);
   lines.push(t("plugin.of_today_gone_tpl", {
@@ -18545,7 +18765,6 @@ async function buildTelegramReport(plugin, title = t("ai.nautilus_spiral")) {
     v3: bar(goneFrac),
     v4: pct(goneFrac)
   }));
-  const C = capacity(items, plan, cfg, now, 0, bounds);
   lines.push(
     t("plugin.schedulable_b_b_planned_b_tpl", { v0: dur(C.available), v1: dur(C.demand) }) + t("plugin.b_b_free_tpl", {
       v0: C.status.key === "overload" ? "🔴" : C.status.key === "fragmented" ? "🟠" : "🟢",
@@ -18554,9 +18773,9 @@ async function buildTelegramReport(plugin, title = t("ai.nautilus_spiral")) {
       v3: C.left
     })
   );
-  const tasks = items.filter((i) => i.kind === "task" && !i.container);
-  const done = tasks.filter((i) => i.state === "done");
-  const openN = tasks.filter((i) => i.state === "open").length;
+  const done = items.filter(isCountedDoneTask);
+  const openTasksList = items.filter((i) => isScheduledTask(i) && i.state === "open");
+  const openN = openTasksList.length;
   const doneFrac = done.length / (done.length + openN || 1);
   lines.push(t("plugin.done_b_b_open_b_tpl", {
     v0: done.length,
@@ -18579,7 +18798,7 @@ async function buildTelegramReport(plugin, title = t("ai.nautilus_spiral")) {
       );
     }
   }
-  const paused = tasks.filter((tk) => tk.state === "open" && tk.paused);
+  const paused = openTasksList.filter((tk) => tk.paused);
   if (paused.length) {
     lines.push(t("plugin.paused_tpl", { v0: paused.map((tk) => L(tk, 16)).join(t("modals.list_sep")) }));
   }
@@ -18614,7 +18833,7 @@ async function buildTelegramReport(plugin, title = t("ai.nautilus_spiral")) {
   if (recent.length) {
     lines.push("", t("plugin.just_finished_tpl", { v0: recent.map((tk) => L(tk, 16)).join(t("modals.list_sep")) }));
   }
-  const tail = (await buildDayTail(plugin, dayKey, items)).slice(1);
+  const tail = (await buildDayTail(plugin, dayKey, items, M)).slice(1);
   if (tail.length) lines.push("", ...tail.map(H));
   lines.push("", t("plugin.i_send_now_anytime_to"));
   return lines.join("\n");
@@ -18698,7 +18917,7 @@ Content-Type: image/png\r
         body.set(p, o);
         o += p.length;
       }
-      await OB28.requestUrl({
+      await OB32.requestUrl({
         url: api("sendPhoto"),
         method: "POST",
         contentType: `multipart/form-data; boundary=${boundary}`,
@@ -18711,7 +18930,7 @@ Content-Type: image/png\r
     console.error("[nautilus-spiral] 螺旋图发不出去，只发文字", e);
   }
   if (!text) return sentPhoto;
-  await OB28.requestUrl({
+  await OB32.requestUrl({
     url: api("sendMessage"),
     method: "POST",
     contentType: "application/json",
@@ -18719,30 +18938,31 @@ Content-Type: image/png\r
   });
   return true;
 }
-async function buildDayTail(plugin, dayKey, items) {
+async function buildDayTail(plugin, dayKey, items, precomputedMain = null) {
   const out = [];
-  const done = items.filter((i) => i.kind === "task" && i.state === "done").length;
-  const open = items.filter((i) => i.kind === "task" && i.state === "open" && !i.container).length;
+  const done = items.filter(isCountedDoneTask).length;
+  const open = items.filter((i) => isScheduledTask(i) && i.state === "open").length;
   out.push(t("plugin.done_unfinished_tpl", { v0: done, v1: open }));
-  const mf = plugin.settings.showMain !== false && plugin.app.vault.getAbstractFileByPath(plugin.journalPath(OB28.moment(dayKey, plugin.settings.format)));
-  if (isVaultFile(mf)) {
-    const M = mainOf(await plugin.app.vault.cachedRead(mf));
+  let M = precomputedMain;
+  if (!M && plugin.settings.showMain !== false) {
+    const mf = plugin.app.vault.getAbstractFileByPath(plugin.journalPath(OB32.moment(dayKey, plugin.settings.format)));
+    if (isVaultFile(mf)) M = mainOf(await plugin.app.vault.cachedRead(mf));
+  }
+  if (M && M.total) {
     const left = M.tasks.filter((tk) => tk.state !== "done");
-    if (M.total) {
-      const suffix = left.length ? t("plugin.tg_unfinished_part_tpl", { v0: left.map((tk) => tk.label).join(t("modals.list_sep")) }) : t("plugin.tg_all_done_part");
-      out.push(t("plugin.mainline_tpl", {
-        v0: M.done,
-        v1: M.total,
-        v2: Math.round(M.done / M.total * 100),
-        v3: suffix
-      }));
-    }
+    const suffix = left.length ? t("plugin.tg_unfinished_part_tpl", { v0: left.map((tk) => tk.label).join(t("modals.list_sep")) }) : t("plugin.tg_all_done_part");
+    out.push(t("plugin.mainline_tpl", {
+      v0: M.done,
+      v1: M.total,
+      v2: Math.round(M.done / M.total * 100),
+      v3: suffix
+    }));
   }
   if (plugin.settings.showDayReview !== false) {
     const isToday = dayKey === plugin.today().format(plugin.settings.format);
     if (items.some((i) => i.kind === "task" && i.worked === void 0)) {
-      const m = OB28.moment();
-      applyWork(items, plugin.settings, dayKey, normalize(m.hours() * 60 + m.minutes(), plugin.settings), isToday ? 0 : -1, (plugin.settings.dayBounds || {})[dayKey] || {});
+      const m = OB32.moment();
+      applyWork(items, plugin.settings, dayKey, normalize(m.hours() * 60 + m.minutes(), plugin.settings), isToday ? 0 : -1, resolveDayBounds(plugin.settings, dayKey).bounds);
     }
     const s = dayReview(items, plugin.settings, { live: isToday, auto: plugin.autoKeys(dayKey) }).summary;
     if (s.comparedCount) {
@@ -18768,13 +18988,12 @@ async function buildDayTail(plugin, dayKey, items) {
 }
 async function markDayBoundary(plugin, kind, ms = Date.now()) {
   const cfg = plugin.settings;
-  const S = cfg.dayStart * 60;
   const d = new Date(ms);
   if (kind === "wake") {
     const dayKey2 = fmtDate(d, cfg.format);
     const wakeMin = Math.max(0, Math.round((d.getHours() * 60 + d.getMinutes()) / 5) * 5);
     await plugin.setBounds(dayKey2, "start", wakeMin);
-    const pe = ((cfg.dayBounds || {})[fmtDate(new Date(ms - 864e5), cfg.format)] || {}).end;
+    const pe = resolveDayBounds(cfg, fmtDate(new Date(ms - 864e5), cfg.format)).bounds.end;
     const slept = pe != null ? d.getHours() * 60 + d.getMinutes() + 1440 - pe : null;
     const sleepLine = slept != null && slept >= 60 && slept <= 20 * 60 ? t("plugin.slept_up_of_sleep_tpl", {
       v0: clock(pe),
@@ -18787,14 +19006,14 @@ async function markDayBoundary(plugin, kind, ms = Date.now()) {
   const { key: dayKey, t: raw } = aiDay(ms, cfg);
   const work = (cfg.workLog || {})[dayKey] || {};
   for (const segs of Object.values(work)) for (const seg of segs) if (seg[1] == null) seg[1] = Math.max(seg[0], Math.round(raw));
-  const startBound = ((cfg.dayBounds || {})[dayKey] || {}).start ?? S;
+  const startBound = resolveDayBounds(cfg, dayKey).start;
   const endMin = Math.min(36 * 60, Math.max(startBound + 30, Math.round(raw / 5) * 5));
   await plugin.setBounds(dayKey, "end", endMin);
   const file = plugin.app.vault.getAbstractFileByPath(joinFolder(cfg.folder, `${dayKey}.md`));
   const items = isVaultFile(file) ? parseJournal(await plugin.app.vault.read(file), cfg) : [];
-  const b = cfg.dayBounds[dayKey] || {};
+  const { start: resolvedStart } = resolveDayBounds(cfg, dayKey);
   return [
-    t("plugin.done_for_the_day_at_tpl", { v0: clockDay(endMin), v1: clockDay(b.start ?? S), v2: clockDay(endMin) }),
+    t("plugin.done_for_the_day_at_tpl", { v0: clockDay(endMin), v1: clockDay(resolvedStart), v2: clockDay(endMin) }),
     ...await buildDayTail(plugin, dayKey, items)
   ].join("\n");
 }
@@ -18802,7 +19021,7 @@ async function sendDiscordNotification(plugin, text) {
   const webhook = String(plugin.secret("discord-webhook") || "").trim();
   if (isValidDiscordWebhook(webhook)) {
     try {
-      const r = await OB28.requestUrl({
+      const r = await OB32.requestUrl({
         url: webhook,
         method: "POST",
         contentType: "application/json",
@@ -18888,7 +19107,7 @@ function showLocalNotification(plugin, title, body, file, line, actions = {}) {
     row.style.marginTop = "6px";
     row.style.display = "flex";
     row.style.gap = "6px";
-    const notice = new OB28.Notice(frag, 15e3);
+    const notice = new OB32.Notice(frag, 15e3);
     for (const k of actionKeys) {
       const btn = row.appendChild(document.createElement("button"));
       btn.textContent = k;
@@ -18902,7 +19121,7 @@ function showLocalNotification(plugin, title, body, file, line, actions = {}) {
     }
     return;
   }
-  if (!notified) new OB28.Notice(`${title}
+  if (!notified) new OB32.Notice(`${title}
 ${body}`, 8e3);
 }
 function sayNotification(plugin, title, body, file, line) {
@@ -18913,7 +19132,7 @@ ${body}`).then((sent) => {
 }
 
 // src/plugin/ai-cache.js
-var OB29 = __toESM(require("obsidian"), 1);
+var OB33 = __toESM(require("obsidian"), 1);
 function aiCalendarSig(cfg) {
   return `${journalDayCutoff(cfg)}|${cfg.format}`;
 }
@@ -18960,7 +19179,7 @@ async function loadAiFileCache(plugin, ai) {
   }
 }
 function buildAiCachePayload(ai) {
-  const cut = OB29.moment().subtract(AI_FRESH_DAYS + 7, "days").format("YYYY_MM_DD");
+  const cut = OB33.moment().subtract(AI_FRESH_DAYS + 7, "days").format("YYYY_MM_DD");
   const files = [];
   for (const [p, fc] of ai.files) {
     const days = [...fc.days].filter(([k]) => k >= cut).map(([k, d]) => [k, { prompts: d.prompts || 0, sess: [...d.sess] }]);
@@ -19316,11 +19535,11 @@ async function pollActiveGames(plugin, { force = false, fromWatch = false, nowMs
 }
 
 // src/plugin/pomodoro-controller.js
-var OB31 = __toESM(require("obsidian"), 1);
+var OB35 = __toESM(require("obsidian"), 1);
 
 // src/ui/modals/pomodoro-done-modal.js
-var OB30 = __toESM(require("obsidian"), 1);
-var PomodoroDoneModal = class extends OB30.Modal {
+var OB34 = __toESM(require("obsidian"), 1);
+var PomodoroDoneModal = class extends OB34.Modal {
   constructor(app, plugin, rec, opts = {}) {
     super(app);
     this.plugin = plugin;
@@ -19401,9 +19620,8 @@ async function findActiveDoingTaskRef(plugin, dayKey) {
   const work = (plugin.settings.workLog || {})[dayKey] || {};
   const seen = /* @__PURE__ */ new Set(), candidates = [];
   for (const item of parseJournal(content, plugin.settings)) {
-    if (item.kind !== "task" || item.state !== "open" || !item.doing || isAutoTask(item, auto)) continue;
-    const label2 = item.inheritedFrom != null ? item.inheritedLabel || workKey(item.label) : workKey(item.label);
-    const key2 = workKey(label2);
+    if (item.kind !== "task" || item.state !== "open" || !item.doing || item.substep || isAutoTask(item, auto)) continue;
+    const { label: label2, key: key2 } = resolveTaskOwner(item);
     if (!key2 || seen.has(key2) || isAutoKey(key2, auto)) continue;
     seen.add(key2);
     const openStart = ((work[key2] || []).find((s) => s[1] == null) || [])[0];
@@ -19418,7 +19636,7 @@ async function recordPomodoroWorkSpan(plugin, active, endMs) {
   var _a, _b, _c;
   if (!active?.task?.key || !Number.isFinite(active.start) || !Number.isFinite(endMs)) return false;
   if (endMs - active.start < 6e4) return false;
-  if (String(active.task.key).startsWith(AUTO_MARK.trim()) || plugin.autoKeys(active.dayKey).has(active.task.key)) return false;
+  if (isAutoKey(active.task.key, plugin.autoKeys(active.dayKey))) return false;
   const r = pomoTimeRange({ start: active.start, end: endMs }, plugin.settings);
   if (!r) return false;
   const segStart = Math.round(r[0]);
@@ -19451,10 +19669,7 @@ async function startPomodoroSession(plugin, minutes = null, taskSpec = null) {
   const dayKey = plugin.today().format(plugin.settings.format);
   let nextKey = null;
   if (taskSpec?.ref) nextKey = taskSpec.ref.key;
-  else if (taskSpec?.file && taskSpec?.item) {
-    const label = taskSpec.item.inheritedFrom != null ? taskSpec.item.inheritedLabel || workKey(taskSpec.item.label) : workKey(taskSpec.item.label);
-    nextKey = workKey(label);
-  }
+  else if (taskSpec?.file && taskSpec?.item) nextKey = resolveTaskOwner(taskSpec.item).key;
   if (p.active) {
     const prevActive = p.active;
     await stopPomodoroSession(plugin, false, { ask: false, silent: true });
@@ -19469,22 +19684,22 @@ async function startPomodoroSession(plugin, minutes = null, taskSpec = null) {
     taskRef = { ...taskSpec.ref };
   } else if (taskSpec?.file && taskSpec?.item) {
     const { file, item } = taskSpec;
-    const targetLine = item.inheritedFrom != null ? item.inheritedFrom : item.line;
-    const label = item.inheritedFrom != null ? item.inheritedLabel || workKey(item.label) : workKey(item.label);
-    taskRef = { path: file.path, key: workKey(label), label };
+    const owner = resolveTaskOwner(item);
+    const targetLine = owner.line;
+    taskRef = { path: file.path, key: owner.key, label: owner.label };
     if (targetLine != null && canonKw(item.kw) !== "DOING") {
       let nextRaw = null;
       const n = await plugin.editFile(file, (lines) => {
         let ln = targetLine;
-        const parsed = parseJournal(lines.join("\n"), plugin.settings).filter((tk) => tk.kind === "task" && tk.state !== "done" && workKey(tk.inheritedFrom != null ? tk.inheritedLabel || tk.label : tk.label) === taskRef.key);
+        const parsed = parseJournal(lines.join("\n"), plugin.settings).filter((tk) => tk.kind === "task" && tk.state !== "done" && resolveTaskOwner(tk).key === taskRef.key);
         if (parsed.length) {
-          const exact = parsed.find((tk) => (tk.inheritedFrom != null ? tk.inheritedFrom : tk.line) === ln);
+          const exact = parsed.find((tk) => resolveTaskOwner(tk).line === ln);
           const pick = exact || parsed[0];
-          ln = pick.inheritedFrom != null ? pick.inheritedFrom : pick.line;
+          ln = resolveTaskOwner(pick).line;
         }
         const cur = lines[ln];
         if (cur == null) return 0;
-        const next = toKeyword(cur, "DOING", OB31.moment().format("HH:mm"));
+        const next = toKeyword(cur, "DOING", OB35.moment().format("HH:mm"));
         if (next === cur) return 0;
         lines[ln] = next;
         nextRaw = next;
@@ -19519,21 +19734,21 @@ async function startPomodoroSessionAtCursor(plugin, editor, view) {
   const file = view?.file;
   const todayPath = plugin.journalPath(plugin.today());
   if (!isVaultFile(file) || file.path !== todayPath) {
-    new OB31.Notice(t("plugin.use_this_on_a_task"));
+    new OB35.Notice(t("plugin.use_this_on_a_task"));
     return null;
   }
   const line = editor.getCursor().line;
   const dayKey = plugin.today().format(plugin.settings.format);
   const item = parseJournal(editor.getValue(), plugin.settings).find((i) => i.kind === "task" && i.line === line);
   if (!item || item.state === "done" || isAutoTask(item, plugin.autoKeys(dayKey))) {
-    new OB31.Notice(t("plugin.current_line_is_not_an"));
+    new OB35.Notice(t("plugin.current_line_is_not_an"));
     return null;
   }
   return startPomodoroSession(plugin, null, { file, dayKey, item });
 }
 async function resumePomodoroDoingState(plugin, taskRef, dayKey = plugin.today().format(plugin.settings.format)) {
   var _a, _b, _c;
-  if (!taskRef?.key || String(taskRef.key).startsWith(AUTO_MARK.trim()) || plugin.autoKeys(dayKey).has(taskRef.key)) return false;
+  if (!taskRef?.key || isAutoKey(taskRef.key, plugin.autoKeys(dayKey))) return false;
   const work = (_b = (_a = plugin.settings).workLog || (_a.workLog = {}))[dayKey] || (_b[dayKey] = {});
   const segs = work[_c = taskRef.key] || (work[_c] = []);
   if (segs.some((s) => s[1] == null)) return false;
@@ -19587,7 +19802,7 @@ async function completePomodoroSession(plugin) {
   if (!done) return;
   if (!done.task) plugin._pomoModalTask = null;
   const doneLabel = done.task?.label || done.label || "";
-  new OB31.Notice(
+  new OB35.Notice(
     t("plugin.pomodoro_done_tpl", {
       v0: dur(done.minutes),
       v1: doneLabel ? ` · ${doneLabel}` : ""
@@ -19601,15 +19816,15 @@ async function setPomodoroTaskKeywordState(plugin, taskRef, kw) {
   const file = plugin.app?.vault?.getAbstractFileByPath(taskRef.path);
   if (!isVaultFile(file)) return false;
   const content = await plugin.readLiveContent(file);
-  const hit = parseJournal(content, plugin.settings).find((tk) => tk.kind === "task" && tk.state !== "done" && workKey(tk.inheritedFrom != null ? tk.inheritedLabel || tk.label : tk.label) === taskRef.key);
+  const hit = parseJournal(content, plugin.settings).find((tk) => tk.kind === "task" && tk.state !== "done" && resolveTaskOwner(tk).key === taskRef.key);
   if (!hit || hit.line == null) return false;
-  const targetLine = hit.inheritedFrom != null ? hit.inheritedFrom : hit.line;
+  const targetLine = resolveTaskOwner(hit).line;
   const hasClock = !!hit.clock;
   let nextRaw = null;
   const n = await plugin.editFile(file, (lines) => {
     const cur = lines[targetLine];
     if (cur == null) return 0;
-    const next = toKeyword(cur, kw, OB31.moment().format("HH:mm"), { hasClock });
+    const next = toKeyword(cur, kw, OB35.moment().format("HH:mm"), { hasClock });
     if (next === cur) return 0;
     lines[targetLine] = next;
     nextRaw = next;
@@ -19628,34 +19843,30 @@ async function openPomodoroTaskLine(plugin, taskRef) {
   const file = plugin.app.vault.getAbstractFileByPath(taskRef.path);
   if (!isVaultFile(file)) return;
   const content = await plugin.readLiveContent(file);
-  const hit = parseJournal(content, plugin.settings).find((tk) => tk.kind === "task" && workKey(tk.label) === taskRef.key);
-  await plugin.openLine(file, hit ? hit.line : 0);
+  const tasks = parseJournal(content, plugin.settings).filter((tk) => tk.kind === "task");
+  const hit = tasks.find((tk) => resolveTaskOwner(tk).key === taskRef.key) || tasks.find((tk) => workKey(tk.label) === taskRef.key);
+  await plugin.openLine(file, hit ? resolveTaskOwner(hit).line : 0);
 }
 
 // src/plugin/review-runner.js
-var OB32 = __toESM(require("obsidian"), 1);
+var OB36 = __toESM(require("obsidian"), 1);
 async function buildDayReviewStatusData(plugin) {
   const cfg = plugin.settings;
-  const date = plugin.today();
-  const dayKey = date.format(cfg.format);
-  const m = OB32.moment();
-  const now = normalize(m.hours() * 60 + m.minutes(), cfg);
-  const bounds = (cfg.dayBounds || {})[dayKey] || {};
-  const S = bounds.start ?? cfg.dayStart * 60;
-  const E = bounds.end ?? cfg.dayEnd * 60;
+  const day = await evaluateJournalDay(plugin, { live: true, includeMirrors: true, includeCapacity: true });
+  const { date, dayKey, now, S, E, file, items, plan, C } = day;
   const d = {
     date,
     dayKey,
     now,
     S,
     E,
-    file: plugin.todayFile(),
+    file,
     doing: [],
     suspended: [],
     next: [],
     over: [],
     events: [],
-    C: null,
+    C,
     done: 0,
     open: 0,
     review: null,
@@ -19663,15 +19874,10 @@ async function buildDayReviewStatusData(plugin) {
     gaps: null
   };
   if (!d.file) return d;
-  const items = parseJournal(await plugin.readLiveContent(d.file), cfg);
-  plugin.withCalendar(items, date);
-  applyWork(items, cfg, dayKey, now, 0, bounds);
-  const plan = schedule(items, cfg, now, 0, bounds);
-  d.C = capacity(items, plan, cfg, now, 0, bounds);
   const auto = plugin.autoKeys(dayKey);
-  const base = OB32.moment(dayKey, cfg.format).valueOf();
+  const base = OB36.moment(dayKey, cfg.format).valueOf();
   const work = (cfg.workLog || {})[dayKey] || {};
-  const open = items.filter((tk) => tk.kind === "task" && tk.state === "open" && !tk.container);
+  const open = items.filter((tk) => isScheduledTask(tk) && tk.state === "open");
   d.doing = open.filter((tk) => tk.doing).map((tk) => {
     const seg = (work[workKey(tk.label)] || []).find((s) => s[1] == null);
     return { item: tk, auto: isAutoTask(tk, auto), since: seg ? base + seg[0] * 6e4 : null, spent: tk.spentToday };
@@ -19680,8 +19886,7 @@ async function buildDayReviewStatusData(plugin) {
   d.next = plan.queue.filter((tk) => !tk.doing && tk.segments.length > tk.workedN).sort((a, b) => a.segments[a.workedN][0] - b.segments[b.workedN][0]).slice(0, 5);
   d.over = plan.queue.filter((tk) => tk.overflow);
   d.events = items.filter((i) => i.kind === "event" && i.end > now).sort((a, b) => a.start - b.start).slice(0, 3);
-  const tasks = items.filter((i) => i.kind === "task" && !i.container);
-  d.done = tasks.filter((i) => i.state === "done").length;
+  d.done = items.filter(isCountedDoneTask).length;
   d.open = open.length;
   d.review = cfg.showDayReview !== false ? dayReview(items, cfg, { live: true, auto }).summary : null;
   d.ai = cfg.showAi !== false ? aiPick((await plugin.aiUsage()).days[dayKey], cfg) : null;
@@ -19691,19 +19896,15 @@ async function buildDayReviewStatusData(plugin) {
 }
 async function showDoingAiModal(plugin) {
   const cfg = plugin.settings;
-  const file = plugin.todayFile();
-  if (!file) {
-    new OB32.Notice(t("plugin.no_daily_note_for_today"));
+  const day = await evaluateJournalDay(plugin, { live: true, includeMirrors: true, includeCapacity: false });
+  if (!day.file) {
+    new OB36.Notice(t("plugin.no_daily_note_for_today"));
     return;
   }
-  if (plugin.host.capabilities.desktop && !plugin._aiBusy) await plugin.scanAi();
-  const key = plugin.today().format(cfg.format);
+  if (plugin.host?.capabilities?.desktop && !plugin._aiBusy) await plugin.scanAi();
+  const { dayKey: key, now, items } = day;
   const ai = projectAiDay((await plugin.aiUsage()).days[key], cfg);
-  const items = parseJournal(await plugin.readLiveContent(file), cfg);
-  const m = OB32.moment();
-  const now = normalize(m.hours() * 60 + m.minutes(), cfg);
-  applyWork(items, cfg, key, now, 0, (cfg.dayBounds || {})[key] || {});
-  const doing = items.filter((tk) => tk.kind === "task" && tk.state === "open" && tk.doing);
+  const doing = items.filter(isActiveDoingTask);
   const groups = [], matched = /* @__PURE__ */ new Set();
   for (const tk of doing) {
     const list = aiFor(tk.worked, ai?.list, tk.label);
@@ -19717,56 +19918,48 @@ async function showDoingAiModal(plugin) {
     groups.push({ name: t("plugin.sessions_running_now_that_match"), list: live });
   }
   if (!doing.length && !live.length) {
-    new OB32.Notice(t("plugin.nothing_in_progress_and_no"));
+    new OB36.Notice(t("plugin.nothing_in_progress_and_no"));
     return;
   }
   new AiSessionsModal(plugin, t("plugin.what_you_re_doing_agent"), groups).open();
 }
-async function computeEstimatedVsActualReview(plugin, days) {
+function getReviewFileCache(plugin) {
   const cfg = plugin.settings;
-  const rows = [];
   const maxCache = plugin._revFileCache || (plugin._revFileCache = /* @__PURE__ */ new Map());
   const cacheSig = `${cfg.format}|${cfg.dayStart}|${cfg.dayEnd}|${cfg.defaultDur}`;
   if (plugin._revFileSig !== cacheSig) {
     maxCache.clear();
     plugin._revFileSig = cacheSig;
   }
+  return maxCache;
+}
+async function loadCachedDayEstimateRows(plugin, file, dayKey, auto) {
+  const cfg = plugin.settings;
+  const maxCache = getReviewFileCache(plugin);
+  const workSnap = JSON.stringify((cfg.workLog || {})[dayKey] || null);
+  const prev = maxCache.get(file.path);
+  if (prev && prev.mtime === file.stat.mtime && prev.workSnap === workSnap) {
+    return prev.rows;
+  }
+  const text = await plugin.app.vault.cachedRead(file);
+  const lines = splitLines(text);
+  const items = parseJournal(text, cfg);
+  applyWork(items, cfg, dayKey, 0, -1, {});
+  const fileRows = extractEstimateRows(items, lines, { dayKey, path: file.path, auto });
+  maxCache.set(file.path, { mtime: file.stat.mtime, workSnap, rows: fileRows });
+  return fileRows;
+}
+async function computeEstimatedVsActualReview(plugin, days) {
+  const cfg = plugin.settings;
+  const rows = [];
+  getReviewFileCache(plugin);
   for (let i = 0; i < days; i++) {
     const d = plugin.today().subtract(i, "days");
     const f = plugin.app.vault.getAbstractFileByPath(plugin.journalPath(d));
     if (!isVaultFile(f)) continue;
     const key = d.format(cfg.format);
-    const workSnap = JSON.stringify((cfg.workLog || {})[key] || null);
-    const prev = maxCache.get(f.path);
-    if (prev && prev.mtime === f.stat.mtime && prev.workSnap === workSnap) {
-      rows.push(...prev.rows);
-      continue;
-    }
-    const text = await plugin.app.vault.cachedRead(f);
-    const lines = splitLines(text);
-    const items = parseJournal(text, cfg);
-    applyWork(items, cfg, key, 0, -1, {});
     const auto = typeof plugin.autoKeys === "function" ? plugin.autoKeys(key) : /* @__PURE__ */ new Set();
-    const fileRows = [];
-    for (const tk of items) {
-      if (tk.kind === "event") {
-        if (!tk.clock && !tk._hasChildAiWork) continue;
-        const est = Math.max(1, Math.round((tk.end || 0) - (tk.start || 0)));
-        const actual2 = resolveTaskActualMinutes(tk);
-        if (actual2 < 1) continue;
-        fileRows.push({ day: key, path: f.path, line: tk.line, label: tk.label, est, actual: actual2, cats: extractCats(lines[tk.line] || "") });
-        continue;
-      }
-      if (tk.kind !== "task" || tk.state !== "done" || !(tk.est > 0) || isAutoTask(tk, auto)) continue;
-      const clockTot = useClockTotal(tk);
-      const segs = resolveTaskWorkSegments(tk);
-      if (!segs.length && !clockTot) continue;
-      const actual = resolveTaskActualMinutes(tk);
-      if (actual < 1) continue;
-      fileRows.push({ day: key, path: f.path, line: tk.line, label: tk.label, est: tk.est, actual, cats: extractCats(lines[tk.line] || "") });
-    }
-    maxCache.set(f.path, { mtime: f.stat.mtime, workSnap, rows: fileRows });
-    rows.push(...fileRows);
+    rows.push(...await loadCachedDayEstimateRows(plugin, f, key, auto));
     if (i % 5 === 4) await new Promise((r) => setTimeout(r, 0));
   }
   return summarizeEstimateRows(rows, days);
@@ -19793,7 +19986,7 @@ async function computePeriodReviewDashboard(plugin, mode = "week", offset = 0) {
   if (end.isAfter(today, "day")) end = today.clone();
   const aiStore = cfg.showAi !== false ? await plugin.aiUsage({ skipScan: true }) : null;
   const gLog = cfg.trackGames ? await plugin.gameLog() : null;
-  const nowM = OB32.moment();
+  const nowM = OB36.moment();
   const realNow = normalize(nowM.hours() * 60 + nowM.minutes(), cfg);
   const snapshots = [];
   const autoKeysByDay = {};
@@ -19802,7 +19995,14 @@ async function computePeriodReviewDashboard(plugin, mode = "week", offset = 0) {
     const path = plugin.journalPath(d);
     const f = plugin.app.vault.getAbstractFileByPath(path);
     const isToday = d.isSame(today, "day");
-    const content = isVaultFile(f) ? isToday ? await plugin.readLiveContent(f) : await plugin.app.vault.cachedRead(f) : "";
+    let content = "";
+    if (isVaultFile(f)) {
+      if (isToday) {
+        content = typeof plugin.readEffectiveJournal === "function" ? (await plugin.readEffectiveJournal(f, { live: true })).content : await plugin.readLiveContent(f);
+      } else {
+        content = await plugin.app.vault.cachedRead(f);
+      }
+    }
     const calSnap = isVaultFile(f) ? plugin.cal?.cache?.get?.(d.format("YYYY-MM-DD")) || null : null;
     autoKeysByDay[dayKey] = plugin.autoKeys(dayKey);
     snapshots.push({
@@ -19812,7 +20012,7 @@ async function computePeriodReviewDashboard(plugin, mode = "week", offset = 0) {
       content,
       isToday,
       now: isToday ? realNow : null,
-      bounds: (cfg.dayBounds || {})[dayKey] || {},
+      bounds: resolveDayBounds(cfg, dayKey).bounds,
       workLog: (cfg.workLog || {})[dayKey] || {},
       mainLog: (cfg.mainLog || {})[dayKey] || null,
       aiDay: aiPick(aiStore?.days?.[dayKey], cfg),
@@ -19830,23 +20030,9 @@ async function computePeriodReviewDashboard(plugin, mode = "week", offset = 0) {
     if (!isVaultFile(f)) continue;
     const key = d.format(cfg.format);
     const wkLabel = `${d.isoWeekYear()}-W${pad(d.isoWeek())}`;
-    const cached = plugin._revFileCache?.get(f.path);
-    if (cached && cached.mtime === f.stat.mtime) {
-      for (const r of cached.rows) weeklyRows.push({ ...r, weekLabel: wkLabel });
-      continue;
-    }
-    const text = await plugin.app.vault.cachedRead(f);
-    const items = parseJournal(text, cfg);
-    applyWork(items, cfg, key, 0, -1, {});
     const auto = autoKeysByDay[key] || (typeof plugin.autoKeys === "function" ? plugin.autoKeys(key) : /* @__PURE__ */ new Set());
-    for (const tk of items) {
-      if (tk.kind === "task" && tk.state === "done" && tk.est > 0 && !isAutoTask(tk, auto)) {
-        const clockTot = useClockTotal(tk);
-        const segs = resolveTaskWorkSegments(tk);
-        if (!segs.length && !clockTot) continue;
-        const actual = resolveTaskActualMinutes(tk);
-        if (actual >= 1) weeklyRows.push({ day: key, est: tk.est, actual, weekLabel: wkLabel });
-      }
+    for (const r of await loadCachedDayEstimateRows(plugin, f, key, auto)) {
+      weeklyRows.push({ ...r, weekLabel: wkLabel });
     }
   }
   return buildPeriodReview(snapshots, cfg, {
@@ -19861,7 +20047,7 @@ async function computePeriodReviewDashboard(plugin, mode = "week", offset = 0) {
 }
 
 // src/plugin/widget-bridge.js
-var OB33 = __toESM(require("obsidian"), 1);
+var OB37 = __toESM(require("obsidian"), 1);
 async function buildWidgetClientSnapshot(plugin, { writeIds = false, includeLive = false } = {}) {
   const cfg = plugin.settings;
   const vaultName = plugin.app.vault?.getName?.() || "";
@@ -19881,7 +20067,7 @@ async function buildWidgetClientSnapshot(plugin, { writeIds = false, includeLive
   const lines = splitLines(content);
   const M = cfg.showMain === false ? null : jf ? mainOf(content) : plugin._main || null;
   const items = jf ? parseJournal(content, cfg) : [];
-  const doingItems = items.filter((i) => i.kind === "task" && i.state === "open" && i.doing);
+  const doingItems = items.filter(isOwnDoingTask);
   const ids = jf && writeIds ? await assignWidgetIds(plugin, jf, content, [...M ? M.tasks : [], ...doingItems], items, dayKey) : /* @__PURE__ */ new Map();
   const task = (tk) => tk && {
     label: tk.label,
@@ -19889,7 +20075,7 @@ async function buildWidgetClientSnapshot(plugin, { writeIds = false, includeLive
     goal: (goalUnder(lines, tk.line) || {}).text || "",
     link: link(day, "main", tk.label, ids.get(tk.line))
   };
-  const base = OB33.moment(dayKey, cfg.format).valueOf();
+  const base = OB37.moment(dayKey, cfg.format).valueOf();
   const work = (cfg.workLog || {})[dayKey] || {};
   const A = new Set(M ? M.tasks.map((tk) => tk.line) : []);
   const doing = !jf ? null : doingItems.map((i) => {
@@ -19907,16 +20093,12 @@ async function buildWidgetClientSnapshot(plugin, { writeIds = false, includeLive
       link: link(tk.path, "todo", tk.label, null, tk.line)
     }))
   };
-  const dayBounds = (cfg.dayBounds || {})[dayKey] || {};
-  const bounds = { start: dayBounds.start ?? cfg.dayStart * 60, end: dayBounds.end ?? cfg.dayEnd * 60 };
+  const { start, end } = resolveDayBounds(cfg, dayKey);
+  const bounds = { start, end };
   let liveCap = null;
-  if (includeLive) {
-    const mNow = OB33.moment();
-    const nowMin = normalize(mNow.hours() * 60 + mNow.minutes(), cfg);
-    const liveItems = items.map((it) => ({ ...it }));
-    plugin.withCalendar(liveItems, today);
-    applyWork(liveItems, cfg, dayKey, nowMin, 0, dayBounds);
-    liveCap = capacity(liveItems, schedule(liveItems, cfg, nowMin, 0, dayBounds), cfg, nowMin, 0, dayBounds);
+  if (includeLive && jf) {
+    const evalDay = await evaluateJournalDay(plugin, { file: jf, date: today, live: true, includeMirrors: true, includeCapacity: true });
+    liveCap = evalDay.C;
   }
   return {
     schemaVersion: 1,
@@ -20212,9 +20394,18 @@ async function applyWidgetCommand(plugin, rawCmd) {
   if (!file || cmd.day !== now) return false;
   await plugin.editFile(file, (lines) => {
     const base = lines.join("\n");
-    const hit = cmd.kind === "main" ? mainOf(base).tasks.find((tk) => tk.label === cmd.text) : parseJournal(base, cfg).find((i) => i.kind === "task" && i.state === "open" && workKey(i.label) === workKey(cmd.text));
+    const parsed = parseJournal(base, cfg);
+    let hit = null;
+    if (cmd.kind === "main") {
+      const mHit = mainOf(base).tasks.find((tk) => tk.label === cmd.text);
+      if (mHit) hit = parsed.find((i) => i.line === mHit.line) || mHit;
+    } else {
+      const targetKey = workKey(cmd.text);
+      hit = parsed.find((i) => isOwnDoingTask(i) && workKey(i.label) === targetKey) || parsed.find((i) => i.kind === "task" && i.state === "open" && workKey(i.label) === targetKey);
+    }
     if (!hit) return 0;
-    const next = cmd.done ? markDone(lines[hit.line], OB33.moment().format("HH:mm")) : markUndone(lines[hit.line]);
+    const nowStr = OB37.moment().format("HH:mm");
+    const next = cmd.done ? hit.clock ? toKeyword(lines[hit.line], "DONE", nowStr, { hasClock: true }) : markDone(lines[hit.line], nowStr) : markUndone(lines[hit.line]);
     if (next === lines[hit.line]) return 0;
     lines[hit.line] = next;
     return 1;
@@ -20223,7 +20414,7 @@ async function applyWidgetCommand(plugin, rawCmd) {
 }
 
 // src/plugin/nautilus-spiral.js
-var NautilusSpiral = class extends OB34.Plugin {
+var NautilusSpiral = class extends OB38.Plugin {
   get host() {
     if (!this._host) this._host = defaultHost;
     return this._host;
@@ -20245,7 +20436,7 @@ var NautilusSpiral = class extends OB34.Plugin {
       this._agentDeckBridge = new ObsidianAgentDeckBridge(
         () => this.agentDeck(),
         (dayKey, format) => {
-          const d = OB34.moment(dayKey, format || this.settings?.format, true);
+          const d = OB38.moment(dayKey, format || this.settings?.format, true);
           return d.isValid() ? d.format("YYYY_MM_DD") : "";
         }
       );
@@ -20267,7 +20458,7 @@ var NautilusSpiral = class extends OB34.Plugin {
         this.secret("discord-webhook", legacyWebhook);
       } else if (!hasKeychain && isValidDiscordWebhook(legacyWebhook)) {
         try {
-          new OB34.Notice(t("plugin.legacy_discord_webhook_in_data"), 1e4);
+          new OB38.Notice(t("plugin.legacy_discord_webhook_in_data"), 1e4);
         } catch {
         }
       }
@@ -20289,7 +20480,7 @@ var NautilusSpiral = class extends OB34.Plugin {
       set: (id, value) => this.secret(`google-${id}`, value),
       clientId: () => String(this.settings.googleClientId || "").trim(),
       http: async (req) => {
-        const r = await OB34.requestUrl({ ...req, throw: false });
+        const r = await OB38.requestUrl({ ...req, throw: false });
         let json = null;
         try {
           json = r.json;
@@ -20319,9 +20510,9 @@ var NautilusSpiral = class extends OB34.Plugin {
       applyCommand: (cmd) => this.widgetApply(cmd)
     };
     this.api = createNautilusSpiralApi(this, { schemaVersion: SETTINGS_SCHEMA_VERSION });
-    this.saveSoon = OB34.debounce(() => this.saveData(this.settings), 1e3, true);
+    this.saveSoon = OB38.debounce(() => this.saveData(this.settings), 1e3, true);
     this.journalDetect();
-    this.refresh = OB34.debounce(() => {
+    this.refresh = OB38.debounce(() => {
       if (this.dragging || this._unloaded) return;
       this.views().forEach((v) => v.render());
       for (const embed of this.spiralEmbeds || []) embed.render();
@@ -20357,7 +20548,8 @@ var NautilusSpiral = class extends OB34.Plugin {
       const text = p.text ? await this.app.vault.cachedRead(f) : "";
       const W = (x) => String(x).toWellFormed();
       const same = (x) => p.kind === "doing" ? workKey(W(x.label)) === workKey(p.text) : W(x.label) === p.text;
-      const byId = p.id && text ? splitLines(text).findIndex((l) => new RegExp(`\\s\\^${p.id.replace(/[^\w-]/g, "")}\\s*$`).test(l)) : -1;
+      const cleanId = p.id ? String(p.id).replace(/[^\w-]/g, "") : "";
+      const byId = cleanId && text ? findBlockIdLine(splitLines(text), cleanId) : -1;
       if (byId >= 0) return this.openLine(f, byId);
       const list = !text ? [] : p.kind === "plan" ? ganttOf(text) : p.kind === "todo" ? openTasks(text) : p.kind === "doing" ? parseJournal(text, this.settings).filter((i) => i.kind === "task") : mainOf(text).tasks;
       const hit = list.find((x) => same(x) && (p.line == null || x.line === +p.line)) || list.find(same);
@@ -20374,7 +20566,7 @@ var NautilusSpiral = class extends OB34.Plugin {
     }));
     this.registerEvent(this.app.workspace.on("file-open", (f) => {
       if (!isVaultFile(f) || !inJournalDir(f.path, this.settings.folder, this.settings.format)) return;
-      const d = OB34.moment(this.journalKey(f), this.settings.format, true);
+      const d = OB38.moment(this.journalKey(f), this.settings.format, true);
       if (!d.isValid()) return;
       const offset = d.startOf("day").diff(this.today(), "days");
       for (const v of this.views()) if (v.offset !== offset) v.go(offset);
@@ -20492,7 +20684,7 @@ var NautilusSpiral = class extends OB34.Plugin {
         editor: true,
         run: (editor, view) => {
           if (!this.spiralEmbedDate(view?.file)) {
-            new OB34.Notice(t("plugin.open_a_daily_note_first"));
+            new OB38.Notice(t("plugin.open_a_daily_note_first"));
             return;
           }
           const line = editor.getCursor().line;
@@ -20615,6 +20807,9 @@ var NautilusSpiral = class extends OB34.Plugin {
   }
   prepareSpiralDay(file, date, opts) {
     return prepareSpiralDayData(this, file, date, opts);
+  }
+  async evaluateDay(opts) {
+    return evaluateJournalDay(this, opts);
   }
   async resolveJournalMirrors(content, sourcePath = "") {
     return resolveJournalMirrorLines(this, content, sourcePath);
@@ -20793,7 +20988,7 @@ var NautilusSpiral = class extends OB34.Plugin {
   }
   setupWidgetInbox() {
     if (!this.host.capabilities.widgets) return;
-    this.inboxSoon = OB34.debounce(() => this.widgetInbox(), 250, true);
+    this.inboxSoon = OB38.debounce(() => this.widgetInbox(), 250, true);
     this.ensureWidgetInbox();
     if (!this.settings.widgets) return;
     this.widgetInbox();
@@ -20851,7 +21046,7 @@ var NautilusSpiral = class extends OB34.Plugin {
   }
   spiralEmbedDate(file) {
     if (!isVaultFile(file) || file.extension !== "md" || !inJournalDir(file.path, this.settings.folder, this.settings.format)) return null;
-    const date = OB34.moment(this.journalKey(file), this.settings.format, true);
+    const date = OB38.moment(this.journalKey(file), this.settings.format, true);
     return date.isValid() ? date.startOf("day") : null;
   }
   registerSpiralEmbeds() {
@@ -21016,7 +21211,7 @@ var NautilusSpiral = class extends OB34.Plugin {
     if (!sid || !/^[0-9a-f-]{36}$/i.test(sid)) return;
     this.host.openExternalUrl(
       `claude://resume?session=${sid}`,
-      (e) => new OB34.Notice(t("plugin.can_t_open_the_claude") + (e?.message || e))
+      (e) => new OB38.Notice(t("plugin.can_t_open_the_claude") + (e?.message || e))
     );
   }
   sound(name) {
@@ -21164,8 +21359,23 @@ var core = {
   upsertManualActualTimeLines,
   ganttOf,
   goalUnder,
+  insertGoalLine,
+  findDirectChildIndent,
+  checkboxToKw,
+  classifyTaskKw,
+  shouldInheritAncestorState,
+  isCarriedOverLabel,
+  resolveEffectiveClock,
+  resolveTaskSpentMinutes,
+  hasRecordedTaskWork,
   WIDGET_BLOCK_ID_RE,
+  findBlockIdLine,
   isWidgetBlockId,
+  isActiveDoingTask,
+  isOwnDoingTask,
+  resolveTaskOwner,
+  formatDoneTaskTime,
+  clipWorkedToMinute,
   widgetBlockIdRanges,
   redirectHiddenWidgetIdTransaction,
   withProgress,
@@ -21193,6 +21403,7 @@ var core = {
   allSchedulePresets,
   matchSchedulePreset,
   computeSpiralBounds,
+  resolveDayBounds,
   parseActualTimeInput,
   parseClockInput,
   resolveBoundInput,
@@ -21254,6 +21465,7 @@ var core = {
   formatTaskDur,
   formatTaskTip,
   dayReview,
+  extractEstimateRows,
   parseClock,
   GoogleCalendar,
   kwSnapshot,

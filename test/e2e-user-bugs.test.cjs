@@ -1,0 +1,1002 @@
+const assert = require("node:assert/strict");
+const { DEFAULT_SOURCE, loadBuiltBundle } = require("./helpers.cjs");
+
+function makeDomEl(tag = "div", opts = {}) {
+  const classSet = new Set(String(opts.cls || "").split(/\s+/).filter(Boolean));
+  const syncCls = (node) => {
+    node.cls = [...classSet].join(" ");
+    node.className = node.cls;
+  };
+  const el = {
+    tag,
+    tagName: String(tag || "div").toUpperCase(),
+    cls: [...classSet].join(" "),
+    className: [...classSet].join(" "),
+    text: opts.text ?? "",
+    textContent: opts.text ?? "",
+    children: [],
+    attrs: { ...(opts.attr || {}) },
+    style: {
+      values: {},
+      setProperty(k, v) { this.values[k] = v; },
+      removeProperty(k) { delete this.values[k]; },
+      getPropertyValue(k) { return this.values[k] || ""; },
+    },
+    classList: {
+      add(...cs) { for (const c of cs) if (c) classSet.add(c); syncCls(el); },
+      remove(...cs) { for (const c of cs) classSet.delete(c); syncCls(el); },
+      toggle(c, force) {
+        if (force === undefined) force = !classSet.has(c);
+        if (force) classSet.add(c);
+        else classSet.delete(c);
+        syncCls(el);
+      },
+      contains(c) { return classSet.has(c); },
+    },
+    addClass(...cs) { for (const c of String(cs.join(" ")).split(/\s+/).filter(Boolean)) classSet.add(c); syncCls(el); },
+    removeClass(...cs) { for (const c of cs) classSet.delete(c); syncCls(el); },
+    toggleClass(c, force) { el.classList.toggle(c, force); },
+    hasClass(c) { return classSet.has(c); },
+    empty() { el.children = []; },
+    replaceChildren(...kids) { el.children = kids; },
+    remove() {},
+    setText(t) { el.text = String(t ?? ""); el.textContent = el.text; },
+    appendText(t) { el.text += String(t ?? ""); el.textContent = el.text; },
+    setAttribute(k, v) {
+      el.attrs[k] = String(v);
+      if (k === "class") {
+        classSet.clear();
+        for (const c of String(v || "").split(/\s+/).filter(Boolean)) classSet.add(c);
+        syncCls(el);
+      }
+    },
+    setAttr(k, v) { el.attrs[k] = String(v); },
+    appendChild(child) { el.children.push(child); child.parentElement = el; return child; },
+    insertBefore(child, ref) {
+      const idx = el.children.indexOf(ref);
+      if (idx < 0) el.children.push(child);
+      else el.children.splice(idx, 0, child);
+      child.parentElement = el;
+      return child;
+    },
+    createDiv(o = {}) { return el.createEl("div", o); },
+    createSpan(o = {}) { return el.createEl("span", o); },
+    createEl(t, o = {}) {
+      const c = makeDomEl(t, o);
+      c.parentElement = el;
+      el.children.push(c);
+      return c;
+    },
+    addEventListener() {},
+    removeEventListener() {},
+    querySelectorAll() { return []; },
+    querySelector() { return null; },
+    focus() {},
+    closest() { return null; },
+    getBoundingClientRect() { return { left: 0, right: 100, top: 0, bottom: 20, width: 100, height: 20 }; },
+    parentElement: null,
+  };
+  return el;
+}
+
+const collectText = (node) => {
+  const parts = [];
+  if (node.text) parts.push(node.text);
+  if (node.textContent && node.textContent !== node.text) parts.push(node.textContent);
+  for (const c of node.children || []) parts.push(collectText(c));
+  return parts.join(" ");
+};
+
+const findByCls = (node, cls) => {
+  const hits = [];
+  if (String(node.cls || "").split(/\s+/).includes(cls)) hits.push(node);
+  for (const c of node.children || []) hits.push(...findByCls(c, cls));
+  return hits;
+};
+
+(async () => {
+  const openedModals = [];
+  const notices = [];
+  const notifications = [];
+  const builtMenus = [];
+  const fakeDoc = {
+    documentElement: makeDomEl("html"),
+    body: makeDomEl("body"),
+    createComment: () => ({}),
+    createElement: (t) => makeDomEl(t),
+    createElementNS: (_ns, t) => makeDomEl(t),
+    querySelectorAll: () => [],
+    addEventListener: () => {},
+    removeEventListener: () => {},
+  };
+  const fakeWin = {
+    document: fakeDoc,
+    MutationObserver: class { observe() {} disconnect() {} },
+    setInterval: () => 1,
+    clearInterval: () => {},
+    setTimeout: () => 1,
+    clearTimeout: () => {},
+  };
+  fakeDoc.defaultView = fakeWin;
+
+  // Current local time 2026-12-03 01:06 with late-night preset (dayCutoff: 4 -> today = 2026-12-02)
+  const { Plugin, core, OB } = loadBuiltBundle(DEFAULT_SOURCE, {
+    lang: "zh",
+    defaultDate: new Date(2026, 11, 3, 1, 6, 0),
+    fixedHHmm: "01:06",
+    onModalOpen: (m) => { openedModals.push(m); },
+    onMenuBuild: (m) => { builtMenus.push(m); },
+    onNotice: (msg) => { notices.push(msg); },
+    obOverrides: {
+      MarkdownRenderChild: class {
+        constructor(containerEl) { this.containerEl = containerEl; }
+      },
+    },
+    extraGlobals: { document: fakeDoc, window: fakeWin, AbortController },
+  });
+
+  const makeRichMoment = (ymdStr) => {
+    const [y, mo, da] = ymdStr.split("-").map(Number);
+    let dt = new Date(y, mo - 1, da, 12, 0, 0);
+    const wrap = () => ({
+      format: (f) => {
+        const pad2 = (n) => String(n).padStart(2, "0");
+        const Y = dt.getFullYear(), M = dt.getMonth() + 1, D = dt.getDate();
+        if (f === "M/D") return `${M}/${D}`;
+        if (!f || f === "YYYY-MM-DD" || f === "ddd, MMM D, YYYY") return `${Y}-${pad2(M)}-${pad2(D)}`;
+        return `${Y}_${pad2(M)}_${pad2(D)}`;
+      },
+      isoWeekYear: () => dt.getFullYear(),
+      isoWeek: () => {
+        const jan1 = new Date(dt.getFullYear(), 0, 1);
+        return Math.ceil((((dt - jan1) / 86400000) + jan1.getDay() + 1) / 7);
+      },
+      startOf: () => wrap(),
+      endOf: () => wrap(),
+      clone: () => makeRichMoment(`${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, "0")}-${String(dt.getDate()).padStart(2, "0")}`),
+      add: (n) => { dt = new Date(dt.getTime() + n * 86400000); return wrap(); },
+      subtract: (n) => makeRichMoment((() => {
+        const s = new Date(dt.getTime() - n * 86400000);
+        return `${s.getFullYear()}-${String(s.getMonth() + 1).padStart(2, "0")}-${String(s.getDate()).padStart(2, "0")}`;
+      })()),
+      isAfter: (other) => wrap().format("YYYY-MM-DD") > other.format("YYYY-MM-DD"),
+      isSame: (other) => wrap().format("YYYY-MM-DD") === other.format("YYYY-MM-DD"),
+      diff: (other) => {
+        const a = wrap().format("YYYY-MM-DD").split("-").map(Number);
+        const b = other.format("YYYY-MM-DD").split("-").map(Number);
+        return Math.round((Date.UTC(a[0], a[1] - 1, a[2]) - Date.UTC(b[0], b[1] - 1, b[2])) / 86400000);
+      },
+      day: () => dt.getDay(),
+      hours: () => dt.getHours(),
+      minutes: () => dt.getMinutes(),
+      isValid: () => true,
+      valueOf: () => dt.getTime(),
+    });
+    return wrap();
+  };
+
+  const makeHarness = (initialFiles, extraCfg = {}) => {
+    const files = new Map();
+    const contents = new Map();
+    for (const [p, txt] of Object.entries(initialFiles)) {
+      files.set(p, new OB.TFile(p));
+      contents.set(p, txt);
+    }
+    const p = Object.create(Plugin.prototype);
+    p.settings = { ...JSON.parse(JSON.stringify(core.DEFAULTS)), ...extraCfg };
+    p.states = new Map();
+    p.kw = new Map();
+    p.cal = { cache: new Map() };
+    p.journalQueue = { enqueue: async (_f, fn) => fn() };
+    p.spiralEmbeds = new Set();
+    p.host = { openUrlScheme: () => "obsidian://nautilus-open", capabilities: { desktop: true } };
+    p.app = {
+      vault: {
+        getName: () => "TestVault",
+        getAbstractFileByPath: (fp) => files.get(fp) || null,
+        getFiles: () => [...files.values()],
+        getMarkdownFiles: () => [...files.values()],
+        read: async (f) => contents.get(f.path) || "",
+        cachedRead: async (f) => contents.get(f.path) || "",
+        process: async (f, fn) => {
+          const next = fn(contents.get(f.path) || "");
+          contents.set(f.path, next);
+          return next;
+        },
+      },
+      metadataCache: {
+        getFirstLinkpathDest: (target) => files.get(target.endsWith(".md") ? target : `${target}.md`) || null,
+      },
+      plugins: { plugins: {} },
+      workspace: { getLeavesOfType: () => [], iterateAllLeaves: () => {} },
+    };
+    p.journalDetect = () => {};
+    p.today = () => OB.moment("2026-12-02");
+    p.ensureToday = async () => {};
+    p.mainTick = async () => {
+      const file = p.todayFile();
+      const content = file ? await p.readLiveContent(file) : "";
+      const M = file ? core.mainOf(content) : null;
+      p._main = M;
+      if (M) p.goalCheck(file, content, M);
+    };
+    p.widgetTick = async () => {};
+    p.withCalendar = () => null;
+    p.agentDeck = () => null;
+    p.autoKeys = () => new Set();
+    p.journalView = () => null;
+    p.saveData = async () => {};
+    p.saveSoon = () => {};
+    p.sound = () => {};
+    p.notify = (title, body) => { notifications.push({ title, body }); };
+    p.say = () => {};
+    p.views = () => [];
+    p.refresh = () => {};
+    p.aiUsage = async () => ({ days: {} });
+    p.gameLog = async () => ({ days: {} });
+    p.aiDayData = async () => null;
+    p.gameDayData = async () => [];
+    p.mainHistory = () => [];
+    p.reviewData = () => null;
+    p.ensurePomodoro = () => (p.settings.pomodoro ||= { preset: "25", customMinutes: 45, active: null });
+    p.statusEl = makeDomEl("div");
+    p.statusEl.empty = () => { p.statusEl.children = []; };
+
+    const root = makeDomEl("div");
+    root.clientWidth = 360;
+    const view = Object.create(core.SpiralView.prototype);
+    view.app = p.app;
+    view.plugin = p;
+    view.offset = 0;
+    view.containerEl = { children: [null, root] };
+    view._clearPomoTimer = () => {};
+    view._hideDotTip = () => {};
+    view._taskPriority = core.taskPriority;
+
+    return { p, view, root, files, contents };
+  };
+
+  // =========================================================================
+  // E2E 1: Full Screenshot Scenario (Bug 1 + Bug 2 + Playback + Status + Review)
+  // =========================================================================
+  {
+    const dailyPath = "日记/2026-12-02.md";
+    const { p, view, root } = makeHarness(
+      {
+        [dailyPath]: [
+          "- DONE [#A] 今日备研 25% 30m",
+          "  ✓ 做完了",
+          "  [|] 看板 2",
+          "    - 🎯 目标：背单词x10、复习单词x10;",
+          "    - DONE 背单词x10",
+          "      - ⏱ 9:34-9:45",
+          "    - DONE 背单词x10、复习单词x10",
+          "      - ⏱ 13:35-13:52",
+          "## 下午",
+          "- DONE 填写干部3-7个文件",
+          "  - ⏱ 15:51–18:12 · 共 2h21m",
+          "- DONE 吃午饭",
+          "## 晚上",
+          "- DONE [#A] 今日备研 110m",
+          "  - ⏱ 9:34-9:45、13:35-13:52、00:03-01:05 · 共 1h33m",
+          "  - DONE 学习刑法 50m",
+          "    - ⏱ 00:04-00:39 · 共 35m",
+          "  - DONE 做练习1页 30m",
+          "    - ⏱ 00:35-01:05 · 共 30m",
+          "  - CANCELED 英语长难句x1 30m",
+          "    - TODO 取消子任务下的孙任务 10m",
+          "    - ⏱ 00:10-00:25",
+          "  - [-] 复选框取消项 15m",
+          "  - FAILED 失败项 20m",
+          "- DONE 08:00-08:30 带子清单母块 30m",
+          "  - [x] 子步骤甲",
+          "  - [x] 子步骤乙",
+        ].join("\n"),
+      },
+      {
+        folder: "日记",
+        format: "YYYY-MM-DD",
+        dayStart: 8,
+        dayEnd: 28,
+        dayCutoff: 4,
+        spiralCollapsed: true,
+        showPomodoro: false,
+        showDayReview: true,
+        showReview: true,
+        showAi: false,
+        trackGames: false,
+        doneTimes: {
+          "2026-12-02": {
+            "今日备研": 25 * 60 + 6,
+            "背单词x10": 18 * 60 + 27,
+            "背单词x10、复习单词x10": 18 * 60 + 27,
+            "填写干部3-7个文件": 18 * 60 + 19,
+            "吃午饭": 13 * 60 + 12,
+            "学习刑法": 25 * 60 + 6,
+            "做练习1页": 25 * 60 + 6,
+            "英语长难句x1": 25 * 60 + 6,
+          },
+        },
+      },
+    );
+
+    await view.render({ force: true });
+
+    const secTexts = findByCls(root, "naut-sec").map((s) => collectText(s));
+    assert.ok(secTexts.some((t) => t.includes("已完成 9")), `done section count excludes CANCELED/FAILED/[-] & substeps: ${secTexts}`);
+
+    const doneRows = findByCls(root, "naut-row").filter((r) => String(r.cls || "").includes("is-done"));
+    const doneRowTexts = doneRows.map((r) => collectText(r));
+
+    for (const dropped of ["英语长难句x1", "取消子任务下的孙任务", "复选框取消项", "失败项", "子步骤甲", "子步骤乙"]) {
+      assert.equal(doneRowTexts.some((t) => t.includes(dropped)), false, `dropped/substep "${dropped}" must not appear in 已完成`);
+    }
+
+    assert.ok(doneRowTexts.some((t) => t.includes("背单词x10") && t.includes("09:34–09:45") && t.includes("11m")), `single-segment range + dur: ${doneRowTexts}`);
+    assert.ok(doneRowTexts.some((t) => t.includes("背单词x10、复习单词x10") && t.includes("13:35–13:52") && t.includes("17m")), `single-segment range + dur: ${doneRowTexts}`);
+    assert.ok(doneRowTexts.some((t) => t.includes("填写干部3-7个文件") && t.includes("15:51–18:12") && t.includes("2h21m")), `single-segment range + dur: ${doneRowTexts}`);
+    assert.ok(doneRowTexts.some((t) => t.includes("学习刑法") && t.includes("次日 00:04–00:39") && t.includes("35m")), `next-day single-segment range: ${doneRowTexts}`);
+    assert.ok(doneRowTexts.some((t) => t.includes("做练习1页") && t.includes("次日 00:35–01:05") && t.includes("30m")), `next-day single-segment range: ${doneRowTexts}`);
+    assert.ok(doneRowTexts.some((t) => t.includes("今日备研") && t.includes("次日 01:05") && t.includes("1h33m")), `multi-segment doneAt & total: ${doneRowTexts}`);
+    assert.ok(doneRowTexts.some((t) => t.includes("吃午饭") && t.includes("13:12") && t.includes("未计时")), `untimed task keeps doneTimes clockDay: ${doneRowTexts}`);
+
+    const idxWord = doneRowTexts.findIndex((t) => t.includes("背单词x10") && t.includes("09:34–09:45"));
+    const idxLunch = doneRowTexts.findIndex((t) => t.includes("吃午饭"));
+    const idxWord2 = doneRowTexts.findIndex((t) => t.includes("背单词x10、复习单词x10"));
+    assert.ok(idxWord >= 0 && idxLunch > idxWord && idxWord2 > idxLunch, "completed tasks sort chronologically by settled doneAt");
+
+    // Day review DOM & summary exclude dropped tasks and substeps
+    const dayRevTexts = findByCls(root, "naut-dayrev").map((r) => collectText(r));
+    assert.equal(dayRevTexts.some((t) => t.includes("英语长难句x1")), false, "CANCELED child omitted from 今日复盘");
+    assert.equal(dayRevTexts.some((t) => t.includes("子步骤甲")), false, "substep omitted from 今日复盘");
+
+    // StatusModal data (buildDayReviewStatusData) counts only counted done tasks (no substeps, no dropped)
+    const stData = await p.statusData();
+    assert.equal(stData.done, 9, "StatusModal done count uses isCountedDoneTask");
+    assert.equal(stData.review.completedCount, stData.review.totalCount, "all counted non-dropped tasks completed");
+
+    // 30d review (computeReview) excludes CANCELED & substeps and summarizes only counted timed+estimated tasks
+    const rev30 = await p.computeReview(30);
+    assert.equal(rev30.n, 4, "30d review counts only the 4 timed+estimated counted tasks");
+    assert.equal(rev30.sumE, 220);
+    assert.equal(rev30.sumA, 188);
+    const revLabels = [...rev30.worst, ...rev30.worstUnder].map((r) => r.label);
+    assert.equal(revLabels.some((l) => l.includes("英语长难句x1") || l.includes("子步骤")), false);
+
+    // Playback uses clipWorkedToMinute cleanly without throwing
+    view._playing = true;
+    view._play = 10 * 60;
+    await view.render({ force: true });
+    view._playStep(14 * 60);
+    assert.ok(findByCls(root, "naut-cap").length >= 1, "playback renders and steps cleanly");
+  }
+
+  // =========================================================================
+  // E2E 2: Mainline DOING + Child DOING (No Repeated GoalModal / No Overflow Pause)
+  // =========================================================================
+  {
+    const dailyPath = "日记/2026-12-02.md";
+    openedModals.length = 0;
+    notifications.length = 0;
+    const { p, files, contents } = makeHarness(
+      {
+        [dailyPath]: [
+          "- DOING [#A] 今日备研 110m",
+          "  - DOING [#A] 学习刑法 50m",
+          "  - TODO 做练习1页 30m",
+          "  - [ ] 子清单1",
+        ].join("\n"),
+      },
+      {
+        folder: "日记",
+        format: "YYYY-MM-DD",
+        dayStart: 8,
+        dayEnd: 28,
+        dayCutoff: 4,
+        doingLimit: 1,
+        staleHours: 3,
+        requireMainGoal: true,
+        workLog: {
+          "2026-12-02": {
+            "今日备研": [[1440, null]],
+            "学习刑法": [[1440, null]],
+          },
+        },
+      },
+    );
+    const tf = files.get(dailyPath);
+
+    // 2A. enforce() + mainTick() + checkStale(): no overflow pause, no child GoalModal, no substep/inherited doingTouch
+    const prev = new Map();
+    await p.enforce(tf, contents.get(dailyPath), prev);
+    assert.equal(notifications.length, 0, "inherited DOING child must NOT trigger doingLimit overflow pause");
+    assert.equal(openedModals.length, 1, "only parent mainline asks for GoalModal");
+    assert.equal(openedModals[0].label, "今日备研", "GoalModal targets parent mainline, never inherited child");
+
+    // Re-running mainTick() while GoalModal is still open must stay locked (no duplicate modal)
+    await p.mainTick();
+    assert.equal(openedModals.length, 1, "_goalAsking lock prevents duplicate GoalModal while open");
+
+    // checkStale() only tracks own DOING parent (not inherited DOING child)
+    await p.checkStale();
+    assert.ok(p.settings.doingTouch["今日备研"], "own DOING parent tracked in doingTouch");
+    assert.equal(p.settings.doingTouch["学习刑法"], undefined, "inherited DOING child excluded from doingTouch");
+
+    // Submit goal -> writes with 2-space indent; subsequent edits/mainTick/enforce never re-prompt
+    await openedModals[0].done("学完刑法第二章");
+    assert.deepEqual(contents.get(dailyPath).split("\n"), [
+      "- DOING [#A] 今日备研 110m",
+      "  - 🎯 目标：学完刑法第二章",
+      "  - DOING [#A] 学习刑法 50m",
+      "  - TODO 做练习1页 30m",
+      "  - [ ] 子清单1",
+    ]);
+
+    openedModals.length = 0;
+    await p.mainTick();
+    await p.enforce(tf, contents.get(dailyPath), new Map([["今日备研", { doing: true }]]));
+    assert.equal(openedModals.length, 0, "no repeated GoalModal after goal is set");
+
+    // 2B. Cancel GoalModal on parent -> reverts parent to TODO; child with own DOING [#A] only prompts once for itself (never parent), then 0 modals
+    contents.set(dailyPath, [
+      "- DOING [#A] 下午主线 1h",
+      "  - DOING [#A] 下午子任务 30m",
+    ].join("\n"));
+    await p.mainTick();
+    assert.equal(openedModals.length, 1);
+    assert.equal(openedModals[0].label, "下午主线");
+    await openedModals[0].done("");
+    assert.ok(contents.get(dailyPath).split("\n")[0].startsWith("- TODO"), "canceled GoalModal reverts parent to TODO");
+    openedModals.length = 0;
+    await p.mainTick();
+    assert.equal(openedModals.length, 1, "only exposed own DOING [#A] child prompts once");
+    assert.equal(openedModals[0].label, "下午子任务");
+    await openedModals[0].done("");
+    assert.ok(contents.get(dailyPath).split("\n")[1].trim().startsWith("- TODO"), "canceling child GoalModal reverts child to TODO");
+    openedModals.length = 0;
+    await p.mainTick();
+    assert.equal(openedModals.length, 0, "no re-prompt after canceling both parent and child GoalModals");
+
+    // 2C. Duplicate mainline titles + ^block-id + Kanban wrapper + Widget snapshot
+    contents.set(dailyPath, [
+      "- DONE [#A] 今日备研 25% 30m",
+      "^nw-top1",
+      "  ✓ 做完了",
+      "  [|] 看板 2",
+      "    - 🎯 目标：背单词x10",
+      "- DOING [#A] 今日备研 110m",
+      "^nw-bot1",
+      "  - DOING [#A] 学习刑法 50m",
+    ].join("\n"));
+    openedModals.length = 0;
+    await p.mainTick();
+    assert.equal(openedModals.length, 1, "prompts once for second DOING 今日备研");
+    await openedModals[0].done("完成刑法精讲");
+    assert.deepEqual(contents.get(dailyPath).split("\n"), [
+      "- DONE [#A] 今日备研 25% 30m",
+      "^nw-top1",
+      "  ✓ 做完了",
+      "  [|] 看板 2",
+      "    - 🎯 目标：背单词x10",
+      "- DOING [#A] 今日备研 110m",
+      "^nw-bot1",
+      "  - 🎯 目标：完成刑法精讲",
+      "  - DOING [#A] 学习刑法 50m",
+    ], "goal inserted after ^nw-bot1 under exact DOING parent");
+    openedModals.length = 0;
+    await p.mainTick();
+    assert.equal(openedModals.length, 0, "duplicate mainline does not re-prompt after goal is written");
+
+    const widgetSnap = await p.buildClientSnapshot({ writeIds: false, includeLive: true });
+    assert.deepEqual(Array.from(widgetSnap.doing, (d) => d.label), ["今日备研"], "widget doing list includes only own DOING parent");
+    const mainActive = widgetSnap.main.tasks.find((tk) => tk.label === "今日备研" && tk.state === "doing");
+    assert.equal(mainActive.goal, "完成刑法精讲", "widget mainline reflects newly written goal");
+  }
+
+  // =========================================================================
+  // E2E 3: ActualTime Backfill + Pomodoro AI Guard
+  // =========================================================================
+  {
+    const dailyPath = "日记/2026-12-02.md";
+    const { p, view, root, files, contents } = makeHarness(
+      {
+        [dailyPath]: "- DONE 整理笔记 30m\n",
+      },
+      {
+        folder: "日记",
+        format: "YYYY-MM-DD",
+        dayStart: 8,
+        dayEnd: 28,
+        dayCutoff: 4,
+        spiralCollapsed: true,
+        showPomodoro: false,
+        showDayReview: false,
+        showReview: false,
+        showAi: false,
+        trackGames: false,
+        doneTimes: { "2026-12-02": { "整理笔记": 18 * 60 + 27 } },
+      },
+    );
+    const tf = files.get(dailyPath);
+
+    await view.render({ force: true });
+    let rows = findByCls(root, "naut-row").filter((r) => String(r.cls || "").includes("is-done")).map(collectText);
+    assert.ok(rows.some((t) => t.includes("18:27") && t.includes("未计时")), `before backfill shows doneTimes + untimed: ${rows}`);
+
+    // Backfill actual time via upsertManualActualTimeLines
+    await p.editFile(tf, (lines) => core.upsertManualActualTimeLines(lines, 0, { kind: "range", start: 9 * 60 + 34, end: 9 * 60 + 45, minutes: 11 }, p.settings));
+    await view.render({ force: true });
+    rows = findByCls(root, "naut-row").filter((r) => String(r.cls || "").includes("is-done")).map(collectText);
+    assert.ok(rows.some((t) => t.includes("09:34–09:45") && t.includes("11m")), `after backfill immediately updates to 09:34–09:45 · 11m: ${rows}`);
+    assert.equal(rows.some((t) => t.includes("18:27")), false, "old doneTimes no longer shadows backfilled - ⏱");
+
+    // Pomodoro unified isAutoKey guard rejects 🤖 keys
+    const nowMs = Date.now();
+    const blockedSpan = await p.recordPomodoroWork({
+      dayKey: "2026-12-02",
+      start: nowMs - 120e3,
+      task: { key: "🤖 自动任务", path: dailyPath, label: "🤖 自动任务" },
+    }, nowMs);
+    assert.equal(blockedSpan, false, "recordPomodoroWork rejects 🤖 auto key via isAutoKey");
+    const blockedResume = await p.resumePomodoroDoing({ key: "🤖 自动任务" }, "2026-12-02");
+    assert.equal(blockedResume, false, "resumePomodoroDoing rejects 🤖 auto key via isAutoKey");
+    assert.equal(contents.get(dailyPath).includes("🤖"), false);
+  }
+
+  // =========================================================================
+  // E2E 4: 3-Layer Unification (evaluateDay Parity, Weekly Cache Invalidation & resolveJournalDayKey Fallback)
+  // =========================================================================
+  {
+    const dailyPath = "日记/2026-12-02.md";
+    const projectPath = "projects/roadmap.md";
+    const { p, root, view, contents } = makeHarness(
+      {
+        [projectPath]: "- DONE 10:00-10:30 镜像任务 30m ^m1\n",
+        [dailyPath]: [
+          "- ![[roadmap.md#^m1]]",
+          "- 09:00-10:00 评审会议 #work",
+          "  - ⏱ 09:00-10:20",
+          "- DONE [#A] 今日备研 60m #study",
+          "  - DONE 子步骤",
+          "  - ⏱ 11:00-12:00",
+          "  - CANCELED 放弃子项 30m",
+          "- DONE 写代码 30m #dev",
+          "- TODO 写总结 30m",
+        ].join("\n"),
+      },
+      {
+        folder: "日记",
+        format: "YYYY-MM-DD",
+        dayStart: 8,
+        dayEnd: 28,
+        dayCutoff: 4,
+        spiralCollapsed: true,
+        showPomodoro: false,
+        showDayReview: true,
+        showReview: false,
+        showAi: false,
+        trackGames: false,
+        workLog: {
+          "2026-12-02": {
+            "写代码 #dev": [[13 * 60, 13 * 60 + 20]],
+          },
+        },
+        doneTimes: {
+          "2026-12-02": {
+            "镜像任务": 10 * 60 + 30,
+            "今日备研 #study": 12 * 60,
+            "写代码 #dev": 13 * 60 + 20,
+          },
+        },
+      },
+    );
+    p.app.metadataCache.getFirstLinkpathDest = (target) => {
+      if (target === "roadmap.md" || target === "roadmap") return p.app.vault.getAbstractFileByPath(projectPath);
+      return null;
+    };
+    p.autoKeys = (dayKey) => (dayKey === "2026-12-02" ? new Set(["自动代理"]) : new Set());
+
+    // 1. Unified evaluateJournalDay parity across SpiralView, statusData, capacityText, telegramReport & widgets
+    await view.render({ force: true });
+    await p.refreshCapacity({ deferWidget: true });
+    const evalDay = await p.evaluateDay({ live: true, includeMirrors: true, includeCapacity: true });
+    const stData = await p.statusData();
+    const capTxt = await p.capacityText();
+    const tgTxt = await p.telegramReport("Daily");
+    const widgetSnap = await p.buildClientSnapshot({ writeIds: false, includeLive: true });
+
+    assert.equal(evalDay.items.filter(core.isCountedDoneTask).length, 3, "counts mirror + 今日备研 + 写代码 (excludes substep & CANCELED)");
+    assert.equal(stData.done, 3, "StatusModal agrees on counted done = 3");
+    assert.equal(stData.open, 1, "StatusModal agrees on open = 1 (写总结)");
+    assert.equal(stData.C.available, evalDay.C.available, "StatusModal capacity matches evaluateDay");
+    assert.equal(widgetSnap.capacity.available, evalDay.C.available, "widget live capacity matches evaluateDay (with mirrors)");
+    assert.ok(capTxt.includes("做完 3 件") && capTxt.includes("还有 1 件"), `capacityText uses unified counts & mirror: ${capTxt}`);
+    assert.ok(tgTxt.includes("做完 <b>3</b> · ⬜ 还剩 <b>1</b>"), `telegramReport uses unified counts & mirror: ${tgTxt}`);
+    assert.ok(p._capText && p._capText.length > 0, "refreshCapacity populates status bar capacity via evaluateJournalDay");
+
+    // 2. Period review weeklyTrend shares loadCachedDayEstimateRows (includes timed events + invalidates on workLog change without mtime bump)
+    p.today = () => makeRichMoment("2026-12-02");
+    const revBefore = await p.computeReview(30);
+    assert.equal(revBefore.n, 3, "30d review includes event(60->80), parent(60->60), 写代码 #dev(30->20)");
+    assert.equal(revBefore.sumE, 150);
+    assert.equal(revBefore.sumA, 160);
+    const periodBefore = await p.computePeriodReview("day", 0);
+    assert.equal(periodBefore.weeklyTrend.length, 1);
+    assert.equal(periodBefore.weeklyTrend[0].n, 3, "weeklyTrend includes timed event consistently with computeReview");
+    assert.equal(periodBefore.weeklyTrend[0].sumA, 160);
+
+    // Mutate workLog for 写代码 #dev without modifying file mtime -> workSnap must invalidate cache
+    p.settings.workLog["2026-12-02"]["写代码 #dev"] = [[13 * 60, 13 * 60 + 45]];
+    const periodAfter = await p.computePeriodReview("day", 0);
+    assert.equal(periodAfter.weeklyTrend[0].sumA, 185, "weeklyTrend reflects workLog mutation even when file mtime is unchanged");
+
+    // 3. resolveJournalDayKey fallback when file path sits outside cfg.folder
+    const outsidePath = "misc/2026-12-02.md";
+    contents.set(outsidePath, "- DOING 09:00 自动代理 30m\n");
+    const outsideFile = new OB.TFile(outsidePath);
+    p.app.vault.getAbstractFileByPath = (fp) => (fp === outsidePath ? outsideFile : null);
+    p.todayFile = () => outsideFile;
+    p.settings.staleHours = 1;
+    p.settings.doingTouch = { "自动代理": { sig: "old", at: Date.now() - 3 * 3600e3 } };
+    notifications.length = 0;
+    await p.checkStale();
+    assert.equal(contents.get(outsidePath).includes("PAUSED"), false, "outside-folder journal still resolves dayKey 2026-12-02 so AI key is skipped");
+    assert.equal(notifications.length, 0);
+  }
+
+  // =========================================================================
+  // E2E 5: Round 1 & 2 Audit Flows (Embeds, Widget DONE, DoingAI, nautilus-open, Menus, PomoJump)
+  // =========================================================================
+  {
+    const dailyPath = "日记/2026-12-02.md";
+    const srcNotePath = "projects/roadmap.md";
+    const blockNotePath = "notes/targets.md";
+    const { p, view, root, contents } = makeHarness(
+      {
+        [srcNotePath]: "- DOING 08:30 镜像进行中 40m ^m1\n- DONE 10:00-10:30 镜像完成 30m ^m2\n",
+        [dailyPath]: [
+          "- ![[roadmap.md#^m1]]",
+          "- ![[roadmap.md#^m2]]",
+          "- 09:00-10:00 评审",
+          "- DOING 09:00 写核心算法 45m",
+          "  - ⏱ 09:30-10:00",
+          "  - DOING 子步骤",
+          "- DOING [#A] 母块任务 60m",
+          "  - DOING 子线任务",
+        ].join("\n"),
+        [blockNotePath]: [
+          "```md",
+          "- TODO 假目标 ^nw-abc",
+          "```",
+          "- TODO 真目标 ^nw-abc",
+        ].join("\n"),
+      },
+      {
+        folder: "日记",
+        format: "YYYY-MM-DD",
+        dayStart: 8,
+        dayEnd: 28,
+        dayCutoff: 4,
+        spiralCollapsed: false,
+        showPomodoro: true,
+        showAi: false,
+        trackGames: false,
+      },
+    );
+    delete p.settings.dayBounds; // explicitly exercise undefined dayBounds safety
+    p.app.metadataCache.getFirstLinkpathDest = (target) => {
+      if (target === "roadmap.md" || target === "roadmap") return p.app.vault.getAbstractFileByPath(srcNotePath);
+      return null;
+    };
+
+    // 1. Embedded spiral renders with undefined dayBounds + mirrors, and toggles hideDone cleanly
+    let codeBlockProc = null;
+    p.registerMarkdownCodeBlockProcessor = (_type, fn) => { codeBlockProc = fn; };
+    p.registerSpiralEmbeds();
+    assert.ok(typeof codeBlockProc === "function", "registerSpiralEmbeds registers nautilus-spiral processor");
+    const embedEl = makeDomEl("div");
+    let attachedChild = null;
+    codeBlockProc("", embedEl, {
+      sourcePath: dailyPath,
+      addChild: (ch) => { attachedChild = ch; },
+    });
+    attachedChild.onload();
+    await attachedChild.render();
+    assert.equal(findByCls(embedEl, "naut-svg").length, 1, `embedded spiral renders SVG safely with undefined dayBounds and mirror embeds: ${collectText(embedEl)}`);
+    const hideBtn = findByCls(embedEl, "naut-embed-btn")[0];
+    assert.ok(hideBtn, "embed renders hideDone toggle button");
+    hideBtn.onclick({ preventDefault() {}, stopPropagation() {} });
+    await new Promise((r) => setTimeout(r, 20));
+    assert.equal(findByCls(embedEl, "naut-svg").length, 1, "embed re-renders cleanly on toggle");
+
+    // 2. applyWidgetCommand respects existing - ⏱ clock and picks own DOING parent over inherited child
+    await p.widgetApply({
+      kind: "doing",
+      day: "2026-12-02",
+      text: "写核心算法",
+      done: true,
+    });
+    const afterWidget = contents.get(dailyPath);
+    assert.ok(afterWidget.includes("- DONE 01:06 写核心算法 45m"), `hasClock preserves DONE HH:mm without fabricating 09:00-01:06: ${afterWidget}`);
+    assert.equal(afterWidget.includes("09:00-01:06"), false);
+
+    // 3. showDoingAiModal discovers mirrored DOING task via evaluateJournalDay & computePeriodReview counts mirrored done task
+    openedModals.length = 0;
+    notices.length = 0;
+    p.scanAi = async () => {};
+    p.deckJournalBindings = () => null;
+    p.aiUsage = async () => ({
+      days: {
+        "2026-12-02": {
+          wall: 20,
+          agent: 20,
+          out: 1000,
+          list: [{ sid: "s-1", title: "Mirror work", agent: "claude", segs: [[8 * 60 + 35, 8 * 60 + 55]], out: 1000, prompts: 1, calls: 2 }],
+        },
+      },
+    });
+    await p.showDoingAi();
+    const aiModal = openedModals.find((m) => Array.isArray(m.groups));
+    assert.ok(aiModal, "showDoingAi opens AiSessionsModal");
+    assert.ok(aiModal.groups.some((g) => String(g.name).includes("镜像进行中")), `showDoingAi includes mirrored DOING task: ${aiModal.groups.map((g) => g.name)}`);
+
+    p.today = () => makeRichMoment("2026-12-02");
+    const dayPeriod = await p.computePeriodReview("day", 0);
+    assert.equal(dayPeriod.fulfillment.plannedDone, 2, `today period review includes mirrored done task + completed task: ${JSON.stringify(dayPeriod.fulfillment)}`);
+    assert.ok(dayPeriod.estimate.rows.some((r) => r.label.includes("镜像完成")), "today period review rows include mirrored completed task");
+
+    // 4. nautilus-open protocol handler skips fenced code block ^nw-abc via findBlockIdLine
+    let protoHandler = null;
+    const openedLines = [];
+    p.openLine = async (f, ln) => { openedLines.push([f.path, ln]); };
+    p.registerInterval = () => 1;
+    p.registerEvent = () => {};
+    p.registerView = () => {};
+    p.registerObsidianProtocolHandler = (name, fn) => { if (name === "nautilus-open") protoHandler = fn; };
+    p.registerEditorExtension = () => {};
+    p.registerPriorityPostProcessor = () => {};
+    p.addRibbonIcon = () => {};
+    p.addCommand = () => {};
+    p.addSettingTab = () => {};
+    p.setupStatusBar = () => {};
+    p.setupWidgetInbox = () => {};
+    p.actions = () => [];
+    p.pruneLogs = () => {};
+    p.app.vault.on = () => ({});
+    p.app.workspace.on = () => ({});
+    p.app.workspace.onLayoutReady = () => {};
+    p.manifest = { id: "nautilus-spiral", dir: "plugins/nautilus-spiral" };
+    p.loadData = async () => null;
+    p.kwLiveExtension = () => [];
+    p.priorityAutoExtension = () => [];
+    p.priorityBadgeExtension = () => [];
+    p.mainSliderExtension = () => [];
+    p.app.vault.configDir = "cfg";
+    const protoPlugin = Object.create(Plugin.prototype);
+    Object.assign(protoPlugin, {
+      app: p.app,
+      settings: p.settings,
+      manifest: p.manifest,
+      register: () => {},
+      registerInterval: () => {},
+      registerEvent: () => {},
+      registerView: () => {},
+      registerObsidianProtocolHandler: (name, fn) => { if (name === "nautilus-open") protoHandler = fn; },
+      registerEditorExtension: () => {},
+      registerPriorityPostProcessor: () => {},
+      registerMarkdownCodeBlockProcessor: () => {},
+      registerMarkdownPostProcessor: () => {},
+      addRibbonIcon: () => {},
+      addCommand: () => {},
+      addSettingTab: () => {},
+      setupStatusBar: () => {},
+      setupWidgetInbox: () => {},
+      actions: () => [],
+      journalDetect: () => {},
+      pruneLogs: () => {},
+      saveData: async () => {},
+      kwLiveExtension: () => [],
+      priorityAutoExtension: () => [],
+      priorityBadgeExtension: () => [],
+      mainSliderExtension: () => [],
+      openLine: async (f, ln) => { openedLines.push([f.path, ln]); },
+    });
+    // Directly test real onload protocol registration + invocation
+    protoPlugin.loadData = async () => ({ ...p.settings });
+    protoPlugin.loadSettings = async () => { protoPlugin.settings = { ...p.settings }; };
+    protoPlugin.agentDeck = () => null;
+    protoPlugin.detectJournal = () => {};
+    await protoPlugin.onload();
+    assert.ok(typeof protoHandler === "function", "onload registers nautilus-open protocol handler");
+    await protoHandler({ note: blockNotePath, kind: "todo", text: "真目标", id: "nw-abc" });
+    assert.deepEqual(openedLines, [[blockNotePath, 3]], "nautilus-open skips ^nw-abc inside fenced code block and opens line 3");
+    protoPlugin._unloaded = true;
+    protoPlugin.onunload?.();
+
+    // 5. Spiral interactive menus + cycleUpNext owner resolution + openPomodoroTask
+    const mockEv = { preventDefault() {}, stopPropagation() {} };
+    builtMenus.length = 0;
+    const itemsNow = core.parseJournal(contents.get(dailyPath), p.settings);
+    const inheritedChild = itemsNow.find((i) => i.label === "子线任务");
+    const fixedEv = itemsNow.find((i) => i.kind === "event");
+    const doneTk = itemsNow.find((i) => i.label === "写核心算法");
+    assert.ok(inheritedChild && inheritedChild.inheritedFrom != null, "child inherits from 母块任务");
+
+    await view.cycleUpNext(p.todayFile(), "2026-12-02", inheritedChild, 0);
+    assert.ok(contents.get(dailyPath).includes("- DONE") && contents.get(dailyPath).includes("母块任务 60m"), "cycleUpNext on inherited child toggles parent owner line");
+
+    p.settings.pomodoro = { preset: "25", customMinutes: 45, active: { id: 1, dayKey: "2026-12-02", start: Date.now() - 60e3, end: Date.now() + 600e3, minutes: 25, task: { path: dailyPath, key: "母块任务", label: "母块任务" } } };
+    view.openUpNextMenu(mockEv, p.todayFile(), "2026-12-02", inheritedChild, "A");
+    view.openEventMenu(mockEv, p.todayFile(), "2026-12-02", fixedEv);
+    view.openDoneMenu(mockEv, p.todayFile(), doneTk, { dayKey: "2026-12-02", autoKeys: new Set() });
+    view.openActivePomoMenu(mockEv);
+    view.openScheduleMenu(mockEv, p.today(), "2026-12-02");
+    assert.equal(builtMenus.length, 5, "all 5 context menu builders execute cleanly via createContextMenu");
+
+    openedLines.length = 0;
+    await p.openPomodoroTask({ path: dailyPath, key: "母块任务", label: "母块任务" });
+    assert.equal(openedLines.length, 1);
+    assert.equal(openedLines[0][0], dailyPath);
+    assert.equal(openedLines[0][1], itemsNow.find((i) => i.label.includes("母块任务")).line, "openPomodoroTask jumps to parent owner line");
+
+    await view.render({ force: true });
+    assert.ok(findByCls(root, "naut-svg").length >= 1, "view renders cleanly via readEffectiveJournal");
+  }
+
+  // =========================================================================
+  // E2E 6: Boundary & Degradation Flows
+  // =========================================================================
+  {
+    const dailyPath = "日记/2026-12-02.md";
+    const { p, view, root, files, contents } = makeHarness(
+      {},
+      {
+        folder: "日记",
+        format: "YYYY-MM-DD",
+        dayStart: 8,
+        dayEnd: 28,
+        dayCutoff: 4,
+        spiralCollapsed: false,
+        showPomodoro: true,
+        showDayReview: true,
+        showAi: false,
+        trackGames: false,
+      },
+    );
+    p.today = () => makeRichMoment("2026-12-02");
+    p.scanAi = async () => {};
+    p.deckJournalBindings = () => null;
+    p.openLine = async () => {};
+
+    // 1a. Missing daily note degrades cleanly across every read/evaluation path
+    openedModals.length = 0;
+    const missingDay = await p.evaluateDay();
+    assert.equal(missingDay.file, null);
+    assert.equal(missingDay.C, null);
+    assert.equal(missingDay.items.length, 0);
+    const missingStatus = await p.statusData();
+    assert.equal(missingStatus.file, null);
+    await p.refreshCapacity({ deferWidget: true });
+    assert.equal(p._capText, "");
+    assert.ok((await p.capacityText()).includes("2026-12-02"));
+    const missingTg = await p.telegramReport("Daily");
+    assert.ok(missingTg.includes("Daily") && missingTg.includes("还没有"), `missing daily note telegramReport: ${missingTg}`);
+    await p.showDoingAi();
+    assert.equal(openedModals.length, 0);
+    await p.checkStale();
+    await p.mainTick();
+    assert.equal((await p.computeReview(30)).n, 0);
+    assert.equal((await p.computePeriodReview("day", 0)).estimate.n, 0);
+    const missingWidget = await p.buildClientSnapshot({ writeIds: false, includeLive: true });
+    assert.equal(missingWidget.capacity, null);
+
+    // 1b. Frontmatter-only daily note & broken mirror embeds degrade cleanly
+    const brokenPath = "projects/roadmap.md";
+    files.set(brokenPath, new OB.TFile(brokenPath));
+    contents.set(brokenPath, "- DONE 10:00-10:15 别的块 ^other\n");
+    const df = new OB.TFile(dailyPath);
+    files.set(dailyPath, df);
+    contents.set(dailyPath, "---\ndate: 2026-12-02\n---\n");
+    await view.render({ force: true });
+    assert.equal((await p.evaluateDay()).items.length, 0);
+
+    contents.set(dailyPath, [
+      "- ![[missing-file.md#^x1]]",
+      "- ![[roadmap.md#^missing-id]]",
+      "- TODO 正常任务 30m",
+    ].join("\n"));
+    p.app.metadataCache.getFirstLinkpathDest = (target) => (target.includes("roadmap") ? df && files.get(brokenPath) : null);
+    const partialDay = await p.evaluateDay();
+    assert.equal(partialDay.items.filter(core.isScheduledTask).length, 1, "broken mirrors do not break normal tasks");
+    await view.render({ force: true });
+    assert.ok(findByCls(root, "naut-svg").length === 1);
+    assert.equal((await p.statusData()).open, 1);
+    assert.ok((await p.capacityText()).includes("还有 1 件"));
+    assert.ok((await p.telegramReport("Daily")).includes("还剩 <b>1</b>"));
+    assert.equal((await p.computePeriodReview("day", 0)).fulfillment.plannedTotal, 1);
+
+    // 2. Canceling GoalModal on duplicate mainline reverts ONLY targeted DOING line and clears lock
+    contents.set(dailyPath, [
+      "- DONE [#A] 今日备研 30m",
+      "  - 🎯 目标：上半场",
+      "- DOING [#A] 今日备研 60m",
+      "  - DOING 子任务",
+    ].join("\n"));
+    openedModals.length = 0;
+    await p.mainTick();
+    assert.equal(openedModals.length, 1);
+    await openedModals[0].done("");
+    const afterCancel = contents.get(dailyPath).split("\n");
+    assert.ok(afterCancel[0].startsWith("- DONE [#A] 今日备研"), "earlier DONE mainline preserved");
+    assert.ok(afterCancel[2].startsWith("- TODO [#A] 今日备研"), "only targeted DOING mainline reverted to TODO");
+    assert.equal(p._goalAsking.has("今日备研"), false, "cancel releases _goalAsking lock");
+
+    // 3. Widget command boundary cases + nautilus-open regex metacharacter safety
+    contents.set(dailyPath, [
+      "- DOING 09:00 [#A] 主线收口 30m",
+      "  - ⏱ 09:10-09:25",
+    ].join("\n"));
+    assert.equal(await p.widgetApply({ kind: "doing", vault: "OtherVault", day: "2026-12-02", text: "主线收口", done: true }), false);
+    assert.equal(await p.widgetApply({ kind: "main", day: "2026-12-02", text: "主线收口", done: true }), true);
+    assert.ok(contents.get(dailyPath).includes("- DONE 01:06 [#A] 主线收口 30m"), "main widget DONE respects hasClock");
+    assert.equal(await p.widgetApply({ kind: "main", day: "2026-12-02", text: "主线收口", done: false }), true);
+    assert.ok(contents.get(dailyPath).includes("- TODO [#A] 主线收口 30m"), "main widget undone reverts to TODO");
+    const snapBeforeMissing = contents.get(dailyPath);
+    assert.equal(await p.widgetApply({ kind: "doing", day: "2026-12-02", text: "不存在的任务", done: true }), true);
+    assert.equal(contents.get(dailyPath), snapBeforeMissing, "missing widget task is a safe no-op");
+
+    // nautilus-open strips non-word chars in id instead of letting regex metacharacters match wrong line
+    const regexPath = "notes/regex-id.md";
+    files.set(regexPath, new OB.TFile(regexPath));
+    contents.set(regexPath, "- TODO 普通任务 ^nw-other\n- TODO 真实目标 ^nw-abc\n");
+    let protoHandler = null;
+    const openedLines = [];
+    p.app.vault.on = () => ({});
+    p.app.vault.configDir = "cfg";
+    p.app.workspace.on = () => ({});
+    p.app.workspace.onLayoutReady = () => {};
+    const protoPlugin = Object.create(Plugin.prototype);
+    Object.assign(protoPlugin, {
+      app: p.app,
+      settings: p.settings,
+      manifest: { id: "nautilus-spiral", dir: "plugins/nautilus-spiral" },
+      register: () => {},
+      registerInterval: () => {},
+      registerEvent: () => {},
+      registerView: () => {},
+      registerObsidianProtocolHandler: (name, fn) => { if (name === "nautilus-open") protoHandler = fn; },
+      registerEditorExtension: () => {},
+      registerPriorityPostProcessor: () => {},
+      registerMarkdownCodeBlockProcessor: () => {},
+      registerMarkdownPostProcessor: () => {},
+      addRibbonIcon: () => {},
+      addCommand: () => {},
+      addSettingTab: () => {},
+      setupStatusBar: () => {},
+      setupWidgetInbox: () => {},
+      actions: () => [],
+      journalDetect: () => {},
+      pruneLogs: () => {},
+      saveData: async () => {},
+      loadData: async () => ({ ...p.settings }),
+      loadSettings: async () => { protoPlugin.settings = { ...p.settings }; },
+      agentDeck: () => null,
+      detectJournal: () => {},
+      kwLiveExtension: () => [],
+      priorityAutoExtension: () => [],
+      priorityBadgeExtension: () => [],
+      mainSliderExtension: () => [],
+      openLine: async (f, ln) => { openedLines.push([f.path, ln]); },
+    });
+    await protoPlugin.onload();
+    await protoHandler({ note: regexPath, kind: "todo", text: "真实目标", id: "nw-ab.*" });
+    assert.deepEqual(openedLines, [[regexPath, 1]], "sanitized id falls back cleanly to label match line 1 without regex wildcard match");
+    protoPlugin._unloaded = true;
+    protoPlugin.onunload?.();
+  }
+
+  console.log("PASS e2e-user-bugs: dropped-task exclusion, - ⏱ range display & ordering, nested DOING GoalModal/overflow/stale guards, duplicate mainline, backfill, 3-layer unification & boundary E2E verified");
+})().catch((err) => {
+  console.error(err);
+  process.exit(1);
+});
