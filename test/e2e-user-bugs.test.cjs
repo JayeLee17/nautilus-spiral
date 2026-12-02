@@ -1153,7 +1153,8 @@ const findByCls = (node, cls) => {
     aiMenu.find((it) => it.title === "↗ 打开原客户端").cb();
     assert.deepEqual(clientCalls, [["sid-past-ai", "codex"]]);
 
-    await aiMenu.find((it) => it.title === "DONE · 已完成").cb();
+    const aiStatusSub = aiMenu.find((it) => it.submenu && it.title.startsWith("任务状态")).submenu.items;
+    await aiStatusSub.find((it) => it.title === "DONE · 已完成").cb();
     assert.ok(
       contents.get(pastPath).includes("- DONE 21:59-00:06 🤖 排查箭头"),
       `past-day AI TOREVIEW -> DONE preserves original range: ${contents.get(pastPath)}`,
@@ -1164,7 +1165,7 @@ const findByCls = (node, cls) => {
     assert.ok(humanPastRow && typeof humanPastRow.oncontextmenu === "function");
     builtMenus.length = 0;
     humanPastRow.oncontextmenu(mockEv);
-    await builtMenus.at(-1).items.find((it) => it.title === "DONE · 已完成").cb();
+    await builtMenus.at(-1).items.find((it) => it.submenu && it.title.startsWith("任务状态")).submenu.items.find((it) => it.title === "DONE · 已完成").cb();
     assert.ok(
       contents.get(pastPath).includes("- DONE 昨天未完成的普通任务 30m"),
       `past-day human TODO -> DONE omits today's clock: ${contents.get(pastPath)}`,
@@ -1177,7 +1178,7 @@ const findByCls = (node, cls) => {
     doneAiRow.oncontextmenu(mockEv);
     const doneAiMenu = builtMenus.at(-1).items.filter((x) => !x.sep);
     assert.ok(doneAiMenu.some((it) => it.title === "💬 查看原对话"), "past-day done AI row offers 💬 查看原对话");
-    await doneAiMenu.find((it) => it.title === "TODO · 待办").cb();
+    await doneAiMenu.find((it) => it.submenu && it.title.startsWith("任务状态")).submenu.items.find((it) => it.title === "TODO · 待办").cb();
     assert.ok(
       contents.get(pastPath).includes("- TODO 🤖 旧已完成任务"),
       `past-day DONE AI -> TODO reopens cleanly: ${contents.get(pastPath)}`,

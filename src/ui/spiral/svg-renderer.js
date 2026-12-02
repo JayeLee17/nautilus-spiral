@@ -1,3 +1,4 @@
+import { nearestSpiralMinute } from "../../core/spiral-math.js";
 import { clockDay } from "../../core/time.js";
 import { svgEl } from "../dom-helpers.js";
 import { bindAgentArcHover, createHoverController, showTaskSessionsHoverCard } from "./agent-hover-card.js";
@@ -36,6 +37,7 @@ export function renderSpiralSvg({
   view,
   plugin,
   file,
+  date,
   dayKey,
   cfg,
   bounds,
@@ -45,6 +47,7 @@ export function renderSpiralSvg({
   journalLines,
   playing,
   enter,
+  now,
   dayRel,
   link,
   agentDeck,
@@ -59,6 +62,14 @@ export function renderSpiralSvg({
   const hoverController = createHoverController({ root, hover, getSvg: () => svg, view });
   const { hov } = hoverController;
 
+  const pointerMinute = (ev, min = S, max = E, fallback = min) => {
+    if (typeof svg.getScreenCTM !== "function" || typeof DOMPoint !== "function") return fallback;
+    const ctm = svg.getScreenCTM();
+    if (!ctm) return fallback;
+    const p = new DOMPoint(ev.clientX, ev.clientY).matrixTransform(ctm.inverse());
+    return nearestSpiralMinute(p.x, p.y, { pt, min, max, step: 5, fallback });
+  };
+
   const late = (el, at) => {
     if (enter && el) el.style.setProperty("--naut-d", `${scene.delayMs(at)}ms`);
     return el;
@@ -71,7 +82,9 @@ export function renderSpiralSvg({
     return hit;
   };
 
-  if (scene.tracks.mainPath) svgEl("path", { d: scene.tracks.mainPath, class: "naut-track", pathLength: 1 }, svg);
+  const mainTrackEl = scene.tracks.mainPath
+    ? svgEl("path", { d: scene.tracks.mainPath, class: "naut-track", pathLength: 1 }, svg)
+    : null;
   if (scene.tracks.offBeforePath) svgEl("path", { d: scene.tracks.offBeforePath, class: "naut-off" }, svg);
   if (scene.tracks.offAfterPath) svgEl("path", { d: scene.tracks.offAfterPath, class: "naut-off" }, svg);
   for (const tk of scene.ticks) {
@@ -99,22 +112,90 @@ export function renderSpiralSvg({
     svgEl("circle", { cx: 3, cy: 3, r: 1.35, class: "naut-prog-dot" }, dotPat);
   }
 
+  let latestSlots = scene.slots;
   const gapsG = svgEl("g", { class: "naut-gaps-g" }, svg);
   const paintGapsAndSlots = (curPlan, simNow, precomputed = null) => {
     gapsG.replaceChildren();
     const { gaps, slots } = precomputed || scene.computeGapsAndSlots(curPlan, simNow);
+    latestSlots = slots;
     if (hatchId) {
       for (const g of gaps) {
         const el = svgEl("path", { d: g.d, class: "naut-gap", stroke: `url(#${hatchId})` }, gapsG);
-        if (!playing) hov(el, g.hoverTime, g.hoverText);
+        if (!playing) {
+          hov(el, g.hoverTime, g.hoverText);
+          el.addEventListener("contextmenu", (e) => {
+            view.openEmptyBlockMenu(e, file, dayKey, {
+              kind: "gap",
+              start: g.start,
+              end: g.end,
+              isNow: false,
+              clickedMin: pointerMinute(e, g.start, g.end, g.start),
+              date,
+              dayRel,
+              bounds: scene.bounds,
+              now,
+            });
+          });
+        }
       }
     }
     for (const sl of slots) {
       const el = svgEl("path", { d: sl.d, class: "naut-slot" + (sl.isNow ? " is-now" : "") }, gapsG);
-      if (!playing) hov(el, sl.hoverTime, sl.hoverText);
+      if (!playing) {
+        hov(el, sl.hoverTime, sl.hoverText);
+        el.addEventListener("contextmenu", (e) => {
+          view.openEmptyBlockMenu(e, file, dayKey, {
+            kind: "slot",
+            start: sl.start,
+            end: sl.end,
+            isNow: sl.isNow,
+            clickedMin: pointerMinute(e, sl.start, sl.end, sl.start),
+            date,
+            dayRel,
+            bounds: scene.bounds,
+            now,
+          });
+        });
+      }
     }
   };
   paintGapsAndSlots(null, null, { gaps: scene.gaps, slots: scene.slots });
+
+  if (mainTrackEl && !playing) {
+    mainTrackEl.addEventListener("contextmenu", (e) => {
+      const fallback = dayRel === 0 ? Math.max(S1, Math.min(E1, Math.round(now / 5) * 5)) : S1;
+      const clickedMin = pointerMinute(e, S1, E1, fallback);
+      const hitSlot = (latestSlots || []).find((sl) => sl.start <= clickedMin && clickedMin <= sl.end);
+      if (hitSlot) {
+        view.openEmptyBlockMenu(e, file, dayKey, {
+          kind: "slot",
+          start: hitSlot.start,
+          end: hitSlot.end,
+          isNow: hitSlot.isNow,
+          clickedMin,
+          date,
+          dayRel,
+          bounds: scene.bounds,
+          now,
+        });
+        return;
+      }
+      const isPast = dayRel < 0 || (dayRel === 0 && clickedMin < now);
+      const start = clickedMin >= E1 - 5 ? Math.max(S1, E1 - 30) : clickedMin;
+      const end = clickedMin >= E1 - 5 ? E1 : Math.min(E1, Math.max(start + 30, start + 5));
+      view.openEmptyBlockMenu(e, file, dayKey, {
+        kind: isPast ? "gap" : "slot",
+        start,
+        end,
+        isNow: false,
+        clickedMin,
+        date,
+        dayRel,
+        bounds: scene.bounds,
+        now,
+      });
+    });
+  }
 
   for (const tk of scene.ticks) {
     const tx = late(svgEl("text", { x: tk.x, y: tk.y, class: "naut-hour" }, svg), tk.minute);
@@ -326,16 +407,6 @@ export function renderSpiralSvg({
     const h = svgEl("circle", { cx: hd.x, cy: hd.y, r: 4.5, class: `naut-handle naut-handle-${hd.kind}` }, svg);
     svgEl("title", {}, h).textContent = hd.title;
     const label = svgEl("text", { x: hd.x, y: hd.y, class: "naut-handle-label" }, svg);
-    const nearest = (ev) => {
-      const p = new DOMPoint(ev.clientX, ev.clientY).matrixTransform(svg.getScreenCTM().inverse());
-      let best = hd.t0, bd = Infinity;
-      for (let tm = S; tm <= E; tm += 5) {
-        const [px, py] = pt(tm);
-        const d = (px - p.x) ** 2 + (py - p.y) ** 2;
-        if (d < bd) { bd = d; best = tm; }
-      }
-      return best;
-    };
     let cur = hd.t0;
     h.addEventListener("pointerdown", (ev) => {
       ev.preventDefault();
@@ -345,7 +416,8 @@ export function renderSpiralSvg({
     });
     h.addEventListener("pointermove", (ev) => {
       if (!plugin.dragging || !h.hasPointerCapture(ev.pointerId)) return;
-      cur = hd.kind === "start" ? Math.min(nearest(ev), E1 - 30) : Math.max(nearest(ev), S1 + 30);
+      const picked = pointerMinute(ev, S, E, hd.t0);
+      cur = hd.kind === "start" ? Math.min(picked, E1 - 30) : Math.max(picked, S1 + 30);
       const [nx, ny] = pt(cur);
       h.setAttribute("cx", nx);
       h.setAttribute("cy", ny);

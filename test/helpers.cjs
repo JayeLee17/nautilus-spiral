@@ -141,21 +141,33 @@ function createObsidianStub({ lang = "zh", defaultDate, fixedHHmm, onModalOpen, 
     MarkdownView: class MarkdownView {},
     MarkdownRenderChild: class MarkdownRenderChild {},
     Menu: class Menu {
-      constructor() { this.items = []; onMenuBuild?.(this); }
+      constructor({ isSubmenu = false } = {}) {
+        this.items = [];
+        this._hideCbs = [];
+        if (!isSubmenu) onMenuBuild?.(this);
+      }
       addSeparator() { this.items.push({ sep: true }); }
       addItem(fn) {
         const it = {
           title: "",
           checked: false,
           disabled: false,
+          submenu: null,
           setTitle(t) { this.title = t; return this; },
           setChecked(v) { this.checked = v; return this; },
           setDisabled(v) { this.disabled = v; return this; },
+          setSubmenu() {
+            const sub = new Menu({ isSubmenu: true });
+            this.submenu = sub;
+            return sub;
+          },
           onClick(cb) { this.cb = cb; return this; },
         };
         fn(it);
         this.items.push(it);
       }
+      onHide(cb) { this._hideCbs.push(cb); return this; }
+      hide() { for (const cb of this._hideCbs.splice(0)) cb(); }
       showAtMouseEvent() {}
     },
     Notice: class Notice {

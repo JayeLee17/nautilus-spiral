@@ -89,6 +89,12 @@ body.is-translucent:not(.is-fullscreen) .mod-sidedock .naut-rev-root {
 .naut-bounds-row input.naut-preset-name-inp { flex: 1; min-width: 10em; font-variant-numeric: normal; }
 .naut-actual-presets { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0 8px 5.5em; }
 .naut-actual-presets button { font-size: var(--naut-font-sm); padding: 2px 10px; }
+.naut-slot-pills { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0 10px; }
+.naut-slot-pills button { font-size: var(--naut-font-sm); padding: 3px 10px; }
+.naut-slot-pills button.is-active { background: var(--naut-interactive); color: var(--naut-on-accent); border-color: transparent; }
+.naut-slot-prio { margin: 0; }
+.naut-slot-preview { font-family: var(--font-monospace, monospace); opacity: .78; min-height: 1.2em; }
+.naut-bounds-row.is-hidden { display: none; }
 .naut-bounds-err { color: var(--naut-error); font-size: var(--naut-font-sm); min-height: 1.2em; margin: 4px 0; line-height: 1.4; }
 .naut-bounds-err.is-warn { color: var(--naut-orange); }
 .naut-preset-list { display: flex; flex-direction: column; gap: 6px; margin-top: 6px; }

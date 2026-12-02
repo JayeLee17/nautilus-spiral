@@ -16,11 +16,13 @@ import { renderCapacitySection } from "./capacity-bar.js";
 import { renderSpiralHeader } from "./header.js";
 import {
   advanceUpNextProgress,
+  appendSpiralSlotEntry,
   clearPinnedTasksForDay,
   cycleUpNext,
   mutateUpNextLine,
   openActivePomoMenu,
   openDoneMenu,
+  openEmptyBlockMenu,
   openEventMenu,
   openScheduleMenu,
   openUpNextMenu,
@@ -402,6 +404,7 @@ export class SpiralView extends OB.ItemView {
         view: this,
         plugin: this.plugin,
         file,
+        date,
         dayKey,
         cfg,
         bounds,
@@ -411,6 +414,7 @@ export class SpiralView extends OB.ItemView {
         journalLines,
         playing,
         enter,
+        now,
         dayRel,
         link,
         agentDeck,
@@ -522,6 +526,8 @@ export class SpiralView extends OB.ItemView {
   openUpNextMenu(e, file, dayKey, item, curPrio = "", opts = {}) { return openUpNextMenu(this, e, file, dayKey, item, curPrio, opts); }
   openEventMenu(e, file, dayKey, item, opts = {}) { return openEventMenu(this, e, file, dayKey, item, opts); }
   openDoneMenu(e, file, item, opts = {}) { return openDoneMenu(this, e, file, item, opts); }
+  openEmptyBlockMenu(e, file, dayKey, block) { return openEmptyBlockMenu(this, e, file, dayKey, block); }
+  appendSpiralSlotEntry(file, dayKey, line) { return appendSpiralSlotEntry(this, file, dayKey, line); }
   recordDoneActualTime(file, dayKey, item, parsed) { return recordDoneActualTime(this, file, dayKey, item, parsed); }
   openActivePomoMenu(e, activePomo = this.plugin?.settings?.pomodoro?.active) { return openActivePomoMenu(this, e, activePomo); }
   openScheduleMenu(e, date, dayKey, anchorEl = null) { return openScheduleMenu(this, e, date, dayKey, anchorEl); }

@@ -1020,6 +1020,105 @@ function walkJsFiles(dir) {
     assert.deepEqual(fallbackOnly.map((s) => s.sid), ["sid-fb"], "auto task falls back to first overlapping session");
   }
 
+  // Empty spiral slot/gap helpers: nearestSpiralMinute, suggestSlotRange, formatSpiralEntryLine, appendJournalEntryLine
+  {
+    const geom = spiralMath.spiralGeometry(7 * 60, 24 * 60);
+    const [tx, ty] = geom.pt(15 * 60 + 20);
+    assert.equal(
+      spiralMath.nearestSpiralMinute(tx, ty, { pt: geom.pt, min: 14 * 60, max: 18 * 60, step: 5 }),
+      15 * 60 + 20,
+      "nearestSpiralMinute recovers exact clicked minute on the spiral curve",
+    );
+    assert.equal(
+      spiralMath.nearestSpiralMinute(NaN, ty, { pt: geom.pt, min: 14 * 60, max: 18 * 60, fallback: 14 * 60 }),
+      14 * 60,
+      "nearestSpiralMinute returns fallback on invalid coordinates",
+    );
+
+    assert.deepEqual(
+      spiralMath.suggestSlotRange(900, 945, 912, { defaultDur: 30, preferFullMax: 60 }),
+      { start: 900, end: 945 },
+      "short slot <= preferFullMax selects the whole slot",
+    );
+    assert.deepEqual(
+      spiralMath.suggestSlotRange(900, 1140, 963, { defaultDur: 30, preferFullMax: 60 }),
+      { start: 965, end: 995 },
+      "long slot snaps near clickedMin",
+    );
+    assert.deepEqual(
+      spiralMath.suggestSlotRange(900, 1140, 1135, { defaultDur: 30, preferFullMax: 60 }),
+      { start: 1110, end: 1140 },
+      "near-end click clamps within slot end",
+    );
+    assert.deepEqual(
+      spiralMath.suggestSlotRange(600, 705, 620, { defaultDur: 30, preferFullMax: 120 }),
+      { start: 600, end: 705 },
+      "past gap with preferFullMax=120 selects full gap",
+    );
+
+    assert.equal(
+      journalEdits.formatSpiralEntryLine({ mode: "scheduled", title: "写方案", start: 930, end: 960, priority: "A" }),
+      "- TODO [#A] 15:30-16:00 写方案",
+    );
+    assert.equal(
+      journalEdits.formatSpiralEntryLine({ mode: "event", title: "午休", start: 720, end: 780 }),
+      "- 12:00-13:00 午休",
+    );
+    assert.equal(
+      journalEdits.formatSpiralEntryLine({ mode: "todo", title: "整理笔记", duration: 45, priority: "b" }),
+      "- TODO [#B] 整理笔记 45m",
+    );
+    assert.equal(
+      journalEdits.formatSpiralEntryLine({ mode: "todo", title: "读论文 1h", duration: 30 }),
+      "- TODO 读论文 1h",
+      "todo mode does not duplicate duration already written in title",
+    );
+    assert.equal(
+      journalEdits.formatSpiralEntryLine({ mode: "done", title: "补录复盘", start: 1380, end: 1440 }),
+      "- DONE 23:00-24:00 补录复盘",
+    );
+    assert.equal(
+      journalEdits.formatSpiralEntryLine({ mode: "done", title: "深夜收尾", start: 1440, end: 1500 }),
+      "- DONE 00:00-01:00 深夜收尾",
+    );
+
+    // Round-trip through parseJournal
+    const rtItems = journal.parseJournal([
+      "- TODO [#A] 15:30-16:00 写方案",
+      "- 12:00-13:00 午休",
+      "- TODO [#B] 整理笔记 45m",
+      "- DONE 23:00-24:00 补录复盘",
+    ].join("\n"), cfg);
+    assert.equal(rtItems[0].kind, "event");
+    assert.equal(rtItems[0].start, 930);
+    assert.equal(rtItems[0].end, 960);
+    assert.equal(rtItems[0].priority, "A");
+    assert.equal(rtItems[1].kind, "event");
+    assert.equal(rtItems[1].start, 720);
+    assert.equal(rtItems[2].kind, "task");
+    assert.equal(rtItems[2].dur, 45);
+    assert.equal(rtItems[3].kind, "task");
+    assert.equal(rtItems[3].state, "done");
+    assert.deepEqual(rtItems[3].actual, [1380, 1440]);
+
+    // appendJournalEntryLine edge cases
+    const lEmpty = [""];
+    assert.equal(journalEdits.appendJournalEntryLine(lEmpty, "- TODO 15:30-16:00 写方案"), 1);
+    assert.deepEqual(lEmpty, ["- TODO 15:30-16:00 写方案"]);
+
+    const lTrailing = ["- TODO 早会", "", ""];
+    journalEdits.appendJournalEntryLine(lTrailing, "- TODO 15:30-16:00 写方案");
+    assert.deepEqual(lTrailing, ["- TODO 早会", "- TODO 15:30-16:00 写方案", "", ""]);
+
+    const lFront = ["---", "date: 2026-12-03", "---"];
+    journalEdits.appendJournalEntryLine(lFront, "- 12:00-13:00 午休");
+    assert.deepEqual(lFront, ["---", "date: 2026-12-03", "---", "", "- 12:00-13:00 午休"]);
+
+    const lFence = ["```js", "const a = 1;"];
+    journalEdits.appendJournalEntryLine(lFence, "- TODO 15:30-16:00 写方案");
+    assert.deepEqual(lFence, ["```js", "const a = 1;", "- TODO 15:30-16:00 写方案"]);
+  }
+
   console.log("PASS unit-core: pure core isolation, buildSpiralScene ViewModel, label policy/scale, pomodoro, journal, CRLF, update-check, chip-list, and review passed");
 })().catch((err) => {
   console.error(err);

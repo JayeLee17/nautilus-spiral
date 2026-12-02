@@ -508,7 +508,65 @@ assert.equal(pomoFormatLeft(-5000), '00:00');
     const titles1 = items1.map((x) => x.title);
     assert.ok(titles1[0].includes('用番茄钟开始（25m）'));
     assert.ok(titles1[1].includes('按预估开始（45m）'));
-    assert.ok(titles1.indexOf('TODO · 待办') > 1);
+    const statusIdx = titles1.indexOf('任务状态（TODO）');
+    const prioIdx = titles1.indexOf('重要程度');
+    assert.ok(statusIdx > 1);
+    assert.equal(prioIdx, statusIdx + 1);
+    assert.ok(!titles1.includes('TODO · 待办'));
+    assert.ok(!titles1.includes('[#A] 重要 · 主线'));
+    const statusSub1 = items1[statusIdx].submenu.items.filter((x) => !x.sep);
+    assert.equal(statusSub1.length, 7);
+    assert.equal(statusSub1.find((x) => x.title === 'TODO · 待办').checked, true);
+    const prioSub1 = items1[prioIdx].submenu.items.filter((x) => !x.sep);
+    assert.equal(prioSub1.length, 4);
+    assert.deepEqual(prioSub1.map((x) => x.title), ['[#A] 重要 · 主线', '[#B] 较重要', '[#C] 一般', '清除重要程度']);
+
+    // Priority submenu shows current priority badge and triggers setUpNextPriority / setUpNextKeyword callbacks
+    const calledOps = [];
+    const origSetKw = view.setUpNextKeyword;
+    const origSetPrio = view.setUpNextPriority;
+    view.setUpNextKeyword = (...args) => calledOps.push(['kw', ...args]);
+    view.setUpNextPriority = (...args) => calledOps.push(['prio', ...args]);
+    builtMenus.length = 0;
+    view.openUpNextMenu(ev, f, '2026_11_21', { kind: 'task', state: 'open', kw: 'DOING', dur: 30, label: '核心任务' }, 'A');
+    const itemsPrioA = builtMenus.at(-1).items.filter((x) => !x.sep);
+    const prioMenuItem = itemsPrioA.find((x) => x.title === '重要程度（[#A]）');
+    assert.ok(prioMenuItem);
+    assert.equal(prioMenuItem.submenu.items.find((x) => x.title === '[#A] 重要 · 主线').checked, true);
+    itemsPrioA.find((x) => x.title === '任务状态（DOING）').submenu.items.find((x) => x.title === 'PAUSED · 暂停').cb();
+    prioMenuItem.submenu.items.find((x) => x.title === '[#B] 较重要').cb();
+    assert.equal(calledOps[0][0], 'kw');
+    assert.equal(calledOps[0][4], 'PAUSED');
+    assert.equal(calledOps[1][0], 'prio');
+    assert.equal(calledOps[1][4], 'B');
+    view.setUpNextKeyword = origSetKw;
+    view.setUpNextPriority = origSetPrio;
+
+    // Graceful inline fallback when MenuItem lacks setSubmenu()
+    const OrigMenu = OB.Menu;
+    OB.Menu = class FlatMenu {
+      constructor() { this.items = []; builtMenus.push(this); }
+      addSeparator() { this.items.push({ sep: true }); }
+      addItem(fn) {
+        const it = {
+          title: '', checked: false, disabled: false,
+          setTitle(t) { this.title = t; return this; },
+          setChecked(v) { this.checked = v; return this; },
+          setDisabled(v) { this.disabled = v; return this; },
+          onClick(cb) { this.cb = cb; return this; },
+        };
+        fn(it);
+        this.items.push(it);
+      }
+      showAtMouseEvent() {}
+    };
+    builtMenus.length = 0;
+    view.openUpNextMenu(ev, f, '2026_11_21', { kind: 'task', state: 'open', kw: 'TODO', dur: 30, label: '回退测试' });
+    const flatItems = builtMenus.at(-1).items.filter((x) => !x.sep);
+    assert.equal(flatItems.find((x) => x.title === '任务状态（TODO）').disabled, true);
+    assert.ok(flatItems.some((x) => x.title === 'TODO · 待办'));
+    assert.ok(flatItems.some((x) => x.title === '[#A] 重要 · 主线'));
+    OB.Menu = OrigMenu;
 
     // Spiral segment header + active task switches top action to "Stop current Pomodoro" (including inheritedFrom parent proxy)
     p.settings.pomodoro.active = { id: 99, dayKey: '2026_11_21', start: Date.now() - 60e3, end: Date.now() + 24 * 60e3, minutes: 25, task: { path: f.path, key: '母块任务', label: '母块任务' } };
@@ -547,15 +605,18 @@ assert.equal(pomoFormatLeft(-5000), '00:00');
     const titles3 = builtMenus.at(-1).items.filter((x) => !x.sep).map((x) => x.title);
     assert.ok(!titles3.some((t) => t.includes('番茄钟') || t.includes('按预估') || t.includes('快速')));
 
-    // openDoneMenu shows disabled header + record/edit actual time + status switches + 定位到日记
+    // openDoneMenu shows disabled header + record/edit actual time + status submenu + 定位到日记
     builtMenus.length = 0;
     view.openDoneMenu(ev, f, { kind: 'task', state: 'done', line: 3, label: '已做完的事' }, { header: '已做完的事 · 10:00–10:30', dayKey: '2026_11_21' });
     const doneItems = builtMenus.at(-1).items.filter((x) => !x.sep);
     assert.equal(doneItems[0].title, '已做完的事 · 10:00–10:30');
     assert.equal(doneItems[0].disabled, true);
     assert.equal(doneItems[1].title, '⏱ 填入实际用时…');
-    assert.ok(doneItems.some((x) => x.title === 'TODO · 待办'));
-    assert.ok(doneItems.some((x) => x.title === 'DONE · 已完成'));
+    const doneStatusItem = doneItems.find((x) => x.title === '任务状态（DONE）');
+    assert.ok(doneStatusItem && doneStatusItem.submenu);
+    assert.ok(!doneItems.some((x) => x.title === 'TODO · 待办'));
+    assert.ok(doneStatusItem.submenu.items.some((x) => x.title === 'TODO · 待办'));
+    assert.equal(doneStatusItem.submenu.items.find((x) => x.title === 'DONE · 已完成').checked, true);
     assert.equal(doneItems.at(-1).title, '定位到日记');
 
     builtMenus.length = 0;
@@ -580,6 +641,116 @@ assert.equal(pomoFormatLeft(-5000), '00:00');
     const okRange = await doneView.recordDoneActualTime(manualFile, '2026_11_21', { kind: 'task', state: 'done', line: 0, label: '已做完的事' }, { kind: 'range', start: 840, end: 865, minutes: 25 });
     assert.equal(okRange, true);
     assert.deepEqual(manualNote, ['- DONE 已做完的事 30m', '\t- ⏱ 14:00–14:25 · 共 25m']);
+
+    // openEmptyBlockMenu: future slot, active current slot with fill-slot Pomodoro, past gap backfill, and appendSpiralSlotEntry
+    let boundCalls = [];
+    p.setBounds = (dk, kind, tm) => { boundCalls.push([dk, kind, tm]); };
+    p.settings.pomodoro.active = null;
+    await p.setPomodoroPreset('25');
+
+    builtMenus.length = 0;
+    view.openEmptyBlockMenu(ev, f, '2026_11_21', {
+      kind: 'slot',
+      start: 900,
+      end: 1080,
+      isNow: false,
+      clickedMin: 963,
+      dayRel: 0,
+      bounds: { S1: 420, E1: 1440 },
+      now: 840,
+    });
+    const slotItems = builtMenus.at(-1).items.filter((x) => !x.sep);
+    assert.equal(slotItems[0].disabled, true);
+    assert.ok(slotItems[0].title.includes('可用空档 · 15:00–18:00（3h）'));
+    assert.equal(slotItems[1].title, '📌 新建预定时间任务…');
+    assert.equal(slotItems[2].title, '📅 新建固定事件 / 休息…');
+    assert.equal(slotItems[3].title, '📝 新建灵活待办（不锁时刻）…');
+    assert.equal(slotItems[4].title, '🌙 将 16:05 设为这天收工');
+    assert.equal(slotItems[5].title, '定位到日记');
+    slotItems[4].cb();
+    assert.deepEqual(boundCalls, [['2026_11_21', 'end', 965]]);
+
+    // Active current slot shorter than 25m offers 🍅 填满当前空档; active Pomodoro switches to ⏹ 结束当前番茄钟
+    builtMenus.length = 0;
+    view.openEmptyBlockMenu(ev, f, '2026_11_21', {
+      kind: 'slot',
+      start: 840,
+      end: 855,
+      isNow: true,
+      clickedMin: 845,
+      dayRel: 0,
+      bounds: { S1: 420, E1: 1440 },
+      now: 840,
+    });
+    const activeSlotTitles = builtMenus.at(-1).items.filter((x) => !x.sep).map((x) => x.title);
+    assert.ok(activeSlotTitles.some((s) => s.includes('可用空档') || s.includes('当前可用')));
+    assert.ok(activeSlotTitles.includes('🍅 独立番茄钟（25m，不改日记）'));
+    assert.ok(activeSlotTitles.includes('🍅 填满当前空档（15m）'));
+
+    p.settings.pomodoro.active = { id: 88, dayKey: '2026_11_21', start: Date.now() - 60e3, end: Date.now() + 600e3, minutes: 25 };
+    builtMenus.length = 0;
+    view.openEmptyBlockMenu(ev, f, '2026_11_21', {
+      kind: 'slot',
+      start: 840,
+      end: 900,
+      isNow: true,
+      clickedMin: 845,
+      dayRel: 0,
+      bounds: { S1: 420, E1: 1440 },
+      now: 840,
+    });
+    const busySlotTitles = builtMenus.at(-1).items.filter((x) => !x.sep).map((x) => x.title);
+    assert.ok(busySlotTitles.includes('⏹ 结束当前番茄钟'));
+    p.settings.pomodoro.active = null;
+
+    // Past unrecorded gap menu
+    boundCalls = [];
+    builtMenus.length = 0;
+    view.openEmptyBlockMenu(ev, f, '2026_11_20', {
+      kind: 'gap',
+      start: 600,
+      end: 690,
+      isNow: false,
+      clickedMin: 618,
+      dayRel: -1,
+      bounds: { S1: 420, E1: 1440 },
+      now: 840,
+    });
+    const gapItems = builtMenus.at(-1).items.filter((x) => !x.sep);
+    assert.equal(gapItems[0].disabled, true);
+    assert.ok(gapItems[0].title.includes('没有记录 · 10:00–11:30（1h30m）'));
+    assert.equal(gapItems[1].title, '✓ 补记已完成任务…');
+    assert.equal(gapItems[2].title, '📅 补记固定事件 / 休息…');
+    assert.equal(gapItems[3].title, '☀️ 将 10:20 设为这天起床');
+    assert.equal(gapItems[4].title, '定位到日记');
+    gapItems[3].cb();
+    assert.deepEqual(boundCalls, [['2026_11_20', 'start', 620]]);
+
+    // appendSpiralSlotEntry writes scheduled & done lines parsed cleanly at expected minutes
+    let slotNote = ['- TODO 早会 30m', ''];
+    const slotFile = new OB.TFile('日记/2026_11_21.md');
+    const slotPlugin = Object.create(Plugin.prototype);
+    slotPlugin.settings = JSON.parse(JSON.stringify(DEFAULTS));
+    slotPlugin.sound = () => {};
+    slotPlugin.app = { vault: { getAbstractFileByPath: (fp) => (fp === slotFile.path ? slotFile : null) } };
+    slotPlugin.editFile = async (_fl, fn) => (fn(slotNote) ? 1 : 0);
+    const slotView = Object.create(SpiralView.prototype);
+    slotView.plugin = slotPlugin;
+    slotView.app = slotPlugin.app;
+    slotView.render = async () => {};
+
+    assert.equal(await slotView.appendSpiralSlotEntry(slotFile, '2026_11_21', '- TODO 15:30-16:00 写方案'), true);
+    assert.equal(await slotView.appendSpiralSlotEntry(slotFile, '2026_11_21', '- DONE 10:00-11:30 补记任务'), true);
+    assert.deepEqual(slotNote, ['- TODO 早会 30m', '- TODO 15:30-16:00 写方案', '- DONE 10:00-11:30 补记任务', '']);
+    const parsedSlot = parseJournal(slotNote.join('\n'), slotPlugin.settings);
+    const evAdded = parsedSlot.find((x) => x.label === '写方案');
+    const doneAdded = parsedSlot.find((x) => x.label === '补记任务');
+    assert.equal(evAdded.kind, 'event');
+    assert.equal(evAdded.start, 930);
+    assert.equal(evAdded.end, 960);
+    assert.equal(doneAdded.kind, 'task');
+    assert.equal(doneAdded.state, 'done');
+    assert.deepEqual(Array.from(doneAdded.actual), [600, 690]);
   }
 
   // openEventMenu: standalone labeled Pomodoro (no auto-bind to DOING, no note edit, toggle to stop, history label, Another round keeps standalone)

@@ -2,7 +2,7 @@ import { KW_ALT, KW_RANK, KW_SOUND } from "./constants.js";
 import { getHooks } from "./hooks.js";
 import { prioShort, stripFuzzyPrioLead } from "./priority.js";
 import { canonKw, checkboxToKw, classifyTaskKw } from "./task-semantics.js";
-import { currentClockHHMM, pad, parseProgress, progMatch, stripProgress } from "./time.js";
+import { clock, currentClockHHMM, durTag, pad, parseDuration, parseProgress, progMatch, stripProgress } from "./time.js";
 import {
   CHECKBOX_RE,
   KEYWORD_RE,
@@ -254,3 +254,57 @@ export function planDone(raw, done, day) {
 export const OPEN_TASK_RE = /^(\s*(?:[-*+]|\d+[.)])\s+(?:\*\*\d{1,2}[:：]\d{2}\*\*\s*)?)(TODO|LATER|\[ \])\s+(.*)$/;
 
 export const todoDone = (raw) => withLineCr(raw, (s) => s.replace(OPEN_TASK_RE, (x, a, k, rest) => `${a}${k === "[ ]" ? "[x]" : "DONE"} ${rest}`));
+
+function formatEntryRange(start, end) {
+  const s = Math.round(start);
+  const e = Math.round(end);
+  const startStr = clock(s);
+  const endStr = s < 1440 && e === 1440 ? "24:00" : clock(e);
+  return `${startStr}-${endStr}`;
+}
+
+/**
+ * Format a new Markdown bullet line created from an empty spiral slot or unrecorded gap.
+ * Supports `"scheduled"`, `"event"`, `"todo"`, and `"done"` modes.
+ */
+export function formatSpiralEntryLine({ mode = "scheduled", title = "", start = null, end = null, duration = null, priority = "" } = {}) {
+  const clean = String(title || "").replace(/[\r\n]+/g, " ").trim();
+  if (!clean) return "";
+  const pUp = String(priority || "").trim().toUpperCase();
+  const prio = pUp === "A" || pUp === "B" || pUp === "C" ? `[#${pUp}] ` : "";
+  if (mode === "todo") {
+    const d = Number(duration);
+    const suffix = Number.isFinite(d) && d > 0 && parseDuration(clean) == null ? ` ${durTag(d)}` : "";
+    return `- TODO ${prio}${clean}${suffix}`;
+  }
+  if (!Number.isFinite(start) || !Number.isFinite(end) || !(end > start)) return "";
+  const rangeStr = formatEntryRange(start, end);
+  if (mode === "event") return `- ${rangeStr} ${clean}`;
+  if (mode === "done") return `- DONE ${prio}${rangeStr} ${clean}`;
+  return `- TODO ${prio}${rangeStr} ${clean}`;
+}
+
+/**
+ * Append a Markdown bullet line to `lines` before trailing blank lines, avoiding unclosed
+ * code fences and separating from YAML frontmatter `---` with a blank line.
+ */
+export function appendJournalEntryLine(lines, line) {
+  if (!Array.isArray(lines) || !String(line || "").trim()) return 0;
+  if (lines.length === 1 && !String(lines[0] || "").trim()) {
+    lines[0] = line;
+    return 1;
+  }
+  let insertAt = lines.length;
+  while (insertAt > 0 && !String(lines[insertAt - 1] || "").trim()) insertAt--;
+  let inCode = false;
+  for (let i = 0; i < insertAt; i++) {
+    if (/^\s*(?:```|~~~)/.test(lines[i])) inCode = !inCode;
+  }
+  if (inCode) insertAt = lines.length;
+  if (insertAt > 0 && String(lines[insertAt - 1] || "").trim() === "---") {
+    lines.splice(insertAt, 0, "");
+    insertAt++;
+  }
+  lines.splice(insertAt, 0, line);
+  return 1;
+}

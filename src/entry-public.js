@@ -106,6 +106,7 @@ import {
 } from "./core/tokens.js";
 import {
   advanceProgressLine,
+  appendJournalEntryLine,
   applyMirrorLines,
   checkboxToKw,
   classifyTaskKw,
@@ -113,6 +114,7 @@ import {
   detectJournal,
   findDirectChildIndent,
   formatRegex,
+  formatSpiralEntryLine,
   ganttOf,
   goalUnder,
   insertGoalLine,
@@ -218,8 +220,10 @@ import {
   formatSpiralLabel,
   layoutSpiralLabels,
   msToNextMinute,
+  nearestSpiralMinute,
   resolveSpiralLabelPolicy,
   computeSpiralLabelScale,
+  suggestSlotRange,
   truncDisplay,
 } from "./core/spiral-math.js";
 import { buildSpiralScene, describePlaybackMoment } from "./core/spiral-scene.js";
@@ -557,6 +561,10 @@ export const core = {
   computeSpiralViewBox,
   resolveSpiralLabelPolicy,
   computeSpiralLabelScale,
+  nearestSpiralMinute,
+  suggestSlotRange,
+  formatSpiralEntryLine,
+  appendJournalEntryLine,
   pastDayComputeSig,
   pastDayRenderSig,
   isPastDate,

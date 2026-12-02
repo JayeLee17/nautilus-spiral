@@ -281,6 +281,61 @@ export function spiralGeometry(S, E) {
   return { size, c, ang, rad, pt, arc };
 }
 
+/**
+ * Find the nearest minute along the spiral `pt(minute)` curve within `[min, max]`,
+ * snapping interior candidates to `step`-minute boundaries while always checking `min` and `max`.
+ * @param {number} x
+ * @param {number} y
+ * @param {{ pt?: (t: number) => [number, number], min?: number, max?: number, step?: number, fallback?: number }} [opts]
+ */
+export function nearestSpiralMinute(x, y, { pt = null, min = 0, max = 0, step = 5, fallback = min } = {}) {
+  if (!Number.isFinite(x) || !Number.isFinite(y) || typeof pt !== "function" || !(max >= min)) {
+    return fallback;
+  }
+  const s = Math.max(1, Math.round(step) || 5);
+  let best = fallback;
+  let bestDist = Infinity;
+  const testCandidate = (tm) => {
+    const [px, py] = pt(tm);
+    const d = (px - x) ** 2 + (py - y) ** 2;
+    if (d < bestDist) {
+      bestDist = d;
+      best = tm;
+    }
+  };
+  testCandidate(min);
+  const firstStep = Math.ceil(min / s) * s;
+  const lastStep = Math.floor(max / s) * s;
+  for (let tm = firstStep; tm <= lastStep; tm += s) {
+    testCandidate(tm);
+  }
+  if (max !== min) testCandidate(max);
+  return best;
+}
+
+/**
+ * Suggest a default `[start, end]` range inside a spiral slot or gap around `clickedMin`.
+ * Short intervals (`<= preferFullMax`) default to the whole block; longer intervals center/start near `clickedMin`.
+ * @param {number} slotStart
+ * @param {number} slotEnd
+ * @param {number | null} clickedMin
+ * @param {{ defaultDur?: number, snap?: number, preferFullMax?: number }} [opts]
+ */
+export function suggestSlotRange(slotStart, slotEnd, clickedMin, { defaultDur = 30, snap = 5, preferFullMax = 60 } = {}) {
+  const s = Math.round(slotStart);
+  const e = Math.round(slotEnd);
+  const wantFallback = Math.max(5, Math.round(defaultDur) || 30);
+  if (!(e > s)) return { start: s, end: s + wantFallback };
+  const span = e - s;
+  if (span <= preferFullMax) return { start: s, end: e };
+  const want = Math.min(span, wantFallback);
+  const snapUnit = Math.max(1, Math.round(snap) || 5);
+  const baseStart = Number.isFinite(clickedMin) ? Math.round(clickedMin / snapUnit) * snapUnit : s;
+  const start = Math.max(s, Math.min(e - want, baseStart));
+  const end = Math.min(e, start + want);
+  return { start, end };
+}
+
 export const SPIRAL_LANES = [0, 4, -4, 7.5, -7.5, 10.5];
 
 export function spiralSegmentPath(a, b, laneOffset, rad, arc) {

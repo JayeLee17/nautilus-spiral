@@ -13,6 +13,7 @@ const unitTests = [
   "unit-lint.test.cjs",
   "unit-design-lint.test.cjs",
   "unit-protocol-golden.test.cjs",
+  "unit-submenu-aim.test.cjs",
 ];
 
 const bundleSuites = [
