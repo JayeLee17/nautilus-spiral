@@ -1,6 +1,6 @@
 import { clockDay } from "../../core/time.js";
 import { svgEl } from "../dom-helpers.js";
-import { bindAgentArcHover, createHoverController } from "./agent-hover-card.js";
+import { bindAgentArcHover, createHoverController, showTaskSessionsHoverCard } from "./agent-hover-card.js";
 import { measureSpiralLabels, renderSpiralLabels } from "./labels-renderer.js";
 import { bindInteractiveItemEvents } from "./menus.js";
 
@@ -142,6 +142,7 @@ export function renderSpiralSvg({
     else if (!arcData.knownAgent) vis.style.stroke = arcData.agentColor;
     timedPaths.push([vis, arcData.start, arcData.end]);
     const hit = fat(arcData.d, vis);
+    hit.classList.add("is-clickable");
     bindAgentArcHover({
       hit,
       vis,
@@ -199,6 +200,25 @@ export function renderSpiralSvg({
         pStep,
         journalLines,
       });
+      const segSessions = view.resolveTaskSessions?.(seg.item) || [];
+      if (segSessions.length) {
+        p.addEventListener("dblclick", (e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          showTaskSessionsHoverCard({
+            hover,
+            hoverController,
+            view,
+            plugin,
+            file,
+            item: seg.item,
+            sessions: segSessions,
+            dayRel,
+            playing,
+            agentDeck,
+          });
+        });
+      }
     }
     if (labelsG) {
       renderSpiralLabels({

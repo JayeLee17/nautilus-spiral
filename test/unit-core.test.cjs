@@ -47,6 +47,8 @@ function walkJsFiles(dir) {
     time,
     taskSemantics,
     tokens,
+    pinnedTasks,
+    aiCore,
   ] = await Promise.all([
     import(pathToFileURL(path.join(ROOT_DIR, "src/i18n/index.js")).href),
     import(pathToFileURL(path.join(ROOT_DIR, "src/core/constants.js")).href),
@@ -65,6 +67,8 @@ function walkJsFiles(dir) {
     import(pathToFileURL(path.join(ROOT_DIR, "src/core/time.js")).href),
     import(pathToFileURL(path.join(ROOT_DIR, "src/core/task-semantics.js")).href),
     import(pathToFileURL(path.join(ROOT_DIR, "src/core/tokens.js")).href),
+    import(pathToFileURL(path.join(ROOT_DIR, "src/core/pinned-tasks.js")).href),
+    import(pathToFileURL(path.join(ROOT_DIR, "src/core/ai-core.js")).href),
   ]);
 
   setLocale("zh");
@@ -911,6 +915,109 @@ function walkJsFiles(dir) {
       ],
       "deeply nested drop subtrees isolate - ⏱ and suppress all dropped descendants",
     );
+
+    // Pinned tasks pure domain helpers
+    const dayKey = "2026-12-03";
+    const store = {};
+    assert.equal(pinnedTasks.taskPinKey({ kind: "event", label: "开会" }), "");
+    assert.equal(pinnedTasks.taskPinKey({ kind: "task", label: "任务 3 ← 2026-12-02" }), "任务 3");
+    assert.equal(pinnedTasks.togglePinnedTask(store, dayKey, { kind: "event", label: "开会" }).changed, false);
+
+    // Pin tasks 5, 3, 4 -> preserved in pin order
+    const t3 = { kind: "task", line: 2, label: "任务 3" };
+    const t4 = { kind: "task", line: 3, label: "任务 4" };
+    const t5 = { kind: "task", line: 4, label: "任务 5" };
+    const t6 = { kind: "task", line: 5, label: "任务 6" };
+    const t7 = { kind: "task", line: 6, label: "任务 7", overflow: 20 };
+    const t8 = { kind: "task", line: 7, label: "任务 8" };
+    const t9 = { kind: "task", line: 8, label: "任务 9" };
+
+    pinnedTasks.togglePinnedTask(store, dayKey, t5);
+    pinnedTasks.togglePinnedTask(store, dayKey, t3);
+    pinnedTasks.togglePinnedTask(store, dayKey, t4);
+    pinnedTasks.togglePinnedTask(store, dayKey, t7);
+    pinnedTasks.togglePinnedTask(store, dayKey, t8);
+    pinnedTasks.togglePinnedTask(store, dayKey, t9);
+    pinnedTasks.togglePinnedTask(store, dayKey, "不存在的任务");
+    assert.deepEqual(
+      pinnedTasks.getPinnedTaskKeys(store, dayKey),
+      ["任务 5", "任务 3", "任务 4", "任务 7", "任务 8", "任务 9", "不存在的任务"],
+    );
+    assert.equal(pinnedTasks.isTaskPinned(store, dayKey, t3), true);
+
+    const partialT3Over = { item: t3, canMenu: true, canPinMenu: true };
+    const part = pinnedTasks.partitionPinnedRows({
+      pinnedKeys: pinnedTasks.getPinnedTaskKeys(store, dayKey),
+      upNextRows: [
+        { item: { kind: "task", line: 0, label: "任务 1" } },
+        { item: t3 },
+        { item: t4 },
+        { item: t5 },
+        { item: t6 },
+      ],
+      overRows: [
+        partialT3Over,
+        { item: t7, canMenu: false, canPinMenu: true },
+      ],
+      parkedRows: [{ item: t8 }],
+      doneRows: [{ item: t9 }, { item: { kind: "task", line: 9, label: "任务 10" } }],
+    });
+
+    assert.deepEqual(part.pinnedRows.map((r) => r.item.label), ["任务 5", "任务 3", "任务 4", "任务 7", "任务 8", "任务 9"]);
+    assert.equal(part.pinnedRows.every((r) => r.isPinned), true);
+    assert.equal(part.pinnedRows[3].canMenu, true, "overflow pinned row promotes canPinMenu to canMenu");
+    assert.deepEqual(part.upNextRows.map((r) => r.item.label), ["任务 1", "任务 6"]);
+    assert.deepEqual(part.overRows.map((r) => r.item.label), [], "partially placed t3 and t7 are both removed from overRows");
+    assert.deepEqual(part.parkedRows, []);
+    assert.equal(part.movedFromOver, true);
+
+    const unpinned = pinnedTasks.togglePinnedTask(store, dayKey, t3);
+    assert.equal(unpinned.pinned, false);
+    assert.equal(pinnedTasks.isTaskPinned(store, dayKey, t3), false);
+    const cleared = pinnedTasks.clearPinnedTasks(store, dayKey);
+    assert.equal(cleared.changed, true);
+    assert.deepEqual(pinnedTasks.getPinnedTaskKeys(store, dayKey), []);
+    assert.equal(pinnedTasks.clearPinnedTasks(store, dayKey).changed, false);
+
+    // Historical toKeyword + resolveTaskAgentSessions
+    assert.equal(
+      journalEdits.toKeyword("- TOREVIEW 🤖 21:59-00:06 排查箭头", "DONE", "03:50", { isToday: false }),
+      "- DONE 21:59-00:06 🤖 排查箭头",
+      "non-DONE recorded range is preserved when marking DONE",
+    );
+    assert.equal(
+      journalEdits.toKeyword("- TODO 补历史任务", "DONE", "03:50", { isToday: false }),
+      "- DONE 补历史任务",
+      "non-today TODO -> DONE omits today's current clock stamp",
+    );
+    assert.equal(
+      journalEdits.toKeyword("- TODO 补历史任务", "DOING", "03:50", { isToday: false }),
+      "- DOING 补历史任务",
+      "non-today TODO -> DOING omits today's current clock stamp",
+    );
+
+    const resolved = aiCore.resolveTaskAgentSessions({
+      item: { kind: "task", line: 0, label: "🤖 排查箭头" },
+      journalLines: ["- TOREVIEW 🤖 21:59-00:06 排查箭头 ^b1"],
+      linkInfo: { sid: "sid-link", agent: "codex" },
+      deckSessions: [{ sid: "sid-deck", agent: "claude", title: "Deck session" }],
+      deckBindings: new Map([
+        ["sid-bind", { sid: "sid-bind", agent: "codex", blockId: "b1" }],
+        ["sid-deck", { sid: "sid-deck", agent: "claude", key: "🤖 排查箭头" }],
+      ]),
+      aiList: [{ sid: "sid-link", agent: "codex", title: "Link title", min: 25 }],
+      sessionMeta: (sid) => (sid === "sid-bind" ? { cwd: "/repo/proj", title: "Bind title" } : null),
+    });
+    assert.deepEqual(resolved.map((s) => s.sid), ["sid-deck", "sid-link", "sid-bind"]);
+    assert.equal(resolved[1].title, "Link title");
+    assert.equal(resolved[2].cwd, "/repo/proj");
+
+    const fallbackOnly = aiCore.resolveTaskAgentSessions({
+      item: { kind: "task", line: 0, label: "🤖 自动任务", auto: true },
+      fallbackSessions: [{ sid: "sid-fb", agent: "claude", related: false, overlap: 12 }],
+      isAuto: true,
+    });
+    assert.deepEqual(fallbackOnly.map((s) => s.sid), ["sid-fb"], "auto task falls back to first overlapping session");
   }
 
   console.log("PASS unit-core: pure core isolation, buildSpiralScene ViewModel, label policy/scale, pomodoro, journal, CRLF, update-check, chip-list, and review passed");

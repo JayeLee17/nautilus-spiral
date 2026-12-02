@@ -1,11 +1,12 @@
 import * as OB from "obsidian";
 import { t } from "../../i18n/index.js";
 import { VIEW_TYPE } from "../../core/constants.js";
-import { projectAiDay, aiFor } from "../../core/ai-core.js";
+import { projectAiDay, aiFor, resolveTaskAgentSessions } from "../../core/ai-core.js";
 import { pastDayComputeSig, pastDayRenderSig } from "../../core/cache-sig.js";
 import { linkUnder, statusCls } from "../../core/journal.js";
+import { getPinnedTaskKeys } from "../../core/pinned-tasks.js";
 import { taskPriority } from "../../core/priority.js";
-import { capacity, clipWorkedToMinute, schedule } from "../../core/schedule.js";
+import { capacity, clipWorkedToMinute, isAutoTask, schedule } from "../../core/schedule.js";
 import { resolveSpiralLabelPolicy } from "../../core/spiral-math.js";
 import { buildSpiralScene } from "../../core/spiral-scene.js";
 import { clock, dur, normalize, resolveDayBounds, workKey } from "../../core/time.js";
@@ -15,6 +16,7 @@ import { renderCapacitySection } from "./capacity-bar.js";
 import { renderSpiralHeader } from "./header.js";
 import {
   advanceUpNextProgress,
+  clearPinnedTasksForDay,
   cycleUpNext,
   mutateUpNextLine,
   openActivePomoMenu,
@@ -25,6 +27,7 @@ import {
   recordDoneActualTime,
   setUpNextKeyword,
   setUpNextPriority,
+  toggleTaskPin,
 } from "./menus.js";
 import { renderPomodoroBar } from "./pomo-bar.js";
 import { prepareSvgHost, renderSpiralSvg } from "./svg-renderer.js";
@@ -219,6 +222,7 @@ export class SpiralView extends OB.ItemView {
         deckCount: deckBindings ? deckBindings.size : 0,
         wideLabels,
         labelWidthBucket: wideLabels ? Math.round(containerW / 24) : 0,
+        pinnedKeys: getPinnedTaskKeys(cfg.pinnedTasks, dayKey),
       })
       : null;
     if (pastRenderKey && !force && !this._enter && this._lastPastRenderKey === pastRenderKey && root.childElementCount > 0) return;
@@ -328,6 +332,7 @@ export class SpiralView extends OB.ItemView {
       return item.label ? deckByKey.get(workKey(item.label)) || null : null;
     };
     const autoKeys = this.plugin.autoKeys(dayKey);
+    this._sessionCtx = { file, dayKey, journalLines, deckBindings, aiDay: ai, aiOf, autoKeys, agentDeck };
 
     const capSlot = root.createDiv();
     const pomoSlot = dayRel === 0 && (cfg.showPomodoro !== false || Boolean(cfg.pomodoro?.active)) ? root.createDiv() : null;
@@ -448,7 +453,7 @@ export class SpiralView extends OB.ItemView {
     list.appendChild(tailAnchor);
 
     if (!agentDeck && (ai || aiStore && realRel === 0)) this.renderAi(list, aiStore, date, ai);
-    if (cfg.showDayReview !== false && realRel <= 0 && !playing) this.renderDayReview(list, items, file, dayKey, realRel === 0);
+    if (cfg.showDayReview !== false && realRel <= 0 && !playing) this.renderDayReview(list, items, file, dayKey, realRel === 0, journalLines);
     if (cfg.showReview !== false && realRel === 0) this.renderReview(list);
 
     if (playing) {
@@ -512,6 +517,8 @@ export class SpiralView extends OB.ItemView {
   cycleUpNext(file, dayKey, item, rowIdx = 0) { return cycleUpNext(this, file, dayKey, item, rowIdx); }
   setUpNextKeyword(file, dayKey, item, kw) { return setUpNextKeyword(this, file, dayKey, item, kw); }
   setUpNextPriority(file, dayKey, item, prio) { return setUpNextPriority(this, file, dayKey, item, prio); }
+  toggleTaskPin(dayKey, item) { return toggleTaskPin(this, dayKey, item); }
+  clearPinnedTasks(dayKey) { return clearPinnedTasksForDay(this, dayKey); }
   openUpNextMenu(e, file, dayKey, item, curPrio = "", opts = {}) { return openUpNextMenu(this, e, file, dayKey, item, curPrio, opts); }
   openEventMenu(e, file, dayKey, item, opts = {}) { return openEventMenu(this, e, file, dayKey, item, opts); }
   openDoneMenu(e, file, item, opts = {}) { return openDoneMenu(this, e, file, item, opts); }
@@ -520,6 +527,30 @@ export class SpiralView extends OB.ItemView {
   openScheduleMenu(e, date, dayKey, anchorEl = null) { return openScheduleMenu(this, e, date, dayKey, anchorEl); }
 
   renderAi(list, store, date, ai) { return renderAiSummary({ list, plugin: this.plugin, store, date, ai }); }
-  renderDayReview(list, items, file, dayKey, live) { return renderDayReviewSection({ list, view: this, plugin: this.plugin, items, file, dayKey, live }); }
+  renderDayReview(list, items, file, dayKey, live, journalLines = []) { return renderDayReviewSection({ list, view: this, plugin: this.plugin, items, file, dayKey, live, journalLines }); }
   renderReview(list) { return renderReviewSection({ list, view: this, plugin: this.plugin }); }
+
+  resolveTaskSessions(item, override = {}) {
+    if (!item || item.kind !== "task") return [];
+    const ctx = { ...(this._sessionCtx || {}), ...override };
+    const lines = ctx.journalLines || null;
+    const linkInfo = lines && item.line != null ? linkUnder(lines, item.line) : null;
+    const deckSessions = ctx.file?.path && item.line != null && lines
+      ? (this.plugin?.agentDeckBridge?.sessionsAtTask?.(ctx.file.path, item.line, lines) || [])
+      : [];
+    const sessionMeta = (sid) => ctx.agentDeck?.usage?.meta?.get(sid) || this.plugin?._ai?.live?.get(sid) || null;
+    const fallbackSessions = typeof ctx.aiOf === "function" ? ctx.aiOf(item) : [];
+    const isAuto = Boolean(item.auto || isAutoTask(item, ctx.autoKeys));
+    return resolveTaskAgentSessions({
+      item,
+      journalLines: lines,
+      linkInfo,
+      deckSessions,
+      deckBindings: ctx.deckBindings,
+      aiList: ctx.aiDay?.list || null,
+      sessionMeta,
+      fallbackSessions,
+      isAuto,
+    });
+  }
 }

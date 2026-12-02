@@ -76,7 +76,7 @@ export function splitTask(raw) {
   if (kw && kwCanon !== "TODO") {
     const rg = /^(\d{1,2}[:：]\d{2}\s*[-–~～到至]\s*\d{1,2}[:：]\d{2})\s*/.exec(rest);
     if (rg) {
-      if (kwCanon === "DONE") range = rg[1];
+      range = rg[1];
       rest = rest.slice(rg[0].length);
     } else {
       const tm = /^(\d{1,2})[:：](\d{2})(?![\d:：]|\s*[-–~～到至])\s*/.exec(rest);
@@ -110,14 +110,16 @@ export function toPaused(raw) {
   return p ? `${p.prefix}PAUSED ${p.rest}${p.cr}` : raw;
 }
 
-export function toKeyword(raw, kw, nowStr = currentClockHHMM(), { hasClock = false, since = "" } = {}) {
+export function toKeyword(raw, kw, nowStr = currentClockHHMM(), { hasClock = false, since = "", isToday = true } = {}) {
   const p0 = splitTask(raw);
   if (!p0) return raw;
   const target = String(kw || "TODO").toUpperCase();
   if (p0.kw && canonKw(p0.kw) === canonKw(target)) return raw;
-  if (target === "DOING") return `${p0.prefix}DOING ${nowStr} ${p0.rest}${p0.cr}`;
+  if (target === "DOING") return isToday ? `${p0.prefix}DOING ${nowStr} ${p0.rest}${p0.cr}` : `${p0.prefix}DOING ${p0.rest}${p0.cr}`;
   if (target === "DONE") {
     const p = splitTask(stripProgressClean(raw)) || p0;
+    if (!hasClock && p.range) return `${p.prefix}DONE ${p.range} ${p.rest}${p.cr}`;
+    if (!isToday) return `${p.prefix}DONE ${p.rest}${p.cr}`;
     const wasDoing = canonKw(p.kw || checkboxToKw(p.cb) || "") === "DOING";
     const startStamp = p.since || (wasDoing ? since : "");
     const stamp = !hasClock && startStamp && startStamp !== nowStr ? `${startStamp}-${nowStr}` : nowStr;

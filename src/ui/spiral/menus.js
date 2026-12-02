@@ -2,6 +2,7 @@ import * as OB from "obsidian";
 import { t } from "../../i18n/index.js";
 import { KW_SOUND, UP_NEXT_MENU_GROUPS, UP_NEXT_PRIORITY_ITEMS } from "../../core/constants.js";
 import { canonKw, cycleUpNextStatus, isReviewItem, kwLineChange, parseJournal, stepProgressLine, toKeyword } from "../../core/journal.js";
+import { clearPinnedTasks, isTaskPinned, togglePinnedTask } from "../../core/pinned-tasks.js";
 import { pomoMinutes } from "../../core/pomodoro.js";
 import { taskPriority, toPriority } from "../../core/priority.js";
 import { isAutoTask, isUntimedDoneTask } from "../../core/schedule.js";
@@ -12,6 +13,7 @@ import { upsertManualActualTimeLines } from "../../core/timing-rules.js";
 import { findBlockIdLine } from "../../core/tokens.js";
 import { isVaultFile } from "../../host/obsidian-guards.js";
 import { ActualTimeModal } from "../modals/actual-time-modal.js";
+import { AiSessionsModal } from "../modals/ai-sessions-modal.js";
 import { BoundsModal } from "../modals/bounds-modal.js";
 import { SchedulePresetModal } from "../modals/schedule-preset-modal.js";
 
@@ -123,7 +125,8 @@ export async function mutateUpNextLine(view, file, dayKey, item, mutate) {
     const ch = beforeRaw != null ? kwLineChange(beforeRaw, out.nextRaw) : null;
     const shouldSound = ch ? plugin.kwFresh(soundPath, [ch]).length > 0 : true;
     if (shouldSound && out.soundKw) plugin.kwSound(KW_SOUND[out.soundKw] || "TODO");
-    await view.render();
+    if (dayKey) plugin.pastDayCache?.delete(dayKey);
+    await view.render({ force: true });
   } finally {
     view._upNextBusy = false;
   }
@@ -198,10 +201,14 @@ export function cycleUpNext(view, file, dayKey, item, rowIdx = 0) {
 export function setUpNextKeyword(view, file, dayKey, item, kw) {
   const target = String(kw || "TODO").toUpperCase();
   const targetKey = resolveTaskOwner(item).key;
+  const isToday = !dayKey
+    || typeof view.plugin?.today !== "function"
+    || dayKey === view.plugin.today().format(view.plugin.settings.format);
   return mutateUpNextLine(view, file, dayKey, item, (cur, targetLine, hit) => ({
     nextRaw: toKeyword(cur, target, OB.moment().format("HH:mm"), {
       hasClock: !!hit?.clock,
       since: singleOpenSinceOf(view.plugin, dayKey, targetKey),
+      isToday,
     }),
     soundKw: target,
     after: () => view._upNextHold?.get(dayKey)?.delete(targetLine),
@@ -217,6 +224,75 @@ export function setUpNextPriority(view, file, dayKey, item, prio) {
       view.plugin.sound("tick");
     },
   }));
+}
+
+/**
+ * Toggle per-day pin status for a task in `plugin.settings.pinnedTasks` and re-render.
+ */
+export async function toggleTaskPin(view, dayKey, item) {
+  const plugin = view?.plugin;
+  if (!plugin?.settings) return { pinnedTasks: {}, key: "", pinned: false, changed: false };
+  const store = (plugin.settings.pinnedTasks ||= {});
+  const res = togglePinnedTask(store, dayKey, item);
+  if (res.changed) {
+    plugin.saveSoon?.();
+    plugin.sound?.("tick");
+    await view.render?.({ force: true });
+  }
+  return res;
+}
+
+/**
+ * Clear all pinned tasks for `dayKey` and re-render.
+ */
+export async function clearPinnedTasksForDay(view, dayKey) {
+  const plugin = view?.plugin;
+  if (!plugin?.settings) return { pinnedTasks: {}, changed: false };
+  const res = clearPinnedTasks(plugin.settings.pinnedTasks, dayKey);
+  if (res.changed) {
+    plugin.saveSoon?.();
+    plugin.sound?.("tick");
+    await view.render?.({ force: true });
+  }
+  return res;
+}
+
+function appendAgentSessionMenuItems(menu, view, item, { file, dayKey } = {}) {
+  const sessions = view?.resolveTaskSessions?.(item, { file, dayKey }) || [];
+  if (!sessions.length) return false;
+  const plugin = view.plugin;
+  const deck = plugin?.agentDeck?.();
+  const canConv = typeof deck?.openConversation === "function";
+  const canOpenClient = typeof deck?.openSessionBySid === "function"
+    || typeof deck?.openSession === "function"
+    || sessions.some((s) => s.agent === "claude" || s.agent === "codex" || s.agent === "dsh");
+  const openListModal = () => new AiSessionsModal(
+    plugin,
+    item?.label || t("modals.agent_sessions"),
+    [{ list: sessions.map((s) => ({ ...s, related: true })) }],
+  ).open();
+  if (canConv) {
+    menu.addItem((mi) => {
+      mi.setTitle(t("spiral.view_original_conversation"));
+      mi.onClick(() => {
+        if (sessions.length === 1) plugin.openAgentConversation(sessions[0]);
+        else openListModal();
+      });
+    });
+  }
+  if (canOpenClient || !canConv) {
+    menu.addItem((mi) => {
+      mi.setTitle(canConv ? t("spiral.open_in_agent_client") : t("spiral.open_original_dialog"));
+      mi.onClick(() => {
+        if (sessions.length === 1 && canOpenClient) {
+          plugin.openAgentSession(sessions[0].sid, sessions[0].agent, sessions[0]);
+        } else {
+          openListModal();
+        }
+      });
+    });
+  }
+  return true;
 }
 
 export function openUpNextMenu(view, e, file, dayKey, item, curPrio = "", opts = {}) {
@@ -300,6 +376,16 @@ export function openUpNextMenu(view, e, file, dayKey, item, curPrio = "", opts =
     });
   }
   menu.addSeparator();
+  if (appendAgentSessionMenuItems(menu, view, item, { file, dayKey })) {
+    menu.addSeparator();
+  }
+  if (dayKey && item?.kind === "task") {
+    const pinned = isTaskPinned(plugin.settings?.pinnedTasks, dayKey, item);
+    menu.addItem((mi) => {
+      mi.setTitle(pinned ? t("spiral.unpin_task") : t("spiral.pin_task"));
+      mi.onClick(() => view.toggleTaskPin(dayKey, item));
+    });
+  }
   menu.addItem((mi) => {
     mi.setTitle(item.mirror?.path ? t("spiral.show_in_source_note") : t("spiral.show_in_journal_1"));
     mi.onClick(() => plugin.openItem(file, item));
@@ -403,7 +489,29 @@ export function openDoneMenu(view, e, file, item, opts = {}) {
         }).open();
       });
     });
+    if (file) {
+      const curKw = canonKw(item.kw || "DONE");
+      UP_NEXT_MENU_GROUPS.forEach((group) => {
+        menu.addSeparator();
+        for (const [kw, title] of group) {
+          menu.addItem((mi) => {
+            mi.setTitle(title);
+            if (curKw === kw && typeof mi.setChecked === "function") mi.setChecked(true);
+            mi.onClick(() => view.setUpNextKeyword(file, opts?.dayKey || "", item, kw));
+          });
+        }
+      });
+    }
     menu.addSeparator();
+  }
+  if (appendAgentSessionMenuItems(menu, view, item, { file, dayKey: opts?.dayKey })) {
+    menu.addSeparator();
+  }
+  if (opts?.dayKey && item?.kind === "task" && isTaskPinned(view.plugin?.settings?.pinnedTasks, opts.dayKey, item)) {
+    menu.addItem((mi) => {
+      mi.setTitle(t("spiral.unpin_task"));
+      mi.onClick(() => view.toggleTaskPin(opts.dayKey, item));
+    });
   }
   menu.addItem((mi) => {
     mi.setTitle(item.mirror?.path ? t("spiral.show_in_source_note") : t("spiral.show_in_journal_1"));

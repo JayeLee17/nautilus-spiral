@@ -2,6 +2,7 @@ import { isZh, t } from "../../i18n/index.js";
 import { AI_AGENTS } from "../../core/constants.js";
 import { aiAgentColor, aiAgentName, aiPick, dayAgentKeys, fmtTok } from "../../core/ai-core.js";
 import { canonKw, isCountedDoneTask, isReviewItem } from "../../core/journal.js";
+import { getPinnedTaskKeys, partitionPinnedRows } from "../../core/pinned-tasks.js";
 import { calibratedEstimate } from "../../core/review.js";
 import { dayReview, formatTaskDur, formatTaskTip, isAutoTask, isUntimedDoneTask, resolveDoneTaskActualMinutes } from "../../core/schedule.js";
 import { formatDoneTaskTime, resolveTaskOwner } from "../../core/task-semantics.js";
@@ -41,94 +42,112 @@ export function renderTaskSectionsInto({
     if (insertBeforeNode) list.insertBefore(el, insertBeforeNode);
     return el;
   };
+  const renderRow = (parent, r, placeFn = null) => {
+    const kwCls = statusCls(r.item, "is-kw-", deckStateOf(r.item));
+    const el = parent.createDiv({
+      cls: `naut-row ${r.cls}${kwCls}${r.upNext ? " is-upnext" : ""}${r.isPinned ? " is-pinned" : ""}`,
+    });
+    const row = placeFn ? placeFn(el) : el;
+    if (!playing) link(r.item, row);
+    if (r.item.cal && r.item.cal.color) row.style.borderLeftColor = r.item.cal.color;
+    if (r.upNext) {
+      const curKw = canonKw(r.item.kw);
+      const parentPrefix = r.item.inheritedFrom != null
+        ? t("spiral.controlled_by_parent_tpl", { v0: r.item.inheritedLabel })
+        : "";
+      const dotTip = parentPrefix + (curKw === "DONE"
+        ? t("spiral.click_suspended_click_again_to")
+        : curKw === "SUSPENDED"
+          ? t("spiral.click_restore_original_state_right")
+          : t("spiral.click_done_suspended_original_right"));
+      const dot = row.createSpan({
+        cls: "naut-st-dot",
+        text: curKw === "DONE" ? "✓" : curKw === "SUSPENDED" ? "⏸" : "●",
+      });
+      dot.addEventListener("mouseenter", () => view._showDotTip(dot, dotTip));
+      dot.addEventListener("mouseleave", () => view._hideDotTip());
+      dot.onclick = (e) => {
+        e.stopPropagation();
+        view._hideDotTip();
+        view.cycleUpNext(file, dayKey, r.item, r.upNextIdx);
+      };
+    }
+    row.createSpan({ cls: "naut-time", text: r.time });
+    const labelEl = row.createSpan({
+      cls: "naut-label",
+      attr: r.item.cal
+        ? {
+          title: t("spiral.calendar_tpl", {
+            v0: r.item.cal.calendar,
+            v1: r.item.cal.location ? " · " + r.item.cal.location : "",
+          }),
+        }
+        : {},
+    });
+    if (r.item.paused) labelEl.appendText("⏸ ");
+    if (r.item.priority) appendPriorityBadge(labelEl, r.item.priority);
+    else if (r.item.mainA && !r.inMain) labelEl.appendText("🎯 ");
+    if (r.item.cal) labelEl.appendText("📅 ");
+    labelEl.appendText(r.item.label);
+    if (r.item.mirror?.path) {
+      labelEl.createSpan({
+        cls: "naut-mirror-tag",
+        text: "↗",
+        attr: { title: t("spiral.mirrored_from_click_to_open_tpl", { v0: r.item.mirror.path }) },
+      });
+    }
+    const sess = !agentDeck ? aiOf(r.item) : [];
+    if (sess.length) {
+      const rel = sess.filter((x) => x.related).length;
+      const badge = row.createSpan({
+        cls: "naut-ai-badge" + (rel ? "" : " is-weak"),
+        text: `🤖${rel || sess.length}`,
+        attr: {
+          title: t("spiral.agents_during_this_task_click_tpl", {
+            v0: sess.map((x) => (x.related
+              ? `· ${aiName(x)}（${dur(x.overlap)}）`
+              : isZh() ? `  （同时段）${aiName(x)}（${dur(x.overlap)}）` : `  (same time) ${aiName(x)} (${dur(x.overlap)})`)).join("\n"),
+          }),
+        },
+      });
+      badge.onclick = (e) => {
+        e.stopPropagation();
+        new AiSessionsModal(plugin, t("spiral.agent_sessions_during_tpl", { v0: r.item.label }), [{ list: sess }]).open();
+      };
+    }
+    row.createSpan({ cls: "naut-dur", text: r.dur, attr: r.tip ? { title: r.tip } : {} });
+    const pStep = Number(plugin.settings.progressStep) || 25;
+    row.onclick = (e) => handleItemActivateClick(e, { item: r.item, view, plugin, file, dayKey, autoKeys, pStep, playing });
+    if (!playing && r.item?.kind === "task") {
+      const taskSessions = view.resolveTaskSessions?.(r.item, { file, dayKey }) || [];
+      if (taskSessions.length) {
+        row.ondblclick = (e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          if (taskSessions.length === 1 && plugin.canOpenAgentConversation?.()) {
+            plugin.openAgentConversation(taskSessions[0]);
+          } else {
+            new AiSessionsModal(plugin, r.item.label, [{ list: taskSessions.map((s) => ({ ...s, related: true })) }]).open();
+          }
+        };
+      }
+    }
+    if (r.upNext || r.canMenu) {
+      const prioLine = resolveTaskOwner(r.item).line;
+      const curPrio = r.item.inheritedFrom != null
+        ? r.taskPriority(journalLines[prioLine])
+        : (r.item.priority || r.taskPriority(journalLines[prioLine]));
+      row.oncontextmenu = (e) => view.openUpNextMenu(e, file, dayKey, r.item, curPrio);
+    } else if (r.canEventMenu) {
+      row.oncontextmenu = (e) => view.openEventMenu(e, file, dayKey, r.item);
+    } else if (r.canDoneMenu) {
+      row.oncontextmenu = (e) => view.openDoneMenu(e, file, r.item, { dayKey, autoKeys });
+    }
+  };
   const section = (title, rows) => {
     if (!rows.length) return;
     placeInList(list.createDiv({ cls: "naut-sec", text: title }));
-    for (const r of rows) {
-      const kwCls = statusCls(r.item, "is-kw-", deckStateOf(r.item));
-      const row = placeInList(list.createDiv({ cls: `naut-row ${r.cls}${kwCls}${r.upNext ? " is-upnext" : ""}` }));
-      if (!playing) link(r.item, row);
-      if (r.item.cal && r.item.cal.color) row.style.borderLeftColor = r.item.cal.color;
-      if (r.upNext) {
-        const curKw = canonKw(r.item.kw);
-        const parentPrefix = r.item.inheritedFrom != null
-          ? t("spiral.controlled_by_parent_tpl", { v0: r.item.inheritedLabel })
-          : "";
-        const dotTip = parentPrefix + (curKw === "DONE"
-          ? t("spiral.click_suspended_click_again_to")
-          : curKw === "SUSPENDED"
-            ? t("spiral.click_restore_original_state_right")
-            : t("spiral.click_done_suspended_original_right"));
-        const dot = row.createSpan({
-          cls: "naut-st-dot",
-          text: curKw === "DONE" ? "✓" : curKw === "SUSPENDED" ? "⏸" : "●",
-        });
-        dot.addEventListener("mouseenter", () => view._showDotTip(dot, dotTip));
-        dot.addEventListener("mouseleave", () => view._hideDotTip());
-        dot.onclick = (e) => {
-          e.stopPropagation();
-          view._hideDotTip();
-          view.cycleUpNext(file, dayKey, r.item, r.upNextIdx);
-        };
-      }
-      row.createSpan({ cls: "naut-time", text: r.time });
-      const labelEl = row.createSpan({
-        cls: "naut-label",
-        attr: r.item.cal
-          ? {
-            title: t("spiral.calendar_tpl", {
-              v0: r.item.cal.calendar,
-              v1: r.item.cal.location ? " · " + r.item.cal.location : "",
-            }),
-          }
-          : {},
-      });
-      if (r.item.paused) labelEl.appendText("⏸ ");
-      if (r.item.priority) appendPriorityBadge(labelEl, r.item.priority);
-      else if (r.item.mainA && !r.inMain) labelEl.appendText("🎯 ");
-      if (r.item.cal) labelEl.appendText("📅 ");
-      labelEl.appendText(r.item.label);
-      if (r.item.mirror?.path) {
-        labelEl.createSpan({
-          cls: "naut-mirror-tag",
-          text: "↗",
-          attr: { title: t("spiral.mirrored_from_click_to_open_tpl", { v0: r.item.mirror.path }) },
-        });
-      }
-      const sess = !agentDeck ? aiOf(r.item) : [];
-      if (sess.length) {
-        const rel = sess.filter((x) => x.related).length;
-        const badge = row.createSpan({
-          cls: "naut-ai-badge" + (rel ? "" : " is-weak"),
-          text: `🤖${rel || sess.length}`,
-          attr: {
-            title: t("spiral.agents_during_this_task_click_tpl", {
-              v0: sess.map((x) => (x.related
-                ? `· ${aiName(x)}（${dur(x.overlap)}）`
-                : isZh() ? `  （同时段）${aiName(x)}（${dur(x.overlap)}）` : `  (same time) ${aiName(x)} (${dur(x.overlap)})`)).join("\n"),
-            }),
-          },
-        });
-        badge.onclick = (e) => {
-          e.stopPropagation();
-          new AiSessionsModal(plugin, t("spiral.agent_sessions_during_tpl", { v0: r.item.label }), [{ list: sess }]).open();
-        };
-      }
-      row.createSpan({ cls: "naut-dur", text: r.dur, attr: r.tip ? { title: r.tip } : {} });
-      const pStep = Number(plugin.settings.progressStep) || 25;
-      row.onclick = (e) => handleItemActivateClick(e, { item: r.item, view, plugin, file, dayKey, autoKeys, pStep, playing });
-      if (r.upNext || r.canMenu) {
-        const prioLine = resolveTaskOwner(r.item).line;
-        const curPrio = r.item.inheritedFrom != null
-          ? r.taskPriority(journalLines[prioLine])
-          : (r.item.priority || r.taskPriority(journalLines[prioLine]));
-        row.oncontextmenu = (e) => view.openUpNextMenu(e, file, dayKey, r.item, curPrio);
-      } else if (r.canEventMenu) {
-        row.oncontextmenu = (e) => view.openEventMenu(e, file, dayKey, r.item);
-      } else if (r.canDoneMenu) {
-        row.oncontextmenu = (e) => view.openDoneMenu(e, file, r.item, { dayKey, autoKeys });
-      }
-    }
+    for (const r of rows) renderRow(list, r, placeInList);
   };
 
   const durText = (tk) => formatTaskDur(tk, autoKeys);
@@ -142,12 +161,13 @@ export function renderTaskSectionsInto({
     return base ? `${base}\n${note}` : note;
   };
 
+  let mainRows = [];
   if (M.blocks.length) {
-    const rows = [];
+    mainRows = [];
     for (const tk of M.tasks) {
       const it = items.find((i) => i.line === tk.line);
       if (!it) {
-        rows.push({
+        mainRows.push({
           item: { line: tk.line, label: tk.label, kind: "task", state: tk.state, priority: "A", segs: [] },
           inMain: true,
           cls: "is-main" + (tk.state === "failed" ? " is-over" : tk.state === "done" ? " is-done" : ""),
@@ -183,7 +203,7 @@ export function renderTaskSectionsInto({
       const isDoneTask = tk.state === "done" && it.kind === "task";
       const untimedDone = isDoneTask && isUntimedDoneTask(it, autoKeys);
       const doneActual = isDoneTask ? resolveDoneTaskActualMinutes(it, autoKeys, { includeBefore: true, floor: false }) : 0;
-      rows.push({
+      mainRows.push({
         item: it,
         inMain: true,
         canMenu: !playing && it.kind === "task" && it.state === "open" && !it.container && it.line != null,
@@ -201,17 +221,16 @@ export function renderTaskSectionsInto({
         taskPriority: view._taskPriority,
       });
     }
-    section(t("spiral.mainline_1_tpl", { v0: M.done, v1: M.total, v2: Math.round((M.done / M.total) * 100) }), rows);
   }
 
   const events = items.filter((i) => i.kind === "event").sort((a, b) => a.start - b.start);
-  section(t("config.fixed_events"), events.map((e) => ({
+  const eventRows = events.map((e) => ({
     item: e,
     canEventMenu: !playing,
     cls: e.state === "done" ? "is-done" : "is-event",
     time: clockRange(e.start, e.end),
     dur: dur(e.end - e.start),
-  })));
+  }));
 
   const placed = curPlan.queue
     .filter((tk) => tk.segments.length > tk.workedN)
@@ -255,24 +274,18 @@ export function renderTaskSectionsInto({
     for (const ex of extras) upNextRows.splice(Math.min(ex.idx, upNextRows.length), 0, ex.row);
   }
   upNextRows.forEach((r, idx) => { r.upNextIdx = idx; });
-  section(t("modals.up_next"), upNextRows);
 
   const over = curPlan.queue.filter((tk) => tk.overflow);
-  section(
-    dayRel < 0
-      ? t("spiral.unfinished_summary_tpl", { v0: over.length })
-      : t("spiral.won_t_fit_summary_tpl", { v0: dur(curPlan.unplaced || 0), v1: over.length }),
-    over.map((tk) => ({
-      item: tk,
-      canMenu: !playing && dayRel >= 0,
-      cls: "is-over",
-      time: "—",
-      dur: !isAutoTask(tk, autoKeys) && tk.segments.length > tk.workedN ? t("spiral.short_tpl", { v0: dur(tk.overflow) }) : durText(tk),
-      tip: tipOf(tk),
-      taskPriority: view._taskPriority,
-    })),
-  );
-  section(t("spiral.parked"), curPlan.suspended.map((tk) => ({
+  const overRows = over.map((tk) => ({
+    item: tk,
+    canMenu: !playing && tk.line != null,
+    cls: "is-over",
+    time: "—",
+    dur: !isAutoTask(tk, autoKeys) && tk.segments.length > tk.workedN ? t("spiral.short_tpl", { v0: dur(tk.overflow) }) : durText(tk),
+    tip: tipOf(tk),
+    taskPriority: view._taskPriority,
+  }));
+  const parkedRows = curPlan.suspended.map((tk) => ({
     item: tk,
     canMenu: !playing,
     cls: "is-susp",
@@ -280,15 +293,15 @@ export function renderTaskSectionsInto({
     dur: durText(tk),
     tip: tipOf(tk),
     taskPriority: view._taskPriority,
-  })));
-  section(t("spiral.worked_on_moved_away"), orphans.filter((o) => o.segs.length).map((o) => ({
+  }));
+  const orphanRows = orphans.filter((o) => o.segs.length).map((o) => ({
     item: o,
     cls: "is-done",
     time: clockRange(o.segs[0][0], o.segs.at(-1)[1]),
     dur: dur(o.segs.reduce((n, [a, b]) => n + b - a, 0)),
-  })));
+  }));
   const doneTasks = items.filter((i) => isCountedDoneTask(i)).sort((a, b) => (a.doneAt ?? 1e9) - (b.doneAt ?? 1e9));
-  section(t("spiral.done_tpl", { v0: doneTasks.length }), doneTasks.map((tk) => {
+  const doneRows = doneTasks.map((tk) => {
     const rev = isReviewItem(tk);
     const untimed = isUntimedDoneTask(tk, autoKeys);
     const actualMin = resolveDoneTaskActualMinutes(tk, autoKeys, { includeBefore: true, floor: false });
@@ -300,7 +313,52 @@ export function renderTaskSectionsInto({
       dur: untimed ? t("spiral.not_timed") : (!rev && actualMin > 0 ? dur(actualMin) : dur(tk.dur)),
       tip: untimed ? t("spiral.right_click_to_record_actual") : "",
     };
-  }));
+  });
+
+  const pinnedKeys = getPinnedTaskKeys(plugin.settings?.pinnedTasks, dayKey);
+  const {
+    pinnedRows,
+    upNextRows: unpinnedUpNextRows,
+    overRows: unpinnedOverRows,
+    parkedRows: unpinnedParkedRows,
+    movedFromOver,
+  } = partitionPinnedRows({ pinnedKeys, upNextRows, overRows, parkedRows, doneRows });
+
+  if (pinnedRows.length) {
+    const head = placeInList(list.createDiv({ cls: "naut-sec naut-sec-pinned" }));
+    head.createSpan({ text: t("spiral.pinned_tpl", { v0: pinnedRows.length }) });
+    if (!playing) {
+      const clearBtn = head.createEl("button", {
+        cls: "naut-pin-clear",
+        text: t("spiral.unpin_all"),
+        attr: { type: "button", title: t("spiral.unpin_all_tip") },
+      });
+      clearBtn.onclick = (e) => {
+        e.stopPropagation();
+        return view.clearPinnedTasks(dayKey);
+      };
+    }
+    const group = placeInList(list.createDiv({ cls: "naut-pin-group" }));
+    for (const r of pinnedRows) renderRow(group, r);
+  }
+
+  if (M.blocks.length) {
+    section(t("spiral.mainline_1_tpl", { v0: M.done, v1: M.total, v2: Math.round((M.done / M.total) * 100) }), mainRows);
+  }
+  section(t("config.fixed_events"), eventRows);
+  section(t("modals.up_next"), unpinnedUpNextRows);
+  const overSummaryDur = movedFromOver
+    ? unpinnedOverRows.reduce((n, r) => n + (r.item.overflow || 0), 0)
+    : (curPlan.unplaced || 0);
+  section(
+    dayRel < 0
+      ? t("spiral.unfinished_summary_tpl", { v0: unpinnedOverRows.length })
+      : t("spiral.won_t_fit_summary_tpl", { v0: dur(overSummaryDur), v1: unpinnedOverRows.length }),
+    unpinnedOverRows,
+  );
+  section(t("spiral.parked"), unpinnedParkedRows);
+  section(t("spiral.worked_on_moved_away"), orphanRows);
+  section(t("spiral.done_tpl", { v0: doneTasks.length }), doneRows);
 }
 
 export function renderAiSummary({ list, plugin, store, date, ai }) {
@@ -373,7 +431,7 @@ export function renderAiSummary({ list, plugin, store, date, ai }) {
   });
 }
 
-export function renderDayReviewSection({ list, view, plugin, items, file, dayKey, live }) {
+export function renderDayReviewSection({ list, view, plugin, items, file, dayKey, live, journalLines = [] }) {
   const cfg = plugin.settings;
   const autoKeys = plugin.autoKeys(dayKey);
   const r = dayReview(items, cfg, { live, auto: autoKeys });
@@ -426,8 +484,14 @@ export function renderDayReviewSection({ list, view, plugin, items, file, dayKey
       attr: x.state === "not-tracked" ? { title: t("spiral.right_click_to_record_actual") } : {},
     });
     row.onclick = () => plugin.openItem(file, x.item);
-    if (x.done && x.item?.kind === "task" && x.item.line != null) {
-      row.oncontextmenu = (e) => view.openDoneMenu(e, file, x.item, { dayKey, autoKeys });
+    if (x.item?.kind === "task" && x.item.line != null) {
+      if (x.done) {
+        row.oncontextmenu = (e) => view.openDoneMenu(e, file, x.item, { dayKey, autoKeys });
+      } else if (!x.item.container) {
+        const prioLine = resolveTaskOwner(x.item).line;
+        const curPrio = x.item.priority || view._taskPriority?.(journalLines[prioLine]) || "";
+        row.oncontextmenu = (e) => view.openUpNextMenu(e, file, dayKey, x.item, curPrio);
+      }
     }
   }
 }

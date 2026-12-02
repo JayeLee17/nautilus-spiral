@@ -157,6 +157,77 @@ assert.ok(js.includes('naut-ai-hover-card'), '展开后创建同一张详情卡'
   assert.equal(e.prevented, 0);
   assert.equal(hover.hasClass('is-expanded'), false, '其他按键不响应');
 }
+{
+  // With Agent Deck openConversation + openSessionBySid, double-click card provides 💬 查看原对话 & ↗ 打开原客户端
+  const listeners = {};
+  const hit = {
+    dataset: {},
+    attrs: {},
+    setAttribute(k, v) { this.attrs[k] = v; },
+    addEventListener(type, fn) { listeners[type] = fn; },
+  };
+  const vis = makeMockEl('path');
+  const hover = makeMockEl('div');
+  const convCalls = [];
+  const clientCalls = [];
+  const deckMock = {
+    usage: { meta: new Map([['sid-d1', { cwd: '/tmp/proj', title: 'Deck 对话' }]]) },
+    openConversation(sess) { convCalls.push(sess); },
+    openSessionBySid(sid, agent) { clientCalls.push([sid, agent]); },
+  };
+  const view = { _agentHoverPinned: null, _agentHoverExpanded: null };
+  bindAgentArcHover({
+    hit,
+    vis,
+    arcData: {
+      agentKey: 'codex',
+      agentName: 'Codex',
+      agentColor: '#525663',
+      start: 600,
+      rawEnd: 630,
+      sessions: [{ sid: 'sid-d1', agent: 'codex', overlap: 30, min: 30, out: 1000, title: 'Deck 对话' }],
+    },
+    view,
+    plugin: {
+      agentDeck: () => deckMock,
+      openAgentConversation(s) { deckMock.openConversation(s); },
+      openAgentSession(sid, agent) { deckMock.openSessionBySid(sid, agent); },
+      openItem() {},
+    },
+    hover,
+    hoverController: {
+      clearHover() { hover.empty(); hover.removeClass('is-agent', 'is-pinned', 'is-expanded'); },
+      leaveHover() {},
+    },
+    file: new OB.TFile('日记/2026-11-28.md'),
+    items: [],
+    journalLines: [],
+    dayKey: '2026-11-28',
+    dayRel: -1,
+    playing: false,
+    agentDeck: deckMock,
+    deckBindings: new Map(),
+    aiName: (x) => x.title || x.sid,
+  });
+  listeners.dblclick({ preventDefault() {}, stopPropagation() {} });
+  const collectButtons = (node, out = []) => {
+    if (!node) return out;
+    if (node.tag === 'button') out.push(node);
+    for (const c of node.children || []) collectButtons(c, out);
+    return out;
+  };
+  const btns = collectButtons(hover);
+  const convBtn = btns.find((b) => b.text === '💬 查看原对话');
+  const clientBtn = btns.find((b) => b.text === '↗ 打开原客户端');
+  assert.ok(convBtn, 'Agent Deck 双击卡应提供 💬 查看原对话按钮');
+  assert.ok(clientBtn, 'Agent Deck 双击卡应提供 ↗ 打开原客户端按钮');
+  convBtn.onclick();
+  assert.equal(convCalls.length, 1);
+  assert.equal(convCalls[0].sid, 'sid-d1');
+  listeners.dblclick({ preventDefault() {}, stopPropagation() {} });
+  collectButtons(hover).find((b) => b.text === '↗ 打开原客户端').onclick();
+  assert.deepEqual(clientCalls, [['sid-d1', 'codex']]);
+}
 console.log('PASS 双击内圈展开详情卡；单击、悬停、回车行为不变');
 
 const parsedAiTasks = parseJournal([

@@ -1,4 +1,4 @@
-/* Nautilus Spiral 2.7.10 (public) — built from src/ by `npm run build` */
+/* Nautilus Spiral 2.7.11 (public) — built from src/ by `npm run build` */
 var __create = Object.create;
 var __defProp = Object.defineProperty;
 var __getOwnPropDesc = Object.getOwnPropertyDescriptor;
@@ -895,8 +895,10 @@ var ZH_MESSAGES = {
   "spiral.open_full_day_week_month": "📏 打开日 / 周 / 月完整复盘 ↗",
   "spiral.open_full_review_day_week": "打开日/周/月完整复盘视图",
   "spiral.open_in_agent_deck": "在 Agent Deck 打开",
+  "spiral.open_in_agent_client": "↗ 打开原客户端",
   "spiral.open_in_calendar": "打开日历",
   "spiral.open_in_sidebar": "在侧栏中打开螺旋日程",
+  "spiral.open_original_dialog": "↗ 打开原对话",
   "spiral.outer_labels_active_events_only": "外圈标签：仅未完成与事件\n左键切换 · 右键直选",
   "spiral.outer_labels_active_events_only_1": "外圈标签：仅未完成与事件",
   "spiral.outer_labels_all_including_done": "外圈标签：全部显示（含已完成）\n左键切换 · 右键直选",
@@ -912,6 +914,8 @@ var ZH_MESSAGES = {
   "spiral.parent_tpl": " · 随母块「{v0}」",
   "spiral.parked": "💤 搁置",
   "spiral.paused": "已暂停",
+  "spiral.pin_task": "📌 置顶到上方",
+  "spiral.pinned_tpl": "📌 置顶 · {v0}",
   "spiral.planned_tpl": "已计划 {v0} · ",
   "spiral.play_back_the_whole_day": "回放一整天（只是重画，不改日记）",
   "spiral.pomodoro_reservation": "🍅 番茄钟预订",
@@ -929,6 +933,7 @@ var ZH_MESSAGES = {
   "spiral.running": "在跑",
   "spiral.schedulable_time_is_slipping_away": "🔥 可安排的时间正在流逝",
   "spiral.schedulable_time_you_can_still_tpl": "可安排 {v0} / {v1}：从现在到收工还能安排的时间 / 全天扣掉事件以后能安排的时间",
+  "spiral.session_actions": "会话操作…",
   "spiral.sessions_tpl": "{v0} 个会话",
   "spiral.sessions_view_details": "个会话，查看详情",
   "spiral.set_this_day_s_start": "☀️ 设置这天起床 / 收工…",
@@ -964,9 +969,13 @@ var ZH_MESSAGES = {
   "spiral.unfinished": "没做完",
   "spiral.unfinished_summary_tpl": "没做完 · {v0} 项",
   "spiral.unpin": "取消固定",
+  "spiral.unpin_all": "清空",
+  "spiral.unpin_all_tip": "取消本天全部置顶",
+  "spiral.unpin_task": "📌 取消置顶",
   "spiral.untitled_session": "未命名会话",
   "spiral.view_all_sessions_in_agent_tpl": "在 Agent Deck 查看全部 {v0} 个会话 ↗",
   "spiral.view_all_sessions_tpl": "查看全部 {v0} 个会话",
+  "spiral.view_original_conversation": "💬 查看原对话",
   "spiral.waiting_for_reply": "等你回复",
   "spiral.won_t_fit": "排不下",
   "spiral.won_t_fit_summary_tpl": "排不下 · {v0} · {v1} 项",
@@ -1830,8 +1839,10 @@ var EN_MESSAGES = {
   "spiral.open_full_day_week_month": "📏 Open full day / week / month review ↗",
   "spiral.open_full_review_day_week": "Open full review (day/week/month)",
   "spiral.open_in_agent_deck": "Open in Agent Deck",
+  "spiral.open_in_agent_client": "↗ Open in Agent client",
   "spiral.open_in_calendar": "Open in calendar",
   "spiral.open_in_sidebar": "Open in Nautilus Spiral sidebar",
+  "spiral.open_original_dialog": "↗ Open original dialog",
   "spiral.outer_labels_active_events_only": "Outer labels: Active & events only\nClick to cycle · right-click to choose",
   "spiral.outer_labels_active_events_only_1": "Outer labels: Active & events only",
   "spiral.outer_labels_all_including_done": "Outer labels: All (including done)\nClick to cycle · right-click to choose",
@@ -1847,6 +1858,8 @@ var EN_MESSAGES = {
   "spiral.parent_tpl": ' · parent "{v0}"',
   "spiral.parked": "💤 Parked",
   "spiral.paused": "Paused",
+  "spiral.pin_task": "📌 Pin to top",
+  "spiral.pinned_tpl": "📌 Pinned · {v0}",
   "spiral.planned_tpl": "Planned {v0} · ",
   "spiral.play_back_the_whole_day": "Play back the whole day (just redraws; the note is not changed)",
   "spiral.pomodoro_reservation": "🍅 Pomodoro reservation",
@@ -1864,6 +1877,7 @@ var EN_MESSAGES = {
   "spiral.running": "Running",
   "spiral.schedulable_time_is_slipping_away": "🔥 Schedulable time is slipping away",
   "spiral.schedulable_time_you_can_still_tpl": "Schedulable {v0} / {v1}: time you can still schedule from now until the end of day / schedulable time for the whole day after events",
+  "spiral.session_actions": "Session actions…",
   "spiral.sessions_tpl": "{v0} sessions",
   "spiral.sessions_view_details": "sessions, view details",
   "spiral.set_this_day_s_start": "☀️ Set this day's start / end…",
@@ -1899,9 +1913,13 @@ var EN_MESSAGES = {
   "spiral.unfinished": "Unfinished",
   "spiral.unfinished_summary_tpl": "Unfinished · {v0}",
   "spiral.unpin": "Unpin",
+  "spiral.unpin_all": "Clear",
+  "spiral.unpin_all_tip": "Unpin all tasks for this day",
+  "spiral.unpin_task": "📌 Unpin from top",
   "spiral.untitled_session": "Untitled session",
   "spiral.view_all_sessions_in_agent_tpl": "View all {v0} sessions in Agent Deck ↗",
   "spiral.view_all_sessions_tpl": "View all {v0} sessions",
+  "spiral.view_original_conversation": "💬 View original conversation",
   "spiral.waiting_for_reply": "Waiting for reply",
   "spiral.won_t_fit": "Won't fit",
   "spiral.won_t_fit_summary_tpl": "Won't fit · {v0} · {v1}",
@@ -2108,6 +2126,7 @@ function createDefaults() {
     pomodoro: { preset: "25", customMinutes: 45, active: null },
     pomodoroHistory: {},
     pomodoroInterrupted: {},
+    pinnedTasks: {},
     reviewReasons: {},
     reviewDefaultMode: "week",
     reviewShowTrend: true,
@@ -3866,7 +3885,7 @@ function splitTask(raw) {
   if (kw && kwCanon !== "TODO") {
     const rg = /^(\d{1,2}[:：]\d{2}\s*[-–~～到至]\s*\d{1,2}[:：]\d{2})\s*/.exec(rest);
     if (rg) {
-      if (kwCanon === "DONE") range = rg[1];
+      range = rg[1];
       rest = rest.slice(rg[0].length);
     } else {
       const tm = /^(\d{1,2})[:：](\d{2})(?![\d:：]|\s*[-–~～到至])\s*/.exec(rest);
@@ -3895,14 +3914,16 @@ function toPaused(raw) {
   const p = splitTask(raw);
   return p ? `${p.prefix}PAUSED ${p.rest}${p.cr}` : raw;
 }
-function toKeyword(raw, kw, nowStr = currentClockHHMM(), { hasClock = false, since = "" } = {}) {
+function toKeyword(raw, kw, nowStr = currentClockHHMM(), { hasClock = false, since = "", isToday = true } = {}) {
   const p0 = splitTask(raw);
   if (!p0) return raw;
   const target = String(kw || "TODO").toUpperCase();
   if (p0.kw && canonKw(p0.kw) === canonKw(target)) return raw;
-  if (target === "DOING") return `${p0.prefix}DOING ${nowStr} ${p0.rest}${p0.cr}`;
+  if (target === "DOING") return isToday ? `${p0.prefix}DOING ${nowStr} ${p0.rest}${p0.cr}` : `${p0.prefix}DOING ${p0.rest}${p0.cr}`;
   if (target === "DONE") {
     const p = splitTask(stripProgressClean(raw)) || p0;
+    if (!hasClock && p.range) return `${p.prefix}DONE ${p.range} ${p.rest}${p.cr}`;
+    if (!isToday) return `${p.prefix}DONE ${p.rest}${p.cr}`;
     const wasDoing = canonKw(p.kw || checkboxToKw(p.cb) || "") === "DOING";
     const startStamp = p.since || (wasDoing ? since : "");
     const stamp = !hasClock && startStamp && startStamp !== nowStr ? `${startStamp}-${nowStr}` : nowStr;
@@ -6027,6 +6048,15 @@ var AgentDeckAdapter = class {
   listMetaKeys() {
     return [];
   }
+  canOpenConversation() {
+    return false;
+  }
+  openConversation(_session) {
+    return false;
+  }
+  sessionsAtTask(_filePath, _line, _lines) {
+    return [];
+  }
   openSession(_sid, _agent) {
     return false;
   }
@@ -6113,6 +6143,32 @@ var ObsidianAgentDeckBridge = class extends AgentDeckAdapter {
     const meta = this.getSessionMeta(sid);
     if (!meta) return null;
     return (deck.applyExternalState?.(meta) || meta).state || null;
+  }
+  canOpenConversation() {
+    return typeof this.getRawPlugin()?.openConversation === "function";
+  }
+  openConversation(session) {
+    const deck = this.getRawPlugin();
+    const sid = session?.sid || session?.sessionId;
+    if (!deck || typeof deck.openConversation !== "function" || !sid) return false;
+    const meta = this.getSessionMeta(sid);
+    deck.openConversation({
+      ...meta || {},
+      ...session || {},
+      sid,
+      agent: session?.agent || meta?.agent || "claude"
+    });
+    return true;
+  }
+  sessionsAtTask(filePath, line, lines) {
+    const deck = this.getRawPlugin();
+    if (!deck || typeof deck.sessionsAtTask !== "function" || !filePath || line == null) return [];
+    try {
+      const list = deck.sessionsAtTask(filePath, line, lines);
+      return Array.isArray(list) ? list : [];
+    } catch {
+      return [];
+    }
   }
   openSession(sid, agent = "claude") {
     const deck = this.getRawPlugin();
@@ -6421,6 +6477,73 @@ function aiHoverSession(x, meta = {}, current = true) {
     cwd: m.cwd || x.cwd || "",
     reply: current ? clean(done?.summary || done?.said || m.lastText, 100) : ""
   };
+}
+var stripAutoPrefix = (v) => workKey(cleanLabel(String(v || "")).replace(/^🤖\s*/, ""));
+function resolveTaskAgentSessions({
+  item = null,
+  journalLines = null,
+  linkInfo = null,
+  deckSessions = null,
+  deckBindings = null,
+  aiList = null,
+  sessionMeta = null,
+  fallbackSessions = null,
+  isAuto = false
+} = {}) {
+  if (!item || item.kind !== "task") return [];
+  const aiBySid = /* @__PURE__ */ new Map();
+  for (const entry of aiList || []) {
+    if (entry?.sid && !aiBySid.has(entry.sid)) aiBySid.set(entry.sid, entry);
+  }
+  const bySid = /* @__PURE__ */ new Map();
+  const add = (raw) => {
+    const sid = raw?.sid || raw?.sessionId;
+    if (!sid || bySid.has(sid)) return;
+    const aiRec = aiBySid.get(sid) || null;
+    const meta = typeof sessionMeta === "function" ? sessionMeta(sid) : null;
+    const merged = {
+      ...aiRec || {},
+      ...meta || {},
+      ...raw,
+      sid,
+      agent: raw?.agent || meta?.agent || aiRec?.agent || "claude",
+      title: raw?.title || meta?.title || aiRec?.title || "",
+      cwd: raw?.cwd || meta?.cwd || aiRec?.cwd || "",
+      dir: raw?.dir || aiRec?.dir || (meta?.cwd ? pathBase(meta.cwd) : ""),
+      app: raw?.app || meta?.app || aiRec?.app || "",
+      min: raw?.min ?? aiRec?.min ?? 0,
+      out: raw?.out ?? aiRec?.out ?? 0,
+      fresh: raw?.fresh ?? aiRec?.fresh ?? 0,
+      cached: raw?.cached ?? aiRec?.cached ?? 0,
+      segs: raw?.segs || aiRec?.segs || [],
+      related: raw?.related !== false
+    };
+    bySid.set(sid, merged);
+  };
+  for (const s of deckSessions || []) add(s);
+  if (linkInfo?.sid) add(linkInfo);
+  if (deckBindings && typeof deckBindings[Symbol.iterator] === "function") {
+    const rawLine = Array.isArray(journalLines) && item.line != null ? journalLines[item.line] || "" : "";
+    const bm = /\^([a-z0-9-]+)\s*$/i.exec(rawLine.trimEnd());
+    const blockId = bm ? bm[1] : "";
+    const itemNorm = stripAutoPrefix(item.label);
+    for (const [sidKey, rec] of deckBindings) {
+      if (!rec) continue;
+      const sid = rec.sid || sidKey;
+      if (!sid) continue;
+      const matchBlock = blockId && rec.blockId === blockId;
+      const matchKey = itemNorm && rec.key && stripAutoPrefix(rec.key) === itemNorm;
+      if (matchBlock || matchKey) {
+        add({ sid, agent: rec.agent || "claude", key: rec.key });
+      }
+    }
+  }
+  if (!bySid.size && Array.isArray(fallbackSessions) && fallbackSessions.length) {
+    const rel = fallbackSessions.filter((s) => s?.related);
+    const chosen = rel.length ? rel : isAuto ? [fallbackSessions[0]] : [];
+    for (const s of chosen) add(s);
+  }
+  return [...bySid.values()];
 }
 
 // src/core/spiral-scene.js
@@ -7251,6 +7374,7 @@ var STATE_KEYS = Object.freeze([
   "pomodoro",
   "pomodoroHistory",
   "pomodoroInterrupted",
+  "pinnedTasks",
   "reviewReasons",
   "welcomeGuideVersion",
   "updateCheckLastAt",
@@ -8544,7 +8668,7 @@ function pastDayComputeSig({ dayKey, content, cfg, cal, mirrorSig = "" }) {
     calendarSig(cal)
   ]);
 }
-function pastDayRenderSig({ computeSig, cfg, aiDay: aiDay2, gameDay, deckCount, wideLabels = false, labelWidthBucket = 0 }) {
+function pastDayRenderSig({ computeSig, cfg, aiDay: aiDay2, gameDay, deckCount, wideLabels = false, labelWidthBucket = 0, pinnedKeys = null }) {
   return JSON.stringify([
     computeSig,
     cfg.showAi !== false,
@@ -8563,7 +8687,8 @@ function pastDayRenderSig({ computeSig, cfg, aiDay: aiDay2, gameDay, deckCount, 
     aiDay2 ? [aiDay2.wall, aiDay2.out, aiDay2.fresh, aiDay2.cached, aiDay2.calls, aiDay2.sessions] : null,
     gameDay ? gameDay.map((g) => `${g[0]}-${g[1]}:${g[2] || ""}`) : null,
     deckCount || 0,
-    ...labelWidthBucket ? [labelWidthBucket] : []
+    ...labelWidthBucket ? [labelWidthBucket] : [],
+    ...pinnedKeys && pinnedKeys.length ? [pinnedKeys] : []
   ]);
 }
 
@@ -14746,6 +14871,126 @@ var SpiralSettings = class extends OB20.PluginSettingTab {
 // src/ui/spiral/view.js
 var OB26 = __toESM(require("obsidian"), 1);
 
+// src/core/pinned-tasks.js
+function taskPinKey(item) {
+  return item && item.kind === "task" ? workKey(item.label) : "";
+}
+function resolvePinKey(itemOrKey) {
+  if (typeof itemOrKey === "string") return workKey(itemOrKey);
+  return taskPinKey(itemOrKey);
+}
+function getPinnedTaskKeys(pinnedTasks, dayKey) {
+  if (!pinnedTasks || typeof pinnedTasks !== "object" || !dayKey) return [];
+  const raw = pinnedTasks[dayKey];
+  if (!Array.isArray(raw) || !raw.length) return [];
+  const seen = /* @__PURE__ */ new Set();
+  const out = [];
+  for (const entry of raw) {
+    if (typeof entry !== "string") continue;
+    const key = workKey(entry);
+    if (!key || seen.has(key)) continue;
+    seen.add(key);
+    out.push(key);
+  }
+  return out;
+}
+function isTaskPinned(pinnedTasks, dayKey, itemOrKey) {
+  const key = resolvePinKey(itemOrKey);
+  if (!dayKey || !key) return false;
+  return getPinnedTaskKeys(pinnedTasks, dayKey).includes(key);
+}
+function togglePinnedTask(pinnedTasks, dayKey, itemOrKey) {
+  const map = pinnedTasks && typeof pinnedTasks === "object" ? pinnedTasks : {};
+  const key = resolvePinKey(itemOrKey);
+  if (!dayKey || !key) return { pinnedTasks: map, key: "", pinned: false, changed: false };
+  const cur = getPinnedTaskKeys(map, dayKey);
+  if (cur.includes(key)) {
+    const next = cur.filter((k) => k !== key);
+    if (next.length) map[dayKey] = next;
+    else delete map[dayKey];
+    return { pinnedTasks: map, key, pinned: false, changed: true };
+  }
+  map[dayKey] = [...cur, key];
+  return { pinnedTasks: map, key, pinned: true, changed: true };
+}
+function clearPinnedTasks(pinnedTasks, dayKey) {
+  const map = pinnedTasks && typeof pinnedTasks === "object" ? pinnedTasks : {};
+  if (!dayKey || !(dayKey in map)) return { pinnedTasks: map, changed: false };
+  const hadItems = Array.isArray(map[dayKey]) && map[dayKey].length > 0;
+  delete map[dayKey];
+  return { pinnedTasks: map, changed: hadItems };
+}
+function partitionPinnedRows({
+  pinnedKeys = [],
+  upNextRows = [],
+  overRows = [],
+  parkedRows = [],
+  doneRows = []
+} = {}) {
+  if (!Array.isArray(pinnedKeys) || !pinnedKeys.length) {
+    return { pinnedRows: [], upNextRows, overRows, parkedRows, movedFromOver: false };
+  }
+  const keys = [];
+  const seenKeys = /* @__PURE__ */ new Set();
+  for (const raw of pinnedKeys) {
+    if (typeof raw !== "string") continue;
+    const k = workKey(raw);
+    if (!k || seenKeys.has(k)) continue;
+    seenKeys.add(k);
+    keys.push(k);
+  }
+  if (!keys.length) {
+    return { pinnedRows: [], upNextRows, overRows, parkedRows, movedFromOver: false };
+  }
+  const pinnedRows = [];
+  const removedUpNext = /* @__PURE__ */ new Set();
+  const removedOver = /* @__PURE__ */ new Set();
+  const removedParked = /* @__PURE__ */ new Set();
+  let movedFromOver = false;
+  for (const key of keys) {
+    let matchedForKey = false;
+    for (const r of upNextRows) {
+      if (removedUpNext.has(r) || taskPinKey(r.item) !== key) continue;
+      pinnedRows.push({ ...r, isPinned: true });
+      removedUpNext.add(r);
+      matchedForKey = true;
+      for (const r2 of overRows) {
+        if (removedOver.has(r2)) continue;
+        if (r2.item === r.item || r.item?.line != null && r2.item?.line === r.item.line && taskPinKey(r2.item) === key) {
+          removedOver.add(r2);
+          movedFromOver = true;
+        }
+      }
+    }
+    for (const r of overRows) {
+      if (removedOver.has(r) || taskPinKey(r.item) !== key) continue;
+      pinnedRows.push({ ...r, isPinned: true, canMenu: r.canMenu || Boolean(r.canPinMenu) });
+      removedOver.add(r);
+      movedFromOver = true;
+      matchedForKey = true;
+    }
+    for (const r of parkedRows) {
+      if (removedParked.has(r) || taskPinKey(r.item) !== key) continue;
+      pinnedRows.push({ ...r, isPinned: true });
+      removedParked.add(r);
+      matchedForKey = true;
+    }
+    if (!matchedForKey) {
+      for (const r of doneRows) {
+        if (taskPinKey(r.item) !== key) continue;
+        pinnedRows.push({ ...r, isPinned: true });
+      }
+    }
+  }
+  return {
+    pinnedRows,
+    upNextRows: upNextRows.filter((r) => !removedUpNext.has(r)),
+    overRows: overRows.filter((r) => !removedOver.has(r)),
+    parkedRows: parkedRows.filter((r) => !removedParked.has(r)),
+    movedFromOver
+  };
+}
+
 // src/ui/spiral/capacity-bar.js
 function renderCapacitySection({
   root,
@@ -15029,7 +15274,7 @@ function renderSpiralHeader({ root, view, plugin, file, date, dayKey, cfg, label
 }
 
 // src/ui/spiral/menus.js
-var OB23 = __toESM(require("obsidian"), 1);
+var OB24 = __toESM(require("obsidian"), 1);
 
 // src/ui/modals/actual-time-modal.js
 var OB22 = __toESM(require("obsidian"), 1);
@@ -15118,6 +15363,127 @@ var ActualTimeModal = class extends OB22.Modal {
       inp.focus();
       inp.select();
     }, 0);
+  }
+  onClose() {
+    this.contentEl.empty();
+  }
+};
+
+// src/ui/modals/ai-sessions-modal.js
+var OB23 = __toESM(require("obsidian"), 1);
+var AiSessionsModal = class extends OB23.Modal {
+  constructor(plugin, title, groups) {
+    super(plugin.app);
+    this.plugin = plugin;
+    this.title = title;
+    this.groups = groups;
+  }
+  onOpen() {
+    const { contentEl } = this;
+    contentEl.addClass("naut-ai-modal");
+    contentEl.createEl("h3", { text: this.title });
+    if (typeof this.plugin.agentDeck()?.openSessionBySid !== "function") {
+      contentEl.createDiv({ cls: "naut-proj-note", text: t("modals.client_terminal_and_copy_options") });
+    }
+    for (const g of this.groups) {
+      if (g.name) {
+        const h = contentEl.createDiv({ cls: "naut-ai-group" });
+        h.createSpan({ text: g.name });
+        if (g.sub) h.createSpan({ cls: "naut-muted", text: ` · ${g.sub}` });
+      }
+      const rel = g.list.filter((x) => x.related), weak = g.list.filter((x) => !x.related);
+      if (!rel.length) {
+        contentEl.createDiv({
+          cls: "naut-proj-note",
+          text: weak.length ? t("modals.no_session_looks_related_no") : t("modals.no_agent_sessions_in_this")
+        });
+      }
+      for (const x of rel) this.session(contentEl, x);
+      if (weak.length) {
+        const more = contentEl.createEl("details", { cls: "naut-ai-more" });
+        more.createEl("summary", { text: t("modals.other_sessions_in_the_same_tpl", { v0: weak.length }) });
+        for (const x of weak) this.session(more, x);
+      }
+    }
+  }
+  session(parent, x) {
+    const agent = aiAgent(x);
+    const catalog = this.plugin?._deckAgentCatalog || null;
+    const box = parent.createDiv({ cls: `naut-ai-sess ${AI_AGENTS[agent] ? `naut-by-${agent}` : ""}` + (x.related ? "" : " is-weak") });
+    if (!AI_AGENTS[agent]) box.style.setProperty("--naut-ai", aiAgentColor(agent, catalog));
+    const first = (x.text || "").split(" / ")[0];
+    box.createDiv({ cls: "naut-ai-sess-title", text: x.title || first.slice(0, 120) || t("modals.untitled") });
+    if (x.title && first) box.createDiv({ cls: "naut-ai-sess-text", text: first.slice(0, 200) });
+    const viaDeck = typeof this.plugin.agentDeck()?.openSessionBySid === "function";
+    const cli = agent === "codex" || x.app === "cli";
+    const when = x.overlap != null ? t("modals.overlaps_this_task_by_tpl", { v0: dur(x.overlap) }) : x.stopped ? t("modals.last_active_tpl", { v0: clock(x.lastAt) }) : t("modals.still_active_at_tpl", { v0: clock(x.lastAt) });
+    const freshSub = x.fresh != null ? t("modals.fresh_input_sub", { v0: fmtTok(x.fresh) }) : "";
+    box.createDiv({
+      cls: "naut-ai-sess-meta",
+      text: t("modals.in_this_session_that_day_tpl", {
+        v0: aiWhere(x, catalog),
+        v1: x.cwd || x.dir,
+        v2: when,
+        v3: dur(x.min),
+        v4: fmtTok(tokUsed(x)),
+        v5: fmtTok(x.out),
+        v6: freshSub
+      })
+    });
+    const bar = box.createDiv({ cls: "naut-ai-sess-btns" });
+    const canConv = typeof this.plugin.agentDeck()?.openConversation === "function";
+    if (canConv) {
+      bar.createEl("button", { cls: "mod-cta", text: t("spiral.view_original_conversation") }).onclick = () => {
+        this.plugin.openAgentConversation({ ...x, sid: x.sid, agent }, agent);
+        this.close();
+      };
+    }
+    if (viaDeck) {
+      bar.createEl("button", {
+        cls: canConv ? "" : "mod-cta",
+        text: canConv ? t("spiral.open_in_agent_client") : t("modals.open_session")
+      }).onclick = () => {
+        this.plugin.openAgentSession(x.sid, agent, x);
+        this.close();
+      };
+    }
+    const copyText = async (text) => {
+      try {
+        if (!await this.plugin.host.writeClipboard(text)) throw new Error("clipboard unavailable");
+        new OB23.Notice(t("modals.copied") + text);
+      } catch (e) {
+        console.error("[nautilus-spiral] clipboard copy failed", e);
+      }
+    };
+    if (agent === "dsh") {
+      if (!viaDeck) bar.createEl("button", { cls: "mod-cta", text: t("modals.open_deepseek_harness") }).onclick = () => {
+        this.plugin.host.openExternalUrl("dsh://open");
+        this.close();
+      };
+      bar.createEl("button", { text: t("modals.copy_session_id") }).onclick = () => copyText(x.sid);
+      return;
+    }
+    if (agent !== "claude" && agent !== "codex") {
+      bar.createEl("button", { text: t("modals.copy_session_id") }).onclick = () => copyText(x.sid);
+      return;
+    }
+    const cmd = buildTerminalResumeCommand(agent, x.sid, x.cwd, this.plugin.host.platform());
+    if (agent === "claude") {
+      const desk = bar.createEl("button", { cls: cli || viaDeck ? "" : "mod-cta", text: t("modals.open_in_claude") });
+      desk.onclick = () => {
+        this.plugin.host.openExternalUrl(`claude://resume?session=${x.sid}`);
+        this.close();
+      };
+    }
+    const canLaunchTerminal = this.plugin.host.capabilities.terminalLaunch;
+    if (canLaunchTerminal) {
+      const term = bar.createEl("button", { cls: cli && !viaDeck ? "mod-cta" : "", text: t("modals.continue_in_terminal") });
+      term.onclick = () => {
+        this.plugin.host.openInTerminal(cmd, x.cwd);
+        this.close();
+      };
+    }
+    bar.createEl("button", { cls: !canLaunchTerminal && cli && !viaDeck ? "mod-cta" : "", text: t("modals.copy_command") }).onclick = () => copyText(cmd);
   }
   onClose() {
     this.contentEl.empty();
@@ -15228,7 +15594,8 @@ async function mutateUpNextLine(view, file, dayKey, item, mutate) {
     const ch = beforeRaw != null ? kwLineChange(beforeRaw, out.nextRaw) : null;
     const shouldSound = ch ? plugin.kwFresh(soundPath, [ch]).length > 0 : true;
     if (shouldSound && out.soundKw) plugin.kwSound(KW_SOUND[out.soundKw] || "TODO");
-    await view.render();
+    if (dayKey) plugin.pastDayCache?.delete(dayKey);
+    await view.render({ force: true });
   } finally {
     view._upNextBusy = false;
   }
@@ -15244,7 +15611,7 @@ function singleOpenSinceOf(plugin, dayKey, targetKey) {
 function advanceUpNextProgress(view, file, dayKey, item, delta = 25) {
   const targetKey = resolveTaskOwner(item).key;
   return mutateUpNextLine(view, file, dayKey, item, (cur, targetLine, hit) => {
-    const res = stepProgressLine(cur, delta, OB23.moment().format("HH:mm"), {
+    const res = stepProgressLine(cur, delta, OB24.moment().format("HH:mm"), {
       hasClock: !!hit?.clock,
       since: singleOpenSinceOf(view.plugin, dayKey, targetKey)
     });
@@ -15263,7 +15630,7 @@ function createContextMenu(view, e, headerText = "") {
   e?.preventDefault?.();
   e?.stopPropagation?.();
   view._hideDotTip?.();
-  const menu = new OB23.Menu();
+  const menu = new OB24.Menu();
   if (headerText) {
     menu.addItem((mi) => {
       mi.setTitle(headerText);
@@ -15284,7 +15651,7 @@ function cycleUpNext(view, file, dayKey, item, rowIdx = 0) {
   return mutateUpNextLine(view, file, dayKey, item, (cur, targetLine, hit) => {
     const rawPrev = hold.get(targetLine);
     const prev = rawPrev && (!rawPrev.lastRaw || rawPrev.lastRaw === cur) ? rawPrev : null;
-    const res = cycleUpNextStatus(cur, prev?.origRaw ?? null, OB23.moment().format("HH:mm"), {
+    const res = cycleUpNextStatus(cur, prev?.origRaw ?? null, OB24.moment().format("HH:mm"), {
       hasClock: !!hit?.clock,
       since: singleOpenSinceOf(view.plugin, dayKey, key)
     });
@@ -15301,10 +15668,12 @@ function cycleUpNext(view, file, dayKey, item, rowIdx = 0) {
 function setUpNextKeyword(view, file, dayKey, item, kw) {
   const target = String(kw || "TODO").toUpperCase();
   const targetKey = resolveTaskOwner(item).key;
+  const isToday = !dayKey || typeof view.plugin?.today !== "function" || dayKey === view.plugin.today().format(view.plugin.settings.format);
   return mutateUpNextLine(view, file, dayKey, item, (cur, targetLine, hit) => ({
-    nextRaw: toKeyword(cur, target, OB23.moment().format("HH:mm"), {
+    nextRaw: toKeyword(cur, target, OB24.moment().format("HH:mm"), {
       hasClock: !!hit?.clock,
-      since: singleOpenSinceOf(view.plugin, dayKey, targetKey)
+      since: singleOpenSinceOf(view.plugin, dayKey, targetKey),
+      isToday
     }),
     soundKw: target,
     after: () => view._upNextHold?.get(dayKey)?.delete(targetLine)
@@ -15319,6 +15688,65 @@ function setUpNextPriority(view, file, dayKey, item, prio) {
       view.plugin.sound("tick");
     }
   }));
+}
+async function toggleTaskPin(view, dayKey, item) {
+  var _a;
+  const plugin = view?.plugin;
+  if (!plugin?.settings) return { pinnedTasks: {}, key: "", pinned: false, changed: false };
+  const store = (_a = plugin.settings).pinnedTasks || (_a.pinnedTasks = {});
+  const res = togglePinnedTask(store, dayKey, item);
+  if (res.changed) {
+    plugin.saveSoon?.();
+    plugin.sound?.("tick");
+    await view.render?.({ force: true });
+  }
+  return res;
+}
+async function clearPinnedTasksForDay(view, dayKey) {
+  const plugin = view?.plugin;
+  if (!plugin?.settings) return { pinnedTasks: {}, changed: false };
+  const res = clearPinnedTasks(plugin.settings.pinnedTasks, dayKey);
+  if (res.changed) {
+    plugin.saveSoon?.();
+    plugin.sound?.("tick");
+    await view.render?.({ force: true });
+  }
+  return res;
+}
+function appendAgentSessionMenuItems(menu, view, item, { file, dayKey } = {}) {
+  const sessions = view?.resolveTaskSessions?.(item, { file, dayKey }) || [];
+  if (!sessions.length) return false;
+  const plugin = view.plugin;
+  const deck = plugin?.agentDeck?.();
+  const canConv = typeof deck?.openConversation === "function";
+  const canOpenClient = typeof deck?.openSessionBySid === "function" || typeof deck?.openSession === "function" || sessions.some((s) => s.agent === "claude" || s.agent === "codex" || s.agent === "dsh");
+  const openListModal = () => new AiSessionsModal(
+    plugin,
+    item?.label || t("modals.agent_sessions"),
+    [{ list: sessions.map((s) => ({ ...s, related: true })) }]
+  ).open();
+  if (canConv) {
+    menu.addItem((mi) => {
+      mi.setTitle(t("spiral.view_original_conversation"));
+      mi.onClick(() => {
+        if (sessions.length === 1) plugin.openAgentConversation(sessions[0]);
+        else openListModal();
+      });
+    });
+  }
+  if (canOpenClient || !canConv) {
+    menu.addItem((mi) => {
+      mi.setTitle(canConv ? t("spiral.open_in_agent_client") : t("spiral.open_original_dialog"));
+      mi.onClick(() => {
+        if (sessions.length === 1 && canOpenClient) {
+          plugin.openAgentSession(sessions[0].sid, sessions[0].agent, sessions[0]);
+        } else {
+          openListModal();
+        }
+      });
+    });
+  }
+  return true;
 }
 function openUpNextMenu(view, e, file, dayKey, item, curPrio = "", opts = {}) {
   const plugin = view.plugin;
@@ -15399,6 +15827,16 @@ function openUpNextMenu(view, e, file, dayKey, item, curPrio = "", opts = {}) {
     });
   }
   menu.addSeparator();
+  if (appendAgentSessionMenuItems(menu, view, item, { file, dayKey })) {
+    menu.addSeparator();
+  }
+  if (dayKey && item?.kind === "task") {
+    const pinned = isTaskPinned(plugin.settings?.pinnedTasks, dayKey, item);
+    menu.addItem((mi) => {
+      mi.setTitle(pinned ? t("spiral.unpin_task") : t("spiral.pin_task"));
+      mi.onClick(() => view.toggleTaskPin(dayKey, item));
+    });
+  }
   menu.addItem((mi) => {
     mi.setTitle(item.mirror?.path ? t("spiral.show_in_source_note") : t("spiral.show_in_journal_1"));
     mi.onClick(() => plugin.openItem(file, item));
@@ -15495,7 +15933,29 @@ function openDoneMenu(view, e, file, item, opts = {}) {
         }).open();
       });
     });
+    if (file) {
+      const curKw = canonKw(item.kw || "DONE");
+      UP_NEXT_MENU_GROUPS.forEach((group) => {
+        menu.addSeparator();
+        for (const [kw, title] of group) {
+          menu.addItem((mi) => {
+            mi.setTitle(title);
+            if (curKw === kw && typeof mi.setChecked === "function") mi.setChecked(true);
+            mi.onClick(() => view.setUpNextKeyword(file, opts?.dayKey || "", item, kw));
+          });
+        }
+      });
+    }
     menu.addSeparator();
+  }
+  if (appendAgentSessionMenuItems(menu, view, item, { file, dayKey: opts?.dayKey })) {
+    menu.addSeparator();
+  }
+  if (opts?.dayKey && item?.kind === "task" && isTaskPinned(view.plugin?.settings?.pinnedTasks, opts.dayKey, item)) {
+    menu.addItem((mi) => {
+      mi.setTitle(t("spiral.unpin_task"));
+      mi.onClick(() => view.toggleTaskPin(opts.dayKey, item));
+    });
   }
   menu.addItem((mi) => {
     mi.setTitle(item.mirror?.path ? t("spiral.show_in_source_note") : t("spiral.show_in_journal_1"));
@@ -15574,7 +16034,7 @@ function openScheduleMenu(view, e, date, dayKey, anchorEl = null) {
 }
 
 // src/ui/spiral/pomo-bar.js
-var OB24 = __toESM(require("obsidian"), 1);
+var OB25 = __toESM(require("obsidian"), 1);
 function renderPomodoroBar({ root, view, plugin, dayKey, cfg }) {
   const pomo = plugin.ensurePomodoro();
   const hist = cfg.pomodoroHistory && cfg.pomodoroHistory[dayKey] || [];
@@ -15646,7 +16106,7 @@ function renderPomodoroBar({ root, view, plugin, dayKey, cfg }) {
       "aria-label": t("spiral.start_pomodoro")
     }
   });
-  if (OB24.setIcon) OB24.setIcon(go, "play");
+  if (OB25.setIcon) OB25.setIcon(go, "play");
   else go.setText("▶");
   go.onclick = () => plugin.startPomodoro();
   if (hist.length) {
@@ -15659,119 +16119,140 @@ function renderPomodoroBar({ root, view, plugin, dayKey, cfg }) {
   }
 }
 
-// src/ui/modals/ai-sessions-modal.js
-var OB25 = __toESM(require("obsidian"), 1);
-var AiSessionsModal = class extends OB25.Modal {
-  constructor(plugin, title, groups) {
-    super(plugin.app);
-    this.plugin = plugin;
-    this.title = title;
-    this.groups = groups;
-  }
-  onOpen() {
-    const { contentEl } = this;
-    contentEl.addClass("naut-ai-modal");
-    contentEl.createEl("h3", { text: this.title });
-    if (typeof this.plugin.agentDeck()?.openSessionBySid !== "function") {
-      contentEl.createDiv({ cls: "naut-proj-note", text: t("modals.client_terminal_and_copy_options") });
-    }
-    for (const g of this.groups) {
-      if (g.name) {
-        const h = contentEl.createDiv({ cls: "naut-ai-group" });
-        h.createSpan({ text: g.name });
-        if (g.sub) h.createSpan({ cls: "naut-muted", text: ` · ${g.sub}` });
-      }
-      const rel = g.list.filter((x) => x.related), weak = g.list.filter((x) => !x.related);
-      if (!rel.length) {
-        contentEl.createDiv({
-          cls: "naut-proj-note",
-          text: weak.length ? t("modals.no_session_looks_related_no") : t("modals.no_agent_sessions_in_this")
-        });
-      }
-      for (const x of rel) this.session(contentEl, x);
-      if (weak.length) {
-        const more = contentEl.createEl("details", { cls: "naut-ai-more" });
-        more.createEl("summary", { text: t("modals.other_sessions_in_the_same_tpl", { v0: weak.length }) });
-        for (const x of weak) this.session(more, x);
-      }
-    }
-  }
-  session(parent, x) {
-    const agent = aiAgent(x);
-    const catalog = this.plugin?._deckAgentCatalog || null;
-    const box = parent.createDiv({ cls: `naut-ai-sess ${AI_AGENTS[agent] ? `naut-by-${agent}` : ""}` + (x.related ? "" : " is-weak") });
-    if (!AI_AGENTS[agent]) box.style.setProperty("--naut-ai", aiAgentColor(agent, catalog));
-    const first = (x.text || "").split(" / ")[0];
-    box.createDiv({ cls: "naut-ai-sess-title", text: x.title || first.slice(0, 120) || t("modals.untitled") });
-    if (x.title && first) box.createDiv({ cls: "naut-ai-sess-text", text: first.slice(0, 200) });
-    const viaDeck = typeof this.plugin.agentDeck()?.openSessionBySid === "function";
-    const cli = agent === "codex" || x.app === "cli";
-    const when = x.overlap != null ? t("modals.overlaps_this_task_by_tpl", { v0: dur(x.overlap) }) : x.stopped ? t("modals.last_active_tpl", { v0: clock(x.lastAt) }) : t("modals.still_active_at_tpl", { v0: clock(x.lastAt) });
-    const freshSub = x.fresh != null ? t("modals.fresh_input_sub", { v0: fmtTok(x.fresh) }) : "";
-    box.createDiv({
-      cls: "naut-ai-sess-meta",
-      text: t("modals.in_this_session_that_day_tpl", {
-        v0: aiWhere(x, catalog),
-        v1: x.cwd || x.dir,
-        v2: when,
-        v3: dur(x.min),
-        v4: fmtTok(tokUsed(x)),
-        v5: fmtTok(x.out),
-        v6: freshSub
-      })
-    });
-    const bar = box.createDiv({ cls: "naut-ai-sess-btns" });
-    if (viaDeck) {
-      bar.createEl("button", { cls: "mod-cta", text: t("modals.open_session") }).onclick = () => {
-        this.plugin.openAgentSession(x.sid, agent);
-        this.close();
-      };
-    }
-    const copyText = async (text) => {
-      try {
-        if (!await this.plugin.host.writeClipboard(text)) throw new Error("clipboard unavailable");
-        new OB25.Notice(t("modals.copied") + text);
-      } catch (e) {
-        console.error("[nautilus-spiral] clipboard copy failed", e);
-      }
-    };
-    if (agent === "dsh") {
-      if (!viaDeck) bar.createEl("button", { cls: "mod-cta", text: t("modals.open_deepseek_harness") }).onclick = () => {
-        this.plugin.host.openExternalUrl("dsh://open");
-        this.close();
-      };
-      bar.createEl("button", { text: t("modals.copy_session_id") }).onclick = () => copyText(x.sid);
-      return;
-    }
-    if (agent !== "claude" && agent !== "codex") {
-      bar.createEl("button", { text: t("modals.copy_session_id") }).onclick = () => copyText(x.sid);
-      return;
-    }
-    const cmd = buildTerminalResumeCommand(agent, x.sid, x.cwd, this.plugin.host.platform());
-    if (agent === "claude") {
-      const desk = bar.createEl("button", { cls: cli || viaDeck ? "" : "mod-cta", text: t("modals.open_in_claude") });
-      desk.onclick = () => {
-        this.plugin.host.openExternalUrl(`claude://resume?session=${x.sid}`);
-        this.close();
-      };
-    }
-    const canLaunchTerminal = this.plugin.host.capabilities.terminalLaunch;
-    if (canLaunchTerminal) {
-      const term = bar.createEl("button", { cls: cli && !viaDeck ? "mod-cta" : "", text: t("modals.continue_in_terminal") });
-      term.onclick = () => {
-        this.plugin.host.openInTerminal(cmd, x.cwd);
-        this.close();
-      };
-    }
-    bar.createEl("button", { cls: !canLaunchTerminal && cli && !viaDeck ? "mod-cta" : "", text: t("modals.copy_command") }).onclick = () => copyText(cmd);
-  }
-  onClose() {
-    this.contentEl.empty();
-  }
-};
-
 // src/ui/spiral/agent-hover-card.js
 var cleanCardTitle = (v) => String(v || "").replace(/\s*\^[a-z0-9-]+\s*$/i, "").replace(/^🤖\s*/, "").trim();
+function renderHoverSessionBox({
+  card,
+  x,
+  agentKey,
+  agentName,
+  fallbackEnd = 0,
+  current,
+  viaDeck,
+  deck,
+  plugin,
+  file,
+  items = [],
+  journalLines = [],
+  deckBindings = null,
+  matchedItem = null,
+  clearHover
+}) {
+  const sessAgent = x.agent || agentKey || "claude";
+  const meta = deck?.usage?.meta?.get(x.sid) || plugin._ai?.live?.get(x.sid) || {};
+  const info = aiHoverSession(x, meta, current);
+  let item = matchedItem;
+  if (!item && Array.isArray(items) && items.length) {
+    const rec = deckBindings?.get(x.sid);
+    item = rec?.blockId && (!rec.path || rec.path === file?.path) ? items.find((it) => journalLines[it.line]?.trimEnd().endsWith(`^${rec.blockId}`)) : null;
+    if (!item) {
+      const at = journalLines.findIndex((line) => parseLink(line)?.sid === x.sid);
+      if (at >= 0) item = items.find((it) => it.line === markOwner(journalLines, at));
+    }
+    if (!item && rec?.key) {
+      const rk = workKey(cleanLabel(rec.key).replace(/^🤖\s*/, ""));
+      if (rk) item = items.find((it) => workKey(cleanLabel(it.label).replace(/^🤖\s*/, "")) === rk);
+    }
+  }
+  const box = card.createDiv({ cls: "naut-ai-hover-session" });
+  box.createDiv({ cls: "naut-ai-hover-title", text: cleanCardTitle(item?.label || info.title) || t("spiral.untitled_session") });
+  if (viaDeck) {
+    const segText = [
+      x.overlap > 0 ? t("spiral.in_this_segment_tpl", { v0: dur(x.overlap) }) : "",
+      x.min && x.min > (x.overlap || 0) ? t("spiral.today_1_tpl", { v0: dur(x.min) }) : ""
+    ].filter(Boolean).join(" · ");
+    if (segText) box.createDiv({ cls: "naut-ai-hover-stats", text: segText });
+  } else {
+    const stateMap = {
+      run: t("spiral.running"),
+      wait: t("spiral.waiting_for_reply"),
+      quiet: t("spiral.quiet"),
+      "needs-approval": t("spiral.needs_approval"),
+      error: t("spiral.error"),
+      limit: t("spiral.limit_reached"),
+      queued: t("spiral.queued")
+    };
+    const state = stateMap[info.state];
+    const progress = [state, info.progress, info.step].filter(Boolean).join(" · ");
+    if (progress) box.createDiv({ cls: "naut-ai-hover-progress", text: progress });
+    const used = tokUsed(x);
+    const statsText = [
+      x.overlap > 0 ? t("spiral.in_this_segment_tpl", { v0: dur(x.overlap) }) : "",
+      t("spiral.today_1_tpl", { v0: dur(x.min || 0) }),
+      used ? t("spiral.tokens_today_tpl", { v0: fmtTok(used) }) : t("spiral.token_usage_unavailable")
+    ].filter(Boolean).join(" · ");
+    box.createDiv({
+      cls: "naut-ai-hover-stats",
+      text: statsText,
+      attr: {
+        title: t("spiral.daily_session_output_fresh_input_tpl", {
+          v0: fmtTok(x.out || 0),
+          v1: fmtTok(x.fresh || 0),
+          v2: fmtTok(x.cached || 0)
+        })
+      }
+    });
+    const project = info.cwd ? pathBase(info.cwd) : x.dir;
+    const context = [info.model, project].filter(Boolean).join(" · ");
+    if (context) box.createDiv({ cls: "naut-ai-hover-context", text: context, attr: { title: info.cwd } });
+    if (info.reply) box.createDiv({ cls: "naut-ai-hover-reply", text: t("spiral.latest_reply_tpl", { v0: info.reply }) });
+  }
+  const actions = box.createDiv({ cls: "naut-ai-hover-actions" });
+  if (item) {
+    actions.createEl("button", { text: t("spiral.show_in_journal") }).onclick = () => {
+      clearHover(true);
+      plugin.openItem(file, item);
+    };
+  }
+  const sessObj = { ...meta, ...x, sid: x.sid, agent: sessAgent };
+  const hasConv = typeof deck?.openConversation === "function";
+  const hasDeckClient = typeof deck?.openSessionBySid === "function" || typeof deck?.openSession === "function";
+  if (hasConv) {
+    actions.createEl("button", {
+      cls: "mod-cta",
+      text: t("spiral.view_original_conversation")
+    }).onclick = () => {
+      clearHover(true);
+      if (typeof plugin.openAgentConversation === "function") plugin.openAgentConversation(sessObj, sessAgent);
+      else deck.openConversation(sessObj);
+    };
+    if (hasDeckClient) {
+      actions.createEl("button", {
+        text: t("spiral.open_in_agent_client")
+      }).onclick = () => {
+        clearHover(true);
+        plugin.openAgentSession(x.sid, sessAgent, sessObj);
+      };
+    }
+  } else if (hasDeckClient) {
+    actions.createEl("button", {
+      text: t("spiral.open_original_dialog")
+    }).onclick = () => {
+      clearHover(true);
+      plugin.openAgentSession(x.sid, sessAgent, sessObj);
+    };
+  } else {
+    if (sessAgent === "claude" || sessAgent === "codex" || sessAgent === "dsh") {
+      actions.createEl("button", {
+        text: t("spiral.open_original_dialog")
+      }).onclick = () => {
+        clearHover(true);
+        plugin.openAgentSession(x.sid, sessAgent, sessObj);
+      };
+    }
+    if (sessAgent !== "claude") {
+      actions.createEl("button", {
+        text: t("spiral.session_actions")
+      }).onclick = () => {
+        clearHover(true);
+        const lastAt = x.segs?.length ? x.segs[x.segs.length - 1][1] : fallbackEnd;
+        new AiSessionsModal(plugin, cleanCardTitle(item?.label || info.title) || agentName, [{
+          list: [{ ...sessObj, related: true, stopped: !current, lastAt }]
+        }]).open();
+      };
+    }
+  }
+}
 function createHoverController({ root, hover, getSvg, view }) {
   let lastStatusKey = "";
   const clearHover = (force = false) => {
@@ -15914,76 +16395,22 @@ function bindAgentArcHover({
     }
     const lines = journalLines;
     for (const x of sessions.slice(0, 3)) {
-      const meta = deck?.usage?.meta?.get(x.sid) || plugin._ai?.live?.get(x.sid) || {};
-      const info = aiHoverSession(x, meta, current);
-      const rec = deckBindings?.get(x.sid);
-      let item = rec?.blockId && (!rec.path || rec.path === file.path) ? items.find((it) => lines[it.line]?.trimEnd().endsWith(`^${rec.blockId}`)) : null;
-      if (!item) {
-        const at = lines.findIndex((line) => parseLink(line)?.sid === x.sid);
-        if (at >= 0) item = items.find((it) => it.line === markOwner(lines, at));
-      }
-      if (!item && rec?.key) {
-        const rk = workKey(cleanLabel(rec.key).replace(/^🤖\s*/, ""));
-        if (rk) item = items.find((it) => workKey(cleanLabel(it.label).replace(/^🤖\s*/, "")) === rk);
-      }
-      const box = card.createDiv({ cls: "naut-ai-hover-session" });
-      box.createDiv({ cls: "naut-ai-hover-title", text: cleanCardTitle(item?.label || info.title) || t("spiral.untitled_session") });
-      if (viaDeck) {
-        const segText = [
-          t("spiral.in_this_segment_tpl", { v0: dur(x.overlap) }),
-          x.min && x.min > x.overlap ? t("spiral.today_1_tpl", { v0: dur(x.min) }) : ""
-        ].filter(Boolean).join(" · ");
-        if (segText) box.createDiv({ cls: "naut-ai-hover-stats", text: segText });
-      } else {
-        const stateMap = {
-          run: t("spiral.running"),
-          wait: t("spiral.waiting_for_reply"),
-          quiet: t("spiral.quiet"),
-          "needs-approval": t("spiral.needs_approval"),
-          error: t("spiral.error"),
-          limit: t("spiral.limit_reached"),
-          queued: t("spiral.queued")
-        };
-        const state = stateMap[info.state];
-        const progress = [state, info.progress, info.step].filter(Boolean).join(" · ");
-        if (progress) box.createDiv({ cls: "naut-ai-hover-progress", text: progress });
-        const used = tokUsed(x);
-        const statsText = [
-          t("spiral.in_this_segment_tpl", { v0: dur(x.overlap) }),
-          t("spiral.today_1_tpl", { v0: dur(x.min || 0) }),
-          used ? t("spiral.tokens_today_tpl", { v0: fmtTok(used) }) : t("spiral.token_usage_unavailable")
-        ].join(" · ");
-        box.createDiv({
-          cls: "naut-ai-hover-stats",
-          text: statsText,
-          attr: {
-            title: t("spiral.daily_session_output_fresh_input_tpl", {
-              v0: fmtTok(x.out || 0),
-              v1: fmtTok(x.fresh || 0),
-              v2: fmtTok(x.cached || 0)
-            })
-          }
-        });
-        const project = info.cwd ? pathBase(info.cwd) : x.dir;
-        const context = [info.model, project].filter(Boolean).join(" · ");
-        if (context) box.createDiv({ cls: "naut-ai-hover-context", text: context, attr: { title: info.cwd } });
-        if (info.reply) box.createDiv({ cls: "naut-ai-hover-reply", text: t("spiral.latest_reply_tpl", { v0: info.reply }) });
-      }
-      const actions = box.createDiv({ cls: "naut-ai-hover-actions" });
-      if (item) {
-        actions.createEl("button", { text: t("spiral.show_in_journal") }).onclick = () => {
-          clearHover(true);
-          plugin.openItem(file, item);
-        };
-      }
-      if (typeof deck?.openSessionBySid === "function" || k === "claude") {
-        actions.createEl("button", {
-          text: viaDeck ? t("spiral.open_in_agent_deck") : t("modals.open_session")
-        }).onclick = () => {
-          clearHover(true);
-          plugin.openAgentSession(x.sid, k);
-        };
-      }
+      renderHoverSessionBox({
+        card,
+        x,
+        agentKey: k,
+        agentName: aName,
+        fallbackEnd: b,
+        current,
+        viaDeck,
+        deck,
+        plugin,
+        file,
+        items,
+        journalLines: lines,
+        deckBindings,
+        clearHover
+      });
     }
     if (!sessions.length) card.createDiv({ cls: "naut-muted", text: t("spiral.no_session_details_were_recorded") });
     if (sessions.length > 3) {
@@ -16021,6 +16448,69 @@ function bindAgentArcHover({
   });
   if (view._agentHoverExpanded?.agent === k && view._agentHoverExpanded.start === a && view._agentHoverExpanded.day === dayKey) show(true, true);
   else if (view._agentHoverPinned?.agent === k && view._agentHoverPinned.start === a && view._agentHoverPinned.day === dayKey) show(false, true);
+}
+function showTaskSessionsHoverCard({
+  hover,
+  hoverController,
+  view,
+  plugin,
+  file,
+  item,
+  sessions = [],
+  dayRel = 0,
+  playing = false,
+  agentDeck = null
+}) {
+  if (!hover || !hoverController || !sessions.length) return;
+  const { clearHover } = hoverController;
+  clearHover(true);
+  const k = sessions[0]?.agent || "claude";
+  const catalog = plugin?._deckAgentCatalog || agentDeck?.catalog || null;
+  const aName = aiAgentName(k, catalog);
+  const aColor = aiAgentColor(k, catalog);
+  hover.addClass("is-agent", "is-pinned", "is-expanded");
+  hover.style.setProperty("--naut-hover-agent", AI_AGENTS[k] ? `var(--naut-ai-${k})` : aColor);
+  view._agentHoverExpanded = null;
+  view._agentHoverPinned = null;
+  hover.createSpan({ cls: "naut-hover-time", text: aName });
+  hover.createSpan({ cls: "naut-hover-text", text: cleanCardTitle(item?.label) || t("spiral.untitled_session") });
+  const unpin = hover.createEl("button", {
+    cls: "naut-ai-hover-toggle",
+    text: "×",
+    attr: { title: t("spiral.unpin"), "aria-label": t("spiral.unpin") }
+  });
+  unpin.onclick = (e) => {
+    e.stopPropagation();
+    clearHover(true);
+  };
+  const card = hover.createDiv({ cls: "naut-ai-hover-card" });
+  const current = dayRel === 0 && !playing;
+  const deck = agentDeck;
+  const viaDeck = Boolean(deck);
+  for (const x of sessions.slice(0, 3)) {
+    renderHoverSessionBox({
+      card,
+      x,
+      agentKey: x.agent || k,
+      agentName: aiAgentName(x.agent || k, catalog),
+      current,
+      viaDeck,
+      deck,
+      plugin,
+      file,
+      matchedItem: item,
+      clearHover
+    });
+  }
+  if (sessions.length > 3) {
+    card.createEl("button", {
+      cls: "naut-ai-hover-more",
+      text: t("spiral.view_all_sessions_tpl", { v0: sessions.length })
+    }).onclick = () => {
+      clearHover(true);
+      new AiSessionsModal(plugin, cleanCardTitle(item?.label) || aName, [{ list: sessions.map((x) => ({ ...x, related: true })) }]).open();
+    };
+  }
 }
 
 // src/ui/spiral/labels-renderer.js
@@ -16281,6 +16771,7 @@ function renderSpiralSvg({
     else if (!arcData.knownAgent) vis.style.stroke = arcData.agentColor;
     timedPaths.push([vis, arcData.start, arcData.end]);
     const hit = fat(arcData.d, vis);
+    hit.classList.add("is-clickable");
     bindAgentArcHover({
       hit,
       vis,
@@ -16333,6 +16824,25 @@ function renderSpiralSvg({
         pStep,
         journalLines
       });
+      const segSessions = view.resolveTaskSessions?.(seg.item) || [];
+      if (segSessions.length) {
+        p.addEventListener("dblclick", (e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          showTaskSessionsHoverCard({
+            hover,
+            hoverController,
+            view,
+            plugin,
+            file,
+            item: seg.item,
+            sessions: segSessions,
+            dayRel,
+            playing,
+            agentDeck
+          });
+        });
+      }
     }
     if (labelsG) {
       renderSpiralLabels({
@@ -16522,82 +17032,100 @@ function renderTaskSectionsInto({
     if (insertBeforeNode) list.insertBefore(el, insertBeforeNode);
     return el;
   };
+  const renderRow = (parent, r, placeFn = null) => {
+    const kwCls = statusCls2(r.item, "is-kw-", deckStateOf(r.item));
+    const el = parent.createDiv({
+      cls: `naut-row ${r.cls}${kwCls}${r.upNext ? " is-upnext" : ""}${r.isPinned ? " is-pinned" : ""}`
+    });
+    const row = placeFn ? placeFn(el) : el;
+    if (!playing) link(r.item, row);
+    if (r.item.cal && r.item.cal.color) row.style.borderLeftColor = r.item.cal.color;
+    if (r.upNext) {
+      const curKw = canonKw(r.item.kw);
+      const parentPrefix = r.item.inheritedFrom != null ? t("spiral.controlled_by_parent_tpl", { v0: r.item.inheritedLabel }) : "";
+      const dotTip = parentPrefix + (curKw === "DONE" ? t("spiral.click_suspended_click_again_to") : curKw === "SUSPENDED" ? t("spiral.click_restore_original_state_right") : t("spiral.click_done_suspended_original_right"));
+      const dot = row.createSpan({
+        cls: "naut-st-dot",
+        text: curKw === "DONE" ? "✓" : curKw === "SUSPENDED" ? "⏸" : "●"
+      });
+      dot.addEventListener("mouseenter", () => view._showDotTip(dot, dotTip));
+      dot.addEventListener("mouseleave", () => view._hideDotTip());
+      dot.onclick = (e) => {
+        e.stopPropagation();
+        view._hideDotTip();
+        view.cycleUpNext(file, dayKey, r.item, r.upNextIdx);
+      };
+    }
+    row.createSpan({ cls: "naut-time", text: r.time });
+    const labelEl = row.createSpan({
+      cls: "naut-label",
+      attr: r.item.cal ? {
+        title: t("spiral.calendar_tpl", {
+          v0: r.item.cal.calendar,
+          v1: r.item.cal.location ? " · " + r.item.cal.location : ""
+        })
+      } : {}
+    });
+    if (r.item.paused) labelEl.appendText("⏸ ");
+    if (r.item.priority) appendPriorityBadge(labelEl, r.item.priority);
+    else if (r.item.mainA && !r.inMain) labelEl.appendText("🎯 ");
+    if (r.item.cal) labelEl.appendText("📅 ");
+    labelEl.appendText(r.item.label);
+    if (r.item.mirror?.path) {
+      labelEl.createSpan({
+        cls: "naut-mirror-tag",
+        text: "↗",
+        attr: { title: t("spiral.mirrored_from_click_to_open_tpl", { v0: r.item.mirror.path }) }
+      });
+    }
+    const sess = !agentDeck ? aiOf(r.item) : [];
+    if (sess.length) {
+      const rel = sess.filter((x) => x.related).length;
+      const badge = row.createSpan({
+        cls: "naut-ai-badge" + (rel ? "" : " is-weak"),
+        text: `🤖${rel || sess.length}`,
+        attr: {
+          title: t("spiral.agents_during_this_task_click_tpl", {
+            v0: sess.map((x) => x.related ? `· ${aiName(x)}（${dur(x.overlap)}）` : isZh() ? `  （同时段）${aiName(x)}（${dur(x.overlap)}）` : `  (same time) ${aiName(x)} (${dur(x.overlap)})`).join("\n")
+          })
+        }
+      });
+      badge.onclick = (e) => {
+        e.stopPropagation();
+        new AiSessionsModal(plugin, t("spiral.agent_sessions_during_tpl", { v0: r.item.label }), [{ list: sess }]).open();
+      };
+    }
+    row.createSpan({ cls: "naut-dur", text: r.dur, attr: r.tip ? { title: r.tip } : {} });
+    const pStep = Number(plugin.settings.progressStep) || 25;
+    row.onclick = (e) => handleItemActivateClick(e, { item: r.item, view, plugin, file, dayKey, autoKeys, pStep, playing });
+    if (!playing && r.item?.kind === "task") {
+      const taskSessions = view.resolveTaskSessions?.(r.item, { file, dayKey }) || [];
+      if (taskSessions.length) {
+        row.ondblclick = (e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          if (taskSessions.length === 1 && plugin.canOpenAgentConversation?.()) {
+            plugin.openAgentConversation(taskSessions[0]);
+          } else {
+            new AiSessionsModal(plugin, r.item.label, [{ list: taskSessions.map((s) => ({ ...s, related: true })) }]).open();
+          }
+        };
+      }
+    }
+    if (r.upNext || r.canMenu) {
+      const prioLine = resolveTaskOwner(r.item).line;
+      const curPrio = r.item.inheritedFrom != null ? r.taskPriority(journalLines[prioLine]) : r.item.priority || r.taskPriority(journalLines[prioLine]);
+      row.oncontextmenu = (e) => view.openUpNextMenu(e, file, dayKey, r.item, curPrio);
+    } else if (r.canEventMenu) {
+      row.oncontextmenu = (e) => view.openEventMenu(e, file, dayKey, r.item);
+    } else if (r.canDoneMenu) {
+      row.oncontextmenu = (e) => view.openDoneMenu(e, file, r.item, { dayKey, autoKeys });
+    }
+  };
   const section = (title, rows) => {
     if (!rows.length) return;
     placeInList(list.createDiv({ cls: "naut-sec", text: title }));
-    for (const r of rows) {
-      const kwCls = statusCls2(r.item, "is-kw-", deckStateOf(r.item));
-      const row = placeInList(list.createDiv({ cls: `naut-row ${r.cls}${kwCls}${r.upNext ? " is-upnext" : ""}` }));
-      if (!playing) link(r.item, row);
-      if (r.item.cal && r.item.cal.color) row.style.borderLeftColor = r.item.cal.color;
-      if (r.upNext) {
-        const curKw = canonKw(r.item.kw);
-        const parentPrefix = r.item.inheritedFrom != null ? t("spiral.controlled_by_parent_tpl", { v0: r.item.inheritedLabel }) : "";
-        const dotTip = parentPrefix + (curKw === "DONE" ? t("spiral.click_suspended_click_again_to") : curKw === "SUSPENDED" ? t("spiral.click_restore_original_state_right") : t("spiral.click_done_suspended_original_right"));
-        const dot = row.createSpan({
-          cls: "naut-st-dot",
-          text: curKw === "DONE" ? "✓" : curKw === "SUSPENDED" ? "⏸" : "●"
-        });
-        dot.addEventListener("mouseenter", () => view._showDotTip(dot, dotTip));
-        dot.addEventListener("mouseleave", () => view._hideDotTip());
-        dot.onclick = (e) => {
-          e.stopPropagation();
-          view._hideDotTip();
-          view.cycleUpNext(file, dayKey, r.item, r.upNextIdx);
-        };
-      }
-      row.createSpan({ cls: "naut-time", text: r.time });
-      const labelEl = row.createSpan({
-        cls: "naut-label",
-        attr: r.item.cal ? {
-          title: t("spiral.calendar_tpl", {
-            v0: r.item.cal.calendar,
-            v1: r.item.cal.location ? " · " + r.item.cal.location : ""
-          })
-        } : {}
-      });
-      if (r.item.paused) labelEl.appendText("⏸ ");
-      if (r.item.priority) appendPriorityBadge(labelEl, r.item.priority);
-      else if (r.item.mainA && !r.inMain) labelEl.appendText("🎯 ");
-      if (r.item.cal) labelEl.appendText("📅 ");
-      labelEl.appendText(r.item.label);
-      if (r.item.mirror?.path) {
-        labelEl.createSpan({
-          cls: "naut-mirror-tag",
-          text: "↗",
-          attr: { title: t("spiral.mirrored_from_click_to_open_tpl", { v0: r.item.mirror.path }) }
-        });
-      }
-      const sess = !agentDeck ? aiOf(r.item) : [];
-      if (sess.length) {
-        const rel = sess.filter((x) => x.related).length;
-        const badge = row.createSpan({
-          cls: "naut-ai-badge" + (rel ? "" : " is-weak"),
-          text: `🤖${rel || sess.length}`,
-          attr: {
-            title: t("spiral.agents_during_this_task_click_tpl", {
-              v0: sess.map((x) => x.related ? `· ${aiName(x)}（${dur(x.overlap)}）` : isZh() ? `  （同时段）${aiName(x)}（${dur(x.overlap)}）` : `  (same time) ${aiName(x)} (${dur(x.overlap)})`).join("\n")
-            })
-          }
-        });
-        badge.onclick = (e) => {
-          e.stopPropagation();
-          new AiSessionsModal(plugin, t("spiral.agent_sessions_during_tpl", { v0: r.item.label }), [{ list: sess }]).open();
-        };
-      }
-      row.createSpan({ cls: "naut-dur", text: r.dur, attr: r.tip ? { title: r.tip } : {} });
-      const pStep = Number(plugin.settings.progressStep) || 25;
-      row.onclick = (e) => handleItemActivateClick(e, { item: r.item, view, plugin, file, dayKey, autoKeys, pStep, playing });
-      if (r.upNext || r.canMenu) {
-        const prioLine = resolveTaskOwner(r.item).line;
-        const curPrio = r.item.inheritedFrom != null ? r.taskPriority(journalLines[prioLine]) : r.item.priority || r.taskPriority(journalLines[prioLine]);
-        row.oncontextmenu = (e) => view.openUpNextMenu(e, file, dayKey, r.item, curPrio);
-      } else if (r.canEventMenu) {
-        row.oncontextmenu = (e) => view.openEventMenu(e, file, dayKey, r.item);
-      } else if (r.canDoneMenu) {
-        row.oncontextmenu = (e) => view.openDoneMenu(e, file, r.item, { dayKey, autoKeys });
-      }
-    }
+    for (const r of rows) renderRow(list, r, placeInList);
   };
   const durText = (tk) => formatTaskDur(tk, autoKeys);
   const rvCatMap = rv?.catMap || null;
@@ -16610,12 +17138,13 @@ function renderTaskSectionsInto({
     return base ? `${base}
 ${note}` : note;
   };
+  let mainRows = [];
   if (M.blocks.length) {
-    const rows = [];
+    mainRows = [];
     for (const tk of M.tasks) {
       const it = items.find((i) => i.line === tk.line);
       if (!it) {
-        rows.push({
+        mainRows.push({
           item: { line: tk.line, label: tk.label, kind: "task", state: tk.state, priority: "A", segs: [] },
           inMain: true,
           cls: "is-main" + (tk.state === "failed" ? " is-over" : tk.state === "done" ? " is-done" : ""),
@@ -16631,7 +17160,7 @@ ${note}` : note;
       const isDoneTask = tk.state === "done" && it.kind === "task";
       const untimedDone = isDoneTask && isUntimedDoneTask(it, autoKeys);
       const doneActual = isDoneTask ? resolveDoneTaskActualMinutes(it, autoKeys, { includeBefore: true, floor: false }) : 0;
-      rows.push({
+      mainRows.push({
         item: it,
         inMain: true,
         canMenu: !playing && it.kind === "task" && it.state === "open" && !it.container && it.line != null,
@@ -16643,16 +17172,15 @@ ${note}` : note;
         taskPriority: view._taskPriority
       });
     }
-    section(t("spiral.mainline_1_tpl", { v0: M.done, v1: M.total, v2: Math.round(M.done / M.total * 100) }), rows);
   }
   const events = items.filter((i) => i.kind === "event").sort((a, b) => a.start - b.start);
-  section(t("config.fixed_events"), events.map((e) => ({
+  const eventRows = events.map((e) => ({
     item: e,
     canEventMenu: !playing,
     cls: e.state === "done" ? "is-done" : "is-event",
     time: clockRange(e.start, e.end),
     dur: dur(e.end - e.start)
-  })));
+  }));
   const placed = curPlan.queue.filter((tk) => tk.segments.length > tk.workedN).sort((a, b) => a.segments[a.workedN][0] - b.segments[b.workedN][0]);
   const upNextRows = placed.map((tk) => ({
     item: tk,
@@ -16700,21 +17228,17 @@ ${note}` : note;
   upNextRows.forEach((r, idx) => {
     r.upNextIdx = idx;
   });
-  section(t("modals.up_next"), upNextRows);
   const over = curPlan.queue.filter((tk) => tk.overflow);
-  section(
-    dayRel < 0 ? t("spiral.unfinished_summary_tpl", { v0: over.length }) : t("spiral.won_t_fit_summary_tpl", { v0: dur(curPlan.unplaced || 0), v1: over.length }),
-    over.map((tk) => ({
-      item: tk,
-      canMenu: !playing && dayRel >= 0,
-      cls: "is-over",
-      time: "—",
-      dur: !isAutoTask(tk, autoKeys) && tk.segments.length > tk.workedN ? t("spiral.short_tpl", { v0: dur(tk.overflow) }) : durText(tk),
-      tip: tipOf(tk),
-      taskPriority: view._taskPriority
-    }))
-  );
-  section(t("spiral.parked"), curPlan.suspended.map((tk) => ({
+  const overRows = over.map((tk) => ({
+    item: tk,
+    canMenu: !playing && tk.line != null,
+    cls: "is-over",
+    time: "—",
+    dur: !isAutoTask(tk, autoKeys) && tk.segments.length > tk.workedN ? t("spiral.short_tpl", { v0: dur(tk.overflow) }) : durText(tk),
+    tip: tipOf(tk),
+    taskPriority: view._taskPriority
+  }));
+  const parkedRows = curPlan.suspended.map((tk) => ({
     item: tk,
     canMenu: !playing,
     cls: "is-susp",
@@ -16722,15 +17246,15 @@ ${note}` : note;
     dur: durText(tk),
     tip: tipOf(tk),
     taskPriority: view._taskPriority
-  })));
-  section(t("spiral.worked_on_moved_away"), orphans.filter((o) => o.segs.length).map((o) => ({
+  }));
+  const orphanRows = orphans.filter((o) => o.segs.length).map((o) => ({
     item: o,
     cls: "is-done",
     time: clockRange(o.segs[0][0], o.segs.at(-1)[1]),
     dur: dur(o.segs.reduce((n, [a, b]) => n + b - a, 0))
-  })));
+  }));
   const doneTasks = items.filter((i) => isCountedDoneTask(i)).sort((a, b) => (a.doneAt ?? 1e9) - (b.doneAt ?? 1e9));
-  section(t("spiral.done_tpl", { v0: doneTasks.length }), doneTasks.map((tk) => {
+  const doneRows = doneTasks.map((tk) => {
     const rev = isReviewItem(tk);
     const untimed = isUntimedDoneTask(tk, autoKeys);
     const actualMin = resolveDoneTaskActualMinutes(tk, autoKeys, { includeBefore: true, floor: false });
@@ -16742,7 +17266,45 @@ ${note}` : note;
       dur: untimed ? t("spiral.not_timed") : !rev && actualMin > 0 ? dur(actualMin) : dur(tk.dur),
       tip: untimed ? t("spiral.right_click_to_record_actual") : ""
     };
-  }));
+  });
+  const pinnedKeys = getPinnedTaskKeys(plugin.settings?.pinnedTasks, dayKey);
+  const {
+    pinnedRows,
+    upNextRows: unpinnedUpNextRows,
+    overRows: unpinnedOverRows,
+    parkedRows: unpinnedParkedRows,
+    movedFromOver
+  } = partitionPinnedRows({ pinnedKeys, upNextRows, overRows, parkedRows, doneRows });
+  if (pinnedRows.length) {
+    const head = placeInList(list.createDiv({ cls: "naut-sec naut-sec-pinned" }));
+    head.createSpan({ text: t("spiral.pinned_tpl", { v0: pinnedRows.length }) });
+    if (!playing) {
+      const clearBtn = head.createEl("button", {
+        cls: "naut-pin-clear",
+        text: t("spiral.unpin_all"),
+        attr: { type: "button", title: t("spiral.unpin_all_tip") }
+      });
+      clearBtn.onclick = (e) => {
+        e.stopPropagation();
+        return view.clearPinnedTasks(dayKey);
+      };
+    }
+    const group = placeInList(list.createDiv({ cls: "naut-pin-group" }));
+    for (const r of pinnedRows) renderRow(group, r);
+  }
+  if (M.blocks.length) {
+    section(t("spiral.mainline_1_tpl", { v0: M.done, v1: M.total, v2: Math.round(M.done / M.total * 100) }), mainRows);
+  }
+  section(t("config.fixed_events"), eventRows);
+  section(t("modals.up_next"), unpinnedUpNextRows);
+  const overSummaryDur = movedFromOver ? unpinnedOverRows.reduce((n, r) => n + (r.item.overflow || 0), 0) : curPlan.unplaced || 0;
+  section(
+    dayRel < 0 ? t("spiral.unfinished_summary_tpl", { v0: unpinnedOverRows.length }) : t("spiral.won_t_fit_summary_tpl", { v0: dur(overSummaryDur), v1: unpinnedOverRows.length }),
+    unpinnedOverRows
+  );
+  section(t("spiral.parked"), unpinnedParkedRows);
+  section(t("spiral.worked_on_moved_away"), orphanRows);
+  section(t("spiral.done_tpl", { v0: doneTasks.length }), doneRows);
 }
 function renderAiSummary({ list, plugin, store, date, ai }) {
   const cfg = plugin.settings;
@@ -16801,7 +17363,7 @@ function renderAiSummary({ list, plugin, store, date, ai }) {
     text: had.length ? t("spiral.last_7_days_used_on_tpl", { v0: had.length, v1: dur(sum("wall")), v2: fmtTok(sum("out")), v3: dur(sum("wall") / 7) }) : t("spiral.no_agent_sessions_in_the")
   });
 }
-function renderDayReviewSection({ list, view, plugin, items, file, dayKey, live }) {
+function renderDayReviewSection({ list, view, plugin, items, file, dayKey, live, journalLines = [] }) {
   const cfg = plugin.settings;
   const autoKeys = plugin.autoKeys(dayKey);
   const r = dayReview(items, cfg, { live, auto: autoKeys });
@@ -16855,8 +17417,14 @@ function renderDayReviewSection({ list, view, plugin, items, file, dayKey, live 
       attr: x.state === "not-tracked" ? { title: t("spiral.right_click_to_record_actual") } : {}
     });
     row.onclick = () => plugin.openItem(file, x.item);
-    if (x.done && x.item?.kind === "task" && x.item.line != null) {
-      row.oncontextmenu = (e) => view.openDoneMenu(e, file, x.item, { dayKey, autoKeys });
+    if (x.item?.kind === "task" && x.item.line != null) {
+      if (x.done) {
+        row.oncontextmenu = (e) => view.openDoneMenu(e, file, x.item, { dayKey, autoKeys });
+      } else if (!x.item.container) {
+        const prioLine = resolveTaskOwner(x.item).line;
+        const curPrio = x.item.priority || view._taskPriority?.(journalLines[prioLine]) || "";
+        row.oncontextmenu = (e) => view.openUpNextMenu(e, file, dayKey, x.item, curPrio);
+      }
     }
   }
 }
@@ -17112,7 +17680,8 @@ var SpiralView = class extends OB26.ItemView {
       gameDay: gameDayRaw,
       deckCount: deckBindings ? deckBindings.size : 0,
       wideLabels,
-      labelWidthBucket: wideLabels ? Math.round(containerW / 24) : 0
+      labelWidthBucket: wideLabels ? Math.round(containerW / 24) : 0,
+      pinnedKeys: getPinnedTaskKeys(cfg.pinnedTasks, dayKey)
     }) : null;
     if (pastRenderKey && !force && !this._enter && this._lastPastRenderKey === pastRenderKey && root.childElementCount > 0) return;
     this._lastPastRenderKey = pastRenderKey;
@@ -17219,6 +17788,7 @@ var SpiralView = class extends OB26.ItemView {
       return item.label ? deckByKey.get(workKey(item.label)) || null : null;
     };
     const autoKeys = this.plugin.autoKeys(dayKey);
+    this._sessionCtx = { file, dayKey, journalLines, deckBindings, aiDay: ai, aiOf, autoKeys, agentDeck };
     const capSlot = root.createDiv();
     const pomoSlot = dayRel === 0 && (cfg.showPomodoro !== false || Boolean(cfg.pomodoro?.active)) ? root.createDiv() : null;
     const svgHost = cfg.spiralCollapsed ? null : prepareSvgHost({ root, showLabels: !playing && wideLabels });
@@ -17333,7 +17903,7 @@ var SpiralView = class extends OB26.ItemView {
     const tailAnchor = document.createComment("naut-tail");
     list.appendChild(tailAnchor);
     if (!agentDeck && (ai || aiStore && realRel === 0)) this.renderAi(list, aiStore, date, ai);
-    if (cfg.showDayReview !== false && realRel <= 0 && !playing) this.renderDayReview(list, items, file, dayKey, realRel === 0);
+    if (cfg.showDayReview !== false && realRel <= 0 && !playing) this.renderDayReview(list, items, file, dayKey, realRel === 0, journalLines);
     if (cfg.showReview !== false && realRel === 0) this.renderReview(list);
     if (playing) {
       let lastMin = Math.floor(now), lastListBucket = Math.floor(now / 10);
@@ -17404,6 +17974,12 @@ var SpiralView = class extends OB26.ItemView {
   setUpNextPriority(file, dayKey, item, prio) {
     return setUpNextPriority(this, file, dayKey, item, prio);
   }
+  toggleTaskPin(dayKey, item) {
+    return toggleTaskPin(this, dayKey, item);
+  }
+  clearPinnedTasks(dayKey) {
+    return clearPinnedTasksForDay(this, dayKey);
+  }
   openUpNextMenu(e, file, dayKey, item, curPrio = "", opts = {}) {
     return openUpNextMenu(this, e, file, dayKey, item, curPrio, opts);
   }
@@ -17425,11 +18001,32 @@ var SpiralView = class extends OB26.ItemView {
   renderAi(list, store, date, ai) {
     return renderAiSummary({ list, plugin: this.plugin, store, date, ai });
   }
-  renderDayReview(list, items, file, dayKey, live) {
-    return renderDayReviewSection({ list, view: this, plugin: this.plugin, items, file, dayKey, live });
+  renderDayReview(list, items, file, dayKey, live, journalLines = []) {
+    return renderDayReviewSection({ list, view: this, plugin: this.plugin, items, file, dayKey, live, journalLines });
   }
   renderReview(list) {
     return renderReviewSection({ list, view: this, plugin: this.plugin });
+  }
+  resolveTaskSessions(item, override = {}) {
+    if (!item || item.kind !== "task") return [];
+    const ctx = { ...this._sessionCtx || {}, ...override };
+    const lines = ctx.journalLines || null;
+    const linkInfo = lines && item.line != null ? linkUnder(lines, item.line) : null;
+    const deckSessions = ctx.file?.path && item.line != null && lines ? this.plugin?.agentDeckBridge?.sessionsAtTask?.(ctx.file.path, item.line, lines) || [] : [];
+    const sessionMeta = (sid) => ctx.agentDeck?.usage?.meta?.get(sid) || this.plugin?._ai?.live?.get(sid) || null;
+    const fallbackSessions = typeof ctx.aiOf === "function" ? ctx.aiOf(item) : [];
+    const isAuto = Boolean(item.auto || isAutoTask(item, ctx.autoKeys));
+    return resolveTaskAgentSessions({
+      item,
+      journalLines: lines,
+      linkInfo,
+      deckSessions,
+      deckBindings: ctx.deckBindings,
+      aiList: ctx.aiDay?.list || null,
+      sessionMeta,
+      fallbackSessions,
+      isAuto
+    });
   }
 };
 
@@ -18676,12 +19273,13 @@ function pruneStoredLogs(plugin) {
     [cfg.workLog || (cfg.workLog = {}), 45],
     [cfg.pomodoroHistory || (cfg.pomodoroHistory = {}), 45],
     [cfg.pomodoroInterrupted || (cfg.pomodoroInterrupted = {}), 45],
+    [cfg.pinnedTasks || (cfg.pinnedTasks = {}), 45],
     [cfg.mainLog || (cfg.mainLog = {}), 90]
   ]) {
     const cutoff = OB31.moment().subtract(days, "days");
     for (const k of Object.keys(store)) {
       const d = OB31.moment(k, cfg.format, true);
-      if (!d.isValid() || d.isBefore(cutoff) || !Object.keys(store[k]).length) delete store[k];
+      if (!d.isValid() || d.isBefore(cutoff) || !store[k] || !Object.keys(store[k]).length) delete store[k];
     }
   }
   const reasonCutoff = OB31.moment().subtract(180, "days");
@@ -21202,10 +21800,43 @@ var NautilusSpiral = class extends OB38.Plugin {
     return registerPriorityMarkdownPostProcessor(this);
   }
   // ---- Sessions & Audio ----
-  openAgentSession(sid, agent = "claude") {
+  canOpenAgentConversation() {
+    return Boolean(this.agentDeckBridge?.canOpenConversation?.());
+  }
+  openAgentConversation(sessionOrSid, agent = "claude") {
+    const sess = typeof sessionOrSid === "string" ? { sid: sessionOrSid, agent } : { ...sessionOrSid || {}, sid: sessionOrSid?.sid || sessionOrSid?.sessionId, agent: sessionOrSid?.agent || agent };
+    if (this.agentDeckBridge?.openConversation?.(sess)) return true;
+    this.openAgentSession(sess.sid, sess.agent, sess);
+    return false;
+  }
+  openAgentSession(sid, agent = "claude", session = null) {
     const deck = this.agentDeck();
     if (deck && typeof deck.openSessionBySid === "function") return deck.openSessionBySid(sid, agent);
-    if (agent === "claude") this.openSession(sid);
+    if (deck && typeof deck.openSession === "function") return deck.openSession(agent, sid, session?.app || "", session || void 0);
+    if (agent === "claude") return this.openSession(sid);
+    if (agent === "dsh") {
+      return this.host.openExternalUrl(
+        "dsh://open",
+        (e) => new OB38.Notice(t("plugin.can_t_open_the_claude") + (e?.message || e))
+      );
+    }
+    if (agent === "codex" && sid) {
+      const cmd = buildTerminalResumeCommand("codex", sid, session?.cwd, this.host.platform());
+      if (this.host.capabilities?.terminalLaunch) return this.host.openInTerminal(cmd, session?.cwd);
+      Promise.resolve(this.host.writeClipboard(cmd)).then((ok) => {
+        if (ok) new OB38.Notice(t("modals.copied") + cmd);
+      }).catch(() => {
+      });
+      return true;
+    }
+    if (sid) {
+      Promise.resolve(this.host.writeClipboard(sid)).then((ok) => {
+        if (ok) new OB38.Notice(t("modals.copied") + sid);
+      }).catch(() => {
+      });
+      return true;
+    }
+    return false;
   }
   openSession(sid) {
     if (!sid || !/^[0-9a-f-]{36}$/i.test(sid)) return;
@@ -21482,6 +22113,7 @@ var core = {
   SOUNDS,
   aiSegmentSessions,
   aiHoverSession,
+  resolveTaskAgentSessions,
   KW_STATUS,
   DECK_STATE_STATUS,
   taskStatus,
@@ -21501,6 +22133,12 @@ var core = {
   pastDayComputeSig,
   pastDayRenderSig,
   isPastDate,
+  taskPinKey,
+  getPinnedTaskKeys,
+  isTaskPinned,
+  togglePinnedTask,
+  clearPinnedTasks,
+  partitionPinnedRows,
   SpiralView,
   SpiralReviewView,
   SpiralSettings,

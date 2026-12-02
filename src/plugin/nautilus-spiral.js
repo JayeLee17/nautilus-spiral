@@ -45,7 +45,7 @@ import {
 import { GoogleCalendar } from "../host/calendar-google.js";
 import { MacCalendar } from "../host/calendar-mac.js";
 import { defaultHost } from "../host/desktop-adapter.js";
-import { clearHostTimeout, hostManagesPluginUpdates, setHostTimeout } from "../host/capabilities.js";
+import { buildTerminalResumeCommand, clearHostTimeout, hostManagesPluginUpdates, setHostTimeout } from "../host/capabilities.js";
 import { isVaultFile } from "../host/obsidian-guards.js";
 import { blip } from "../host/sound.js";
 import { registerSpiralEmbedsPlugin } from "../editor/embed-spiral.js";
@@ -838,10 +838,45 @@ export default class NautilusSpiral extends OB.Plugin {
 
   // ---- Sessions & Audio ----
 
-  openAgentSession(sid, agent = "claude") {
+  canOpenAgentConversation() {
+    return Boolean(this.agentDeckBridge?.canOpenConversation?.());
+  }
+
+  openAgentConversation(sessionOrSid, agent = "claude") {
+    const sess = typeof sessionOrSid === "string"
+      ? { sid: sessionOrSid, agent }
+      : { ...(sessionOrSid || {}), sid: sessionOrSid?.sid || sessionOrSid?.sessionId, agent: sessionOrSid?.agent || agent };
+    if (this.agentDeckBridge?.openConversation?.(sess)) return true;
+    this.openAgentSession(sess.sid, sess.agent, sess);
+    return false;
+  }
+
+  openAgentSession(sid, agent = "claude", session = null) {
     const deck = this.agentDeck();
     if (deck && typeof deck.openSessionBySid === "function") return deck.openSessionBySid(sid, agent);
-    if (agent === "claude") this.openSession(sid);
+    if (deck && typeof deck.openSession === "function") return deck.openSession(agent, sid, session?.app || "", session || undefined);
+    if (agent === "claude") return this.openSession(sid);
+    if (agent === "dsh") {
+      return this.host.openExternalUrl(
+        "dsh://open",
+        (e) => new OB.Notice(t("plugin.can_t_open_the_claude") + (e?.message || e)),
+      );
+    }
+    if (agent === "codex" && sid) {
+      const cmd = buildTerminalResumeCommand("codex", sid, session?.cwd, this.host.platform());
+      if (this.host.capabilities?.terminalLaunch) return this.host.openInTerminal(cmd, session?.cwd);
+      Promise.resolve(this.host.writeClipboard(cmd)).then((ok) => {
+        if (ok) new OB.Notice(t("modals.copied") + cmd);
+      }).catch(() => {});
+      return true;
+    }
+    if (sid) {
+      Promise.resolve(this.host.writeClipboard(sid)).then((ok) => {
+        if (ok) new OB.Notice(t("modals.copied") + sid);
+      }).catch(() => {});
+      return true;
+    }
+    return false;
   }
 
   openSession(sid) {

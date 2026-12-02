@@ -132,6 +132,7 @@ export function createDefaults() {
     pomodoro: { preset: "25", customMinutes: 45, active: null },
     pomodoroHistory: {},
     pomodoroInterrupted: {},
+    pinnedTasks: {},
     reviewReasons: {},
     reviewDefaultMode: "week",
     reviewShowTrend: true,

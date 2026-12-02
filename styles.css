@@ -67,6 +67,11 @@
   --naut-ease: cubic-bezier(.22, 1, .36, 1);
 }
 .naut-root { padding: 10px 12px 24px; }
+/* macOS 窗口半透明（body.is-translucent）下，侧边栏透明滚动容器在 Chromium/Electron 合成器里滑动会产生严重重影/拖影；补上宿主侧栏底色以消除拖影 */
+body.is-translucent:not(.is-fullscreen) .mod-sidedock .naut-root,
+body.is-translucent:not(.is-fullscreen) .mod-sidedock .naut-rev-root {
+  background-color: var(--naut-bg-2);
+}
 .naut-head { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-bottom: 10px; }
 .naut-head button { padding: 2px 8px; font-size: var(--naut-font-sm); }
 .naut-date { flex: 1; text-align: center; font-weight: 600; }
@@ -275,6 +280,12 @@
 .naut-row.is-upnext { border-left: 0; border-radius: 4px; padding-left: 4px; }
 .naut-row.is-upnext.is-doing .naut-time::before { display: none; }
 .naut-row.is-upnext.is-doing .naut-st-dot { animation: naut-breathe 2.8s ease-in-out infinite; }
+
+/* 置顶任务区：最上方的轻提示容器 */
+.naut-sec-pinned { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.naut-pin-clear { padding: 0 5px; height: auto; border: 0; border-radius: 4px; background: transparent; box-shadow: none; font-size: var(--naut-font-xs); text-transform: none; letter-spacing: normal; color: var(--naut-text-faint); cursor: pointer; opacity: 0.75; transition: opacity .15s ease, color .15s ease, background-color .15s ease; }
+.naut-pin-clear:hover { opacity: 1; color: var(--naut-text); background: var(--naut-hover-bg); }
+.naut-pin-group { margin: 2px 0 8px; padding: 3px 4px; border-radius: 6px; background: color-mix(in srgb, var(--naut-bg-2) 65%, transparent); border: 1px solid color-mix(in srgb, var(--naut-border) 75%, transparent); }
 
 /* 列表里能折叠的小节标题、小字说明 */
 .naut-proj-head { cursor: pointer; user-select: none; }

@@ -231,6 +231,19 @@ async function lintText(eslint, code, relPath) {
   assert.ok(dirErrs.some((e) => e.includes("src/core/bad.js:1")));
   assert.ok(dirErrs.some((e) => e.includes("src/core/bad.js:3")));
 
+  // Doc bloat & single-line mega-paragraph guard (tables & code fences exempted)
+  const longText = "x".repeat(arch.DOC_MAX_PROSE_LINE_CHARS + 20);
+  const validDoc = `# Title\n| col | ${longText} |\n\`\`\`text\n${longText}\n\`\`\`\nShort prose line.\n`;
+  assert.deepEqual(arch.checkDocBloat({ "AGENTS.md": validDoc }), []);
+  const badDocErrs = arch.checkDocBloat({
+    "AGENTS.md": "p".repeat(arch.DOC_MAX_PROSE_LINE_CHARS + 5),
+    "specs/SPEC.md": "s".repeat(500),
+  }, { caps: { "AGENTS.md": 100, "specs/SPEC.md": 100 } });
+  assert.equal(badDocErrs.length, 3, `expected 3 doc bloat errors, got: ${badDocErrs.join("; ")}`);
+  assert.ok(badDocErrs.some((e) => e.includes("Doc size bloat: AGENTS.md")));
+  assert.ok(badDocErrs.some((e) => e.includes("Doc prose line bloat: AGENTS.md:1")));
+  assert.ok(badDocErrs.some((e) => e.includes("Doc size bloat: specs/SPEC.md")));
+
   // Real repo pass
   const realRes = await arch.runArchLint(ROOT_DIR);
   assert.equal(realRes.ok, true, `real arch lint must pass: ${realRes.errors.join("; ")}`);

@@ -2,7 +2,7 @@ import { t } from "../i18n/index.js";
 import { AI_AGENTS, AI_AGENT_COLORS } from "./constants.js";
 import { getHooks } from "./hooks.js";
 import { pathBase, normPath } from "./path-utils.js";
-import { fmtDate, journalDayCutoff, normalize, unionMin, unionSegs } from "./time.js";
+import { cleanLabel, fmtDate, journalDayCutoff, normalize, unionMin, unionSegs, workKey } from "./time.js";
 
 export function aiDay(ms, cfg) {
   const cutoff = journalDayCutoff(cfg);
@@ -204,4 +204,90 @@ export function aiHoverSession(x, meta = {}, current = true) {
     cwd: m.cwd || x.cwd || "",
     reply: current ? clean(done?.summary || done?.said || m.lastText, 100) : "",
   };
+}
+
+const stripAutoPrefix = (v) => workKey(cleanLabel(String(v || "")).replace(/^🤖\s*/, ""));
+
+/**
+ * Resolve deduplicated, metadata-enriched Agent sessions bound to or overlapping a task item.
+ * @param {Object} [opts]
+ * @param {any} [opts.item]
+ * @param {string[] | null} [opts.journalLines]
+ * @param {any} [opts.linkInfo]
+ * @param {any[] | null} [opts.deckSessions]
+ * @param {Map<string, any> | null} [opts.deckBindings]
+ * @param {any[] | null} [opts.aiList]
+ * @param {((sid: string) => any) | null} [opts.sessionMeta]
+ * @param {any[] | null} [opts.fallbackSessions]
+ * @param {boolean} [opts.isAuto]
+ */
+export function resolveTaskAgentSessions({
+  item = null,
+  journalLines = null,
+  linkInfo = null,
+  deckSessions = null,
+  deckBindings = null,
+  aiList = null,
+  sessionMeta = null,
+  fallbackSessions = null,
+  isAuto = false,
+} = {}) {
+  if (!item || item.kind !== "task") return [];
+  const aiBySid = new Map();
+  for (const entry of aiList || []) {
+    if (entry?.sid && !aiBySid.has(entry.sid)) aiBySid.set(entry.sid, entry);
+  }
+  const bySid = new Map();
+  const add = (raw) => {
+    const sid = raw?.sid || raw?.sessionId;
+    if (!sid || bySid.has(sid)) return;
+    const aiRec = aiBySid.get(sid) || null;
+    const meta = typeof sessionMeta === "function" ? sessionMeta(sid) : null;
+    const merged = {
+      ...(aiRec || {}),
+      ...(meta || {}),
+      ...raw,
+      sid,
+      agent: raw?.agent || meta?.agent || aiRec?.agent || "claude",
+      title: raw?.title || meta?.title || aiRec?.title || "",
+      cwd: raw?.cwd || meta?.cwd || aiRec?.cwd || "",
+      dir: raw?.dir || aiRec?.dir || (meta?.cwd ? pathBase(meta.cwd) : ""),
+      app: raw?.app || meta?.app || aiRec?.app || "",
+      min: raw?.min ?? aiRec?.min ?? 0,
+      out: raw?.out ?? aiRec?.out ?? 0,
+      fresh: raw?.fresh ?? aiRec?.fresh ?? 0,
+      cached: raw?.cached ?? aiRec?.cached ?? 0,
+      segs: raw?.segs || aiRec?.segs || [],
+      related: raw?.related !== false,
+    };
+    bySid.set(sid, merged);
+  };
+
+  for (const s of deckSessions || []) add(s);
+  if (linkInfo?.sid) add(linkInfo);
+
+  if (deckBindings && typeof deckBindings[Symbol.iterator] === "function") {
+    const rawLine = Array.isArray(journalLines) && item.line != null ? (journalLines[item.line] || "") : "";
+    const bm = /\^([a-z0-9-]+)\s*$/i.exec(rawLine.trimEnd());
+    const blockId = bm ? bm[1] : "";
+    const itemNorm = stripAutoPrefix(item.label);
+    for (const [sidKey, rec] of deckBindings) {
+      if (!rec) continue;
+      const sid = rec.sid || sidKey;
+      if (!sid) continue;
+      const matchBlock = blockId && rec.blockId === blockId;
+      const matchKey = itemNorm && rec.key && stripAutoPrefix(rec.key) === itemNorm;
+      if (matchBlock || matchKey) {
+        add({ sid, agent: rec.agent || "claude", key: rec.key });
+      }
+    }
+  }
+
+  if (!bySid.size && Array.isArray(fallbackSessions) && fallbackSessions.length) {
+    const rel = fallbackSessions.filter((s) => s?.related);
+    const chosen = rel.length ? rel : (isAuto ? [fallbackSessions[0]] : []);
+    for (const s of chosen) add(s);
+  }
+
+  return [...bySid.values()];
 }

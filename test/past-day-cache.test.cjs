@@ -30,7 +30,9 @@ const { isPastDate, pastDayComputeSig, pastDayRenderSig } = core;
 
   const r1 = pastDayRenderSig({ computeSig: c1, cfg: baseCfg, aiDay: { wall: 10, out: 100, fresh: 200, cached: 50, calls: 2, sessions: 1 }, gameDay: null, deckCount: 1 });
   const r2 = pastDayRenderSig({ computeSig: c1, cfg: baseCfg, aiDay: { wall: 20, out: 100, fresh: 200, cached: 50, calls: 2, sessions: 1 }, gameDay: null, deckCount: 1 });
+  const r3 = pastDayRenderSig({ computeSig: c1, cfg: baseCfg, aiDay: { wall: 10, out: 100, fresh: 200, cached: 50, calls: 2, sessions: 1 }, gameDay: null, deckCount: 1, pinnedKeys: ['任务 3'] });
   assert.notEqual(r1, r2);
+  assert.notEqual(r1, r3, 'pastDayRenderSig must invalidate when pinnedKeys change');
 
   // 3. calendarFor: past day cached without error does NOT reload after 120s; today DOES; errored past day DOES
   let calLoads = [];

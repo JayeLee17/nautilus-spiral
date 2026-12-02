@@ -43,7 +43,7 @@ export function pastDayComputeSig({ dayKey, content, cfg, cal, mirrorSig = "" })
   ]);
 }
 
-export function pastDayRenderSig({ computeSig, cfg, aiDay, gameDay, deckCount, wideLabels = false, labelWidthBucket = 0 }) {
+export function pastDayRenderSig({ computeSig, cfg, aiDay, gameDay, deckCount, wideLabels = false, labelWidthBucket = 0, pinnedKeys = null }) {
   return JSON.stringify([
     computeSig,
     cfg.showAi !== false,
@@ -63,5 +63,6 @@ export function pastDayRenderSig({ computeSig, cfg, aiDay, gameDay, deckCount, w
     gameDay ? gameDay.map((g) => `${g[0]}-${g[1]}:${g[2] || ""}`) : null,
     deckCount || 0,
     ...(labelWidthBucket ? [labelWidthBucket] : []),
+    ...(pinnedKeys && pinnedKeys.length ? [pinnedKeys] : []),
   ]);
 }

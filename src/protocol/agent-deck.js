@@ -68,6 +68,9 @@ export class AgentDeckAdapter {
   getSessionMeta(_sid) { return null; }
   getSessionState(_sid) { return null; }
   listMetaKeys() { return []; }
+  canOpenConversation() { return false; }
+  openConversation(_session) { return false; }
+  sessionsAtTask(_filePath, _line, _lines) { return []; }
   openSession(_sid, _agent) { return false; }
   getOwnJournalPolicy() { return null; }
   async applySharedJournalPolicy(_policy, _meta) { return false; }
@@ -162,6 +165,35 @@ export class ObsidianAgentDeckBridge extends AgentDeckAdapter {
     const meta = this.getSessionMeta(sid);
     if (!meta) return null;
     return (deck.applyExternalState?.(meta) || meta).state || null;
+  }
+
+  canOpenConversation() {
+    return typeof this.getRawPlugin()?.openConversation === "function";
+  }
+
+  openConversation(session) {
+    const deck = this.getRawPlugin();
+    const sid = session?.sid || session?.sessionId;
+    if (!deck || typeof deck.openConversation !== "function" || !sid) return false;
+    const meta = this.getSessionMeta(sid);
+    deck.openConversation({
+      ...(meta || {}),
+      ...(session || {}),
+      sid,
+      agent: session?.agent || meta?.agent || "claude",
+    });
+    return true;
+  }
+
+  sessionsAtTask(filePath, line, lines) {
+    const deck = this.getRawPlugin();
+    if (!deck || typeof deck.sessionsAtTask !== "function" || !filePath || line == null) return [];
+    try {
+      const list = deck.sessionsAtTask(filePath, line, lines);
+      return Array.isArray(list) ? list : [];
+    } catch {
+      return [];
+    }
   }
 
   openSession(sid, agent = "claude") {

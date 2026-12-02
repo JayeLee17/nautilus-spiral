@@ -16,6 +16,7 @@ export const STATE_KEYS = Object.freeze([
   "pomodoro",
   "pomodoroHistory",
   "pomodoroInterrupted",
+  "pinnedTasks",
   "reviewReasons",
   "welcomeGuideVersion",
   "updateCheckLastAt",

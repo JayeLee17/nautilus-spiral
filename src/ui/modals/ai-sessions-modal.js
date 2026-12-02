@@ -71,9 +71,19 @@ export class AiSessionsModal extends OB.Modal {
       }),
     });
     const bar = box.createDiv({ cls: "naut-ai-sess-btns" });
+    const canConv = typeof this.plugin.agentDeck()?.openConversation === "function";
+    if (canConv) {
+      bar.createEl("button", { cls: "mod-cta", text: t("spiral.view_original_conversation") }).onclick = () => {
+        this.plugin.openAgentConversation({ ...x, sid: x.sid, agent }, agent);
+        this.close();
+      };
+    }
     if (viaDeck) {
-      bar.createEl("button", { cls: "mod-cta", text: t("modals.open_session") }).onclick = () => {
-        this.plugin.openAgentSession(x.sid, agent);
+      bar.createEl("button", {
+        cls: canConv ? "" : "mod-cta",
+        text: canConv ? t("spiral.open_in_agent_client") : t("modals.open_session"),
+      }).onclick = () => {
+        this.plugin.openAgentSession(x.sid, agent, x);
         this.close();
       };
     }

@@ -599,6 +599,39 @@ export function checkDirectiveComments(filesByRel) {
   return errors;
 }
 
+export const DOC_SIZE_CAPS = Object.freeze({
+  "AGENTS.md": 10 * 1024,
+  "specs/SPEC.md": 55 * 1024,
+});
+
+export const DOC_MAX_PROSE_LINE_CHARS = 700;
+
+export function checkDocBloat(docsByRel, { caps = DOC_SIZE_CAPS, maxLineChars = DOC_MAX_PROSE_LINE_CHARS } = {}) {
+  const errors = [];
+  for (const [rel, text] of Object.entries(docsByRel)) {
+    const maxBytes = caps[rel];
+    if (maxBytes && Buffer.byteLength(text, "utf8") > maxBytes) {
+      const bytes = Buffer.byteLength(text, "utf8");
+      errors.push(`Doc size bloat: ${rel} is ${bytes}B (cap ${maxBytes}B)`);
+    }
+    let inFence = false;
+    const lines = text.split(/\r?\n/);
+    for (let i = 0; i < lines.length; i += 1) {
+      const line = lines[i];
+      if (/^\s*```/.test(line)) {
+        inFence = !inFence;
+        continue;
+      }
+      if (inFence) continue;
+      if (line.trim().startsWith("|")) continue;
+      if (line.length > maxLineChars) {
+        errors.push(`Doc prose line bloat: ${rel}:${i + 1} is ${line.length} chars (cap ${maxLineChars} chars)`);
+      }
+    }
+  }
+  return errors;
+}
+
 export async function runArchLint(root = DEFAULT_ROOT) {
   const srcDir = path.join(root, "src");
   const absFiles = walkJsFiles(srcDir);
@@ -682,11 +715,18 @@ export async function runArchLint(root = DEFAULT_ROOT) {
     errors.push(...checkAssetsHygiene(assetSizes, docTexts));
   }
 
+  const localDocs = {};
+  for (const rel of Object.keys(DOC_SIZE_CAPS)) {
+    const abs = path.join(root, ...rel.split("/"));
+    if (fs.existsSync(abs)) localDocs[rel] = fs.readFileSync(abs, "utf8");
+  }
+  errors.push(...checkDocBloat(localDocs));
+
   const specPath = path.join(root, "specs/SPEC.md");
   let specChecked = false;
   if (fs.existsSync(specPath)) {
     specChecked = true;
-    const specText = fs.readFileSync(specPath, "utf8");
+    const specText = localDocs["specs/SPEC.md"];
     errors.push(...checkSpecSync(specText, Object.keys(filesByRel), {
       pluginApiVersion: apiMod.PLUGIN_API_VERSION,
       settingsSchemaVersion: storeMod.SETTINGS_SCHEMA_VERSION,

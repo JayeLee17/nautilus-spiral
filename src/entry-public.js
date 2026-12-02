@@ -35,6 +35,7 @@ import {
   dayAgentKeys,
   fmtTok,
   projectAiDay,
+  resolveTaskAgentSessions,
   todoOf,
   tokUsed,
 } from "./core/ai-core.js";
@@ -71,6 +72,14 @@ import {
   upsertManualActualTimeLine,
   upsertManualActualTimeLines,
 } from "./core/timing-rules.js";
+import {
+  clearPinnedTasks,
+  getPinnedTaskKeys,
+  isTaskPinned,
+  partitionPinnedRows,
+  taskPinKey,
+  togglePinnedTask,
+} from "./core/pinned-tasks.js";
 import {
   isPastDate,
   pastDayComputeSig,
@@ -531,6 +540,7 @@ export const core = {
   SOUNDS,
   aiSegmentSessions,
   aiHoverSession,
+  resolveTaskAgentSessions,
   KW_STATUS,
   DECK_STATE_STATUS,
   taskStatus,
@@ -550,6 +560,12 @@ export const core = {
   pastDayComputeSig,
   pastDayRenderSig,
   isPastDate,
+  taskPinKey,
+  getPinnedTaskKeys,
+  isTaskPinned,
+  togglePinnedTask,
+  clearPinnedTasks,
+  partitionPinnedRows,
   SpiralView,
   SpiralReviewView,
   SpiralSettings,

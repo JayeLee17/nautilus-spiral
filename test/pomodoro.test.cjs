@@ -547,14 +547,16 @@ assert.equal(pomoFormatLeft(-5000), '00:00');
     const titles3 = builtMenus.at(-1).items.filter((x) => !x.sep).map((x) => x.title);
     assert.ok(!titles3.some((t) => t.includes('番茄钟') || t.includes('按预估') || t.includes('快速')));
 
-    // openDoneMenu shows disabled header + record/edit actual time + 定位到日记
+    // openDoneMenu shows disabled header + record/edit actual time + status switches + 定位到日记
     builtMenus.length = 0;
     view.openDoneMenu(ev, f, { kind: 'task', state: 'done', line: 3, label: '已做完的事' }, { header: '已做完的事 · 10:00–10:30', dayKey: '2026_11_21' });
     const doneItems = builtMenus.at(-1).items.filter((x) => !x.sep);
     assert.equal(doneItems[0].title, '已做完的事 · 10:00–10:30');
     assert.equal(doneItems[0].disabled, true);
     assert.equal(doneItems[1].title, '⏱ 填入实际用时…');
-    assert.equal(doneItems[2].title, '定位到日记');
+    assert.ok(doneItems.some((x) => x.title === 'TODO · 待办'));
+    assert.ok(doneItems.some((x) => x.title === 'DONE · 已完成'));
+    assert.equal(doneItems.at(-1).title, '定位到日记');
 
     builtMenus.length = 0;
     view.openDoneMenu(ev, f, { kind: 'task', state: 'done', line: 3, label: '已计时任务', actual: [600, 630] }, { header: '已计时任务 · 10:00–10:30', dayKey: '2026_11_21' });

@@ -246,12 +246,13 @@ export function pruneStoredLogs(plugin) {
     [(cfg.workLog ||= {}), 45],
     [(cfg.pomodoroHistory ||= {}), 45],
     [(cfg.pomodoroInterrupted ||= {}), 45],
+    [(cfg.pinnedTasks ||= {}), 45],
     [(cfg.mainLog ||= {}), 90],
   ]) {
     const cutoff = OB.moment().subtract(days, "days");
     for (const k of Object.keys(store)) {
       const d = OB.moment(k, cfg.format, true);
-      if (!d.isValid() || d.isBefore(cutoff) || !Object.keys(store[k]).length) delete store[k];
+      if (!d.isValid() || d.isBefore(cutoff) || !store[k] || !Object.keys(store[k]).length) delete store[k];
     }
   }
   const reasonCutoff = OB.moment().subtract(180, "days");

@@ -63,6 +63,7 @@
       "mainClosed",
       "mainLog",
       "mainNudged",
+      "pinnedTasks",
       "pomodoro",
       "pomodoroHistory",
       "pomodoroInterrupted",

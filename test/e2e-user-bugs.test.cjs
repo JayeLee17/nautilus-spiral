@@ -995,6 +995,195 @@ const findByCls = (node, cls) => {
     protoPlugin.onunload?.();
   }
 
+  // =========================================================================
+  // E2E 7: Pinned Tasks Section & Context Menu Workflow
+  // =========================================================================
+  {
+    const dailyPath = "日记/2026-12-02.md";
+    const lines = [];
+    for (let i = 1; i <= 10; i++) lines.push(`- TODO 任务${i} 20m`);
+    lines.push("- DONE 已完成甲 15m");
+    const { p, view, root } = makeHarness(
+      { [dailyPath]: lines.join("\n") },
+      {
+        folder: "日记",
+        format: "YYYY-MM-DD",
+        dayStart: 8,
+        dayEnd: 24,
+        dayCutoff: 0,
+        spiralCollapsed: false,
+        showPomodoro: false,
+        showAi: false,
+      },
+    );
+    p.today = () => makeRichMoment("2026-12-02");
+    const mockEv = { preventDefault() {}, stopPropagation() {} };
+    await view.render({ force: true });
+
+    const listEl0 = findByCls(root, "naut-list")[0];
+    assert.equal(findByCls(listEl0, "naut-pin-group").length, 0, "no pinned section before pinning");
+
+    // Pin tasks 3, 4, 5 via right-click openUpNextMenu on rows in 接下来
+    for (const label of ["任务3", "任务4", "任务5"]) {
+      const row = findByCls(findByCls(root, "naut-list")[0], "naut-row").find((r) => collectText(r).includes(label));
+      assert.ok(row && typeof row.oncontextmenu === "function", `row for ${label} has contextmenu`);
+      builtMenus.length = 0;
+      row.oncontextmenu(mockEv);
+      const pinItem = builtMenus.at(-1).items.find((it) => it.title === "📌 置顶到上方");
+      assert.ok(pinItem, `${label} menu offers 📌 置顶到上方`);
+      await pinItem.cb();
+    }
+
+    const listEl1 = findByCls(root, "naut-list")[0];
+    const pinGroup = findByCls(listEl1, "naut-pin-group")[0];
+    assert.ok(pinGroup, "pinned group renders after pinning tasks 3-5");
+    assert.equal(listEl1.children[0].cls.includes("naut-sec-pinned"), true, "pinned header sits at top of .naut-list");
+    assert.equal(listEl1.children[1], pinGroup, "pinned group immediately follows pinned header");
+    const pinnedLabels = findByCls(pinGroup, "naut-row").map((r) => findByCls(r, "naut-label")[0].text.trim());
+    assert.deepEqual(pinnedLabels, ["任务3", "任务4", "任务5"], "pinned group preserves pin order");
+
+    const allRows1 = findByCls(listEl1, "naut-row").filter((r) => r.parentElement === listEl1);
+    const unpinnedUpNextLabels = allRows1.map((r) => findByCls(r, "naut-label")[0]?.text.trim());
+    for (const label of ["任务3", "任务4", "任务5"]) {
+      assert.equal(unpinnedUpNextLabels.includes(label), false, `${label} is moved out of 接下来 without duplication`);
+    }
+
+    // Right-clicking a pinned task offers 📌 取消置顶 and restores it to 接下来
+    const pinnedRow4 = findByCls(pinGroup, "naut-row")[1];
+    builtMenus.length = 0;
+    pinnedRow4.oncontextmenu(mockEv);
+    const unpinItem = builtMenus.at(-1).items.find((it) => it.title === "📌 取消置顶");
+    assert.ok(unpinItem, "pinned task context menu offers 📌 取消置顶");
+    await unpinItem.cb();
+    const pinnedLabelsAfterUnpin = findByCls(findByCls(root, "naut-pin-group")[0], "naut-row")
+      .map((r) => findByCls(r, "naut-label")[0].text.trim());
+    assert.deepEqual(pinnedLabelsAfterUnpin, ["任务3", "任务5"]);
+
+    // openDoneMenu shows 📌 取消置顶 ONLY when the completed task is currently pinned
+    const doneRow = findByCls(findByCls(root, "naut-list")[0], "naut-row").find((r) => collectText(r).includes("已完成甲"));
+    builtMenus.length = 0;
+    doneRow.oncontextmenu(mockEv);
+    assert.equal(builtMenus.at(-1).items.some((it) => it.title === "📌 取消置顶"), false, "unpinned done task hides unpin item");
+
+    p.settings.pinnedTasks["2026-12-02"].push("已完成甲");
+    await view.render({ force: true });
+    const doneRowPinned = findByCls(findByCls(root, "naut-pin-group")[0], "naut-row")
+      .find((r) => collectText(r).includes("已完成甲"));
+    assert.ok(doneRowPinned, "pinned done task renders inside pinned group");
+    builtMenus.length = 0;
+    doneRowPinned.oncontextmenu(mockEv);
+    assert.equal(builtMenus.at(-1).items.some((it) => it.title === "📌 取消置顶"), true, "pinned done task shows 📌 取消置顶");
+
+    // Clicking clear button removes all pinned tasks for that day
+    const clearBtn = findByCls(root, "naut-pin-clear")[0];
+    assert.ok(clearBtn && typeof clearBtn.onclick === "function");
+    await clearBtn.onclick({ stopPropagation() {} });
+    assert.equal(findByCls(root, "naut-pin-group").length, 0, "clear button removes pinned section");
+    assert.equal(p.settings.pinnedTasks["2026-12-02"], undefined);
+  }
+
+  // =========================================================================
+  // E2E 8: Past-Day Right-Click Status Editing + AI Log Dialog Access
+  // =========================================================================
+  {
+    const pastPath = "日记/2026-12-01.md";
+    const convCalls = [];
+    const clientCalls = [];
+    const mockDeck = {
+      usage: {
+        meta: new Map([
+          ["sid-past-ai", { sid: "sid-past-ai", agent: "codex", title: "排查箭头问题", cwd: "/tmp/proj" }],
+          ["sid-past-done", { sid: "sid-past-done", agent: "claude", title: "旧任务记录", cwd: "/tmp/proj" }],
+        ]),
+      },
+      settings: {
+        autoLogState: {
+          "2026_12_01": {
+            "sid-past-ai": { sid: "sid-past-ai", agent: "codex", key: "🤖 排查箭头" },
+          },
+        },
+        taskBindings: {},
+      },
+      sessionsAtTask: (_p, line) => (line === 2 ? [{ sid: "sid-past-done", agent: "claude", title: "旧任务记录" }] : []),
+      openConversation: (sess) => { convCalls.push(sess); },
+      openSessionBySid: (sid, agent) => { clientCalls.push([sid, agent]); },
+    };
+
+    const { p, view, root, contents } = makeHarness(
+      {
+        [pastPath]: [
+          "- TOREVIEW 🤖 21:59-00:06 排查箭头",
+          "- TODO 昨天未完成的普通任务 30m",
+          "- DONE 14:00-14:30 🤖 旧已完成任务",
+          "\t- 🔗 [Claude：旧任务记录](claude://resume?session=sid-past-done)",
+        ].join("\n"),
+      },
+      {
+        folder: "日记",
+        format: "YYYY-MM-DD",
+        dayStart: 8,
+        dayEnd: 24,
+        dayCutoff: 0,
+        spiralCollapsed: false,
+        showPomodoro: false,
+        showAi: false,
+      },
+    );
+    p.today = () => makeRichMoment("2026-12-02");
+    p.agentDeck = () => mockDeck;
+    view.offset = -1; // historical day 2026-12-01
+    const mockEv = { preventDefault() {}, stopPropagation() {} };
+
+    await view.render({ force: true });
+
+    // 1. Historical unfinished AI task in 没做完 has right-click menu with status switches + Agent dialog items
+    const rows0 = findByCls(findByCls(root, "naut-list")[0], "naut-row");
+    const aiPastRow = rows0.find((r) => collectText(r).includes("排查箭头"));
+    assert.ok(aiPastRow && typeof aiPastRow.oncontextmenu === "function", "past-day AI unfinished row has context menu");
+    assert.ok(typeof aiPastRow.ondblclick === "function", "past-day AI row supports double-click to open original dialog");
+    aiPastRow.ondblclick(mockEv);
+    assert.equal(convCalls.length, 1);
+    assert.equal(convCalls[0].sid, "sid-past-ai");
+
+    builtMenus.length = 0;
+    aiPastRow.oncontextmenu(mockEv);
+    const aiMenu = builtMenus.at(-1).items.filter((x) => !x.sep);
+    assert.ok(aiMenu.some((it) => it.title === "💬 查看原对话"), "past-day AI menu offers 💬 查看原对话");
+    assert.ok(aiMenu.some((it) => it.title === "↗ 打开原客户端"), "past-day AI menu offers ↗ 打开原客户端");
+    aiMenu.find((it) => it.title === "↗ 打开原客户端").cb();
+    assert.deepEqual(clientCalls, [["sid-past-ai", "codex"]]);
+
+    await aiMenu.find((it) => it.title === "DONE · 已完成").cb();
+    assert.ok(
+      contents.get(pastPath).includes("- DONE 21:59-00:06 🤖 排查箭头"),
+      `past-day AI TOREVIEW -> DONE preserves original range: ${contents.get(pastPath)}`,
+    );
+
+    // 2. Historical unfinished human task TODO -> DONE omits today's clock stamp
+    const humanPastRow = findByCls(findByCls(root, "naut-list")[0], "naut-row").find((r) => collectText(r).includes("昨天未完成的普通任务"));
+    assert.ok(humanPastRow && typeof humanPastRow.oncontextmenu === "function");
+    builtMenus.length = 0;
+    humanPastRow.oncontextmenu(mockEv);
+    await builtMenus.at(-1).items.find((it) => it.title === "DONE · 已完成").cb();
+    assert.ok(
+      contents.get(pastPath).includes("- DONE 昨天未完成的普通任务 30m"),
+      `past-day human TODO -> DONE omits today's clock: ${contents.get(pastPath)}`,
+    );
+
+    // 3. Historical completed AI task in 已完成 can reopen status via right-click and view original dialog
+    const doneAiRow = findByCls(findByCls(root, "naut-list")[0], "naut-row").find((r) => collectText(r).includes("旧已完成任务"));
+    assert.ok(doneAiRow && typeof doneAiRow.oncontextmenu === "function");
+    builtMenus.length = 0;
+    doneAiRow.oncontextmenu(mockEv);
+    const doneAiMenu = builtMenus.at(-1).items.filter((x) => !x.sep);
+    assert.ok(doneAiMenu.some((it) => it.title === "💬 查看原对话"), "past-day done AI row offers 💬 查看原对话");
+    await doneAiMenu.find((it) => it.title === "TODO · 待办").cb();
+    assert.ok(
+      contents.get(pastPath).includes("- TODO 🤖 旧已完成任务"),
+      `past-day DONE AI -> TODO reopens cleanly: ${contents.get(pastPath)}`,
+    );
+  }
+
   console.log("PASS e2e-user-bugs: dropped-task exclusion, - ⏱ range display & ordering, nested DOING GoalModal/overflow/stale guards, duplicate mainline, backfill, 3-layer unification & boundary E2E verified");
 })().catch((err) => {
   console.error(err);
