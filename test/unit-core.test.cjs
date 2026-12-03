@@ -86,8 +86,21 @@ function walkJsFiles(dir) {
     );
     assert.equal(journalEdits.toDoing(`- ${keyword} Draft notes 20m`, "09:15"), "- DOING 09:15 Draft notes 20m");
     assert.deepEqual(journalEdits.kwLine(`- ${keyword} Draft notes 20m`), { kw: "TODO", body: "Draft notes 20m" });
+    assert.deepEqual(journal.openTasks(`- ${keyword} Draft notes 20m`), journal.openTasks("- TODO Draft notes 20m"));
+    assert.equal(journalEdits.todoDone(`- ${keyword} Draft notes 20m`), "- DONE Draft notes 20m");
+    assert.equal(
+      journalEdits.planDone(`- ${keyword} Ship v2 📅 2026-12-05`, true, "2026-12-03"),
+      "- DONE Ship v2 📅 2026-12-05 ✅ 2026-12-03",
+    );
+    assert.deepEqual(
+      journalEdits.kwLineChange(`- ${keyword.slice(0, 3)} Draft notes`, `- ${keyword} Draft notes`),
+      { body: "Draft notes", from: "", to: "TODO" },
+    );
+    assert.equal(journalEdits.kwLineChange(`- ${keyword} Draft notes`, "- TODO Draft notes"), null);
   }
   assert.deepEqual(journal.parseJournal("- todoist export 20m\n- doing Draft notes 20m", cfg), []);
+  assert.deepEqual(journal.openTasks("- todoist export 20m\n- doing Draft notes 20m"), []);
+  assert.equal(journalEdits.todoDone("- todoist export 20m"), "- todoist export 20m");
 
   const late = { ...cfg, dayEnd: 28, dayCutoff: 4 };
   const dawnSleep = journal.parseJournal("- 02:46–09:42 😴 睡觉", late)[0];

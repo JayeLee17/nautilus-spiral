@@ -4053,7 +4053,7 @@ function kwLineChange(oldRaw, newRaw) {
   if (a.body === b.body) return { body: b.body, from: a.kw, to: b.kw };
   if (!a.kw && b.kw && a.body.endsWith(b.body)) {
     const typed = a.body.slice(0, a.body.length - b.body.length).trim();
-    if (typed && b.kw.startsWith(typed)) return { body: b.body, from: "", to: b.kw };
+    if (typed && b.kw.startsWith(b.kw === "TODO" ? typed.toUpperCase() : typed)) return { body: b.body, from: "", to: b.kw };
   }
   return null;
 }
@@ -4106,11 +4106,11 @@ function markUndone(raw) {
 function planDone(raw, done, day) {
   return withLineCr(raw, (clean) => {
     let s = clean.replace(/\s*✅\uFE0F?\s*\d{4}-\d{2}-\d{2}/u, "");
-    s = s.replace(/^(\s*(?:[-*+]|\d+[.)])\s+)\[[ xX]\]/, (x, a) => `${a}[${done ? "x" : " "}]`).replace(/^(\s*(?:[-*+]|\d+[.)])\s+)(?:TODO|DOING|DONE)\s+/, (x, a) => `${a}${done ? "DONE" : "TODO"} `);
+    s = s.replace(/^(\s*(?:[-*+]|\d+[.)])\s+)\[[ xX]\]/, (x, a) => `${a}[${done ? "x" : " "}]`).replace(/^(\s*(?:[-*+]|\d+[.)])\s+)(?:[Tt][Oo][Dd][Oo]|DOING|DONE)\s+/, (x, a) => `${a}${done ? "DONE" : "TODO"} `);
     return done ? `${s.replace(/\s+$/, "")} ✅ ${day}` : s;
   });
 }
-var OPEN_TASK_RE = /^(\s*(?:[-*+]|\d+[.)])\s+(?:\*\*\d{1,2}[:：]\d{2}\*\*\s*)?)(TODO|LATER|\[ \])\s+(.*)$/;
+var OPEN_TASK_RE = /^(\s*(?:[-*+]|\d+[.)])\s+(?:\*\*\d{1,2}[:：]\d{2}\*\*\s*)?)([Tt][Oo][Dd][Oo]|LATER|\[ \])\s+(.*)$/;
 var todoDone = (raw) => withLineCr(raw, (s) => s.replace(OPEN_TASK_RE, (x, a, k, rest) => `${a}${k === "[ ]" ? "[x]" : "DONE"} ${rest}`));
 function formatEntryRange(start, end) {
   const s = Math.round(start);
