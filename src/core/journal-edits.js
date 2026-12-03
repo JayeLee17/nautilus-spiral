@@ -157,7 +157,7 @@ export function kwLine(raw) {
   const ps = prioShort(s, SHORT_KW_RE);
   if (ps) s = `${ps.kw} [#${ps.prio}] ${ps.rest}`;
   const m = KW_LINE_RE.exec(s);
-  if (m) { kw = m[1]; s = s.slice(m[0].length); }
+  if (m) { kw = m[1].toUpperCase(); s = s.slice(m[0].length); }
   if ((cb || m) && !PRIO_TAG_RE.test(stripInlineCode(s))) {
     const fp = stripFuzzyPrioLead(s);
     if (fp) s = fp.rest;

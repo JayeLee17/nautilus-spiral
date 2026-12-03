@@ -2335,7 +2335,7 @@ function getReviewReasons() {
 }
 var REVIEW_REASONS = getReviewReasons();
 var REVIEW_REASON_MAP = Object.fromEntries(REVIEW_REASONS.map((r) => [r.id, r.label]));
-var KW_ALT = "TODO|DOING|LATER|NOW|PAUSED|TOREVIEW|HITLIMIT|NEEDOK|QUEUED|ERRORED|DELEGATED|WAITING|WAIT|SUSPENDED|IN-PROGRESS|DONE|CANCELED|CANCELLED|FAILED|YES|NO|MAYBE";
+var KW_ALT = "[Tt][Oo][Dd][Oo]|DOING|LATER|NOW|PAUSED|TOREVIEW|HITLIMIT|NEEDOK|QUEUED|ERRORED|DELEGATED|WAITING|WAIT|SUSPENDED|IN-PROGRESS|DONE|CANCELED|CANCELLED|FAILED|YES|NO|MAYBE";
 var AGENT_KW_RE = /^(TOREVIEW|HITLIMIT|NEEDOK|QUEUED|ERRORED|DELEGATED)$/;
 var KW_STATUS = {
   TODO: "todo",
@@ -4022,7 +4022,7 @@ function kwLine(raw) {
   if (ps) s = `${ps.kw} [#${ps.prio}] ${ps.rest}`;
   const m = KW_LINE_RE.exec(s);
   if (m) {
-    kw = m[1];
+    kw = m[1].toUpperCase();
     s = s.slice(m[0].length);
   }
   if ((cb || m) && !PRIO_TAG_RE.test(stripInlineCode(s))) {
